@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  UserRound,
   Users,
 } from 'lucide-react';
 
@@ -94,6 +95,7 @@ export default function AdminCurriculumPage() {
   const [generating, setGenerating] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [selectedLevel, setSelectedLevel] = useState<AssessmentLevel>('L1');
@@ -235,6 +237,36 @@ export default function AdminCurriculumPage() {
       setError(err instanceof Error ? err.message : 'Failed to delete');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const regenerateCharacters = async (candidateId: string, isLive: boolean) => {
+    const message = isLive
+      ? t('admin.regenerateCharactersLiveConfirm')
+      : t('admin.regenerateCharactersConfirm');
+    if (!window.confirm(message)) return;
+    setRegeneratingId(candidateId);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/curriculum/rsaf-commands/regenerate-agents', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ candidateId }),
+      });
+      if (res.status === 403) {
+        router.replace('/');
+        return;
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(body.message ?? t('admin.regenerateCharactersFailed'));
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('admin.regenerateCharactersFailed'));
+    } finally {
+      setRegeneratingId(null);
     }
   };
 
@@ -501,7 +533,7 @@ export default function AdminCurriculumPage() {
                       Approved {new Date(liveRelease.approvedAt).toLocaleString()}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Link
                       href={`/classroom/${encodeURIComponent(liveRelease.stageId)}`}
                       className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50"
@@ -511,9 +543,31 @@ export default function AdminCurriculumPage() {
                     </Link>
                     <button
                       type="button"
+                      data-testid="admin-regenerate-characters-live"
+                      onClick={() => void regenerateCharacters(liveRelease.candidateId, true)}
+                      disabled={
+                        regeneratingId === liveRelease.candidateId ||
+                        deletingId === liveRelease.candidateId
+                      }
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50 disabled:opacity-50"
+                    >
+                      {regeneratingId === liveRelease.candidateId ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <UserRound className="size-3.5" />
+                      )}
+                      {regeneratingId === liveRelease.candidateId
+                        ? t('admin.regeneratingCharacters')
+                        : t('admin.regenerateCharacters')}
+                    </button>
+                    <button
+                      type="button"
                       data-testid="admin-delete-live"
                       onClick={() => void removeCandidate(liveRelease.candidateId, true)}
-                      disabled={deletingId === liveRelease.candidateId}
+                      disabled={
+                        deletingId === liveRelease.candidateId ||
+                        regeneratingId === liveRelease.candidateId
+                      }
                       className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                       aria-label={t('admin.delete')}
                     >
@@ -625,12 +679,39 @@ export default function AdminCurriculumPage() {
                               <ExternalLink className="size-3.5" />
                             </Link>
                           ) : null}
+                          {candidate.stageId &&
+                          (candidate.status === 'ready' || candidate.status === 'superseded') ? (
+                            <button
+                              type="button"
+                              data-testid={`admin-regenerate-characters-${candidate.id}`}
+                              onClick={() => void regenerateCharacters(candidate.id, isLive)}
+                              disabled={
+                                regeneratingId === candidate.id ||
+                                approvingId === candidate.id ||
+                                deletingId === candidate.id
+                              }
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e5] px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              {regeneratingId === candidate.id ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <UserRound className="size-3.5" />
+                              )}
+                              {regeneratingId === candidate.id
+                                ? t('admin.regeneratingCharacters')
+                                : t('admin.regenerateCharacters')}
+                            </button>
+                          ) : null}
                           {candidate.status === 'ready' && !isLive ? (
                             <button
                               type="button"
                               data-testid="admin-approve"
                               onClick={() => void approve(candidate.id)}
-                              disabled={approvingId === candidate.id || deletingId === candidate.id}
+                              disabled={
+                                approvingId === candidate.id ||
+                                deletingId === candidate.id ||
+                                regeneratingId === candidate.id
+                              }
                               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#172033] px-3 text-xs font-semibold text-white transition hover:bg-[#25324a] disabled:opacity-50"
                             >
                               {approvingId === candidate.id ? (
@@ -647,7 +728,11 @@ export default function AdminCurriculumPage() {
                             type="button"
                             data-testid="admin-delete-candidate"
                             onClick={() => void removeCandidate(candidate.id, isLive)}
-                            disabled={deletingId === candidate.id || approvingId === candidate.id}
+                            disabled={
+                              deletingId === candidate.id ||
+                              approvingId === candidate.id ||
+                              regeneratingId === candidate.id
+                            }
                             className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                             aria-label={t('admin.delete')}
                           >

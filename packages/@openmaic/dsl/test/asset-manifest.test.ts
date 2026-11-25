@@ -41,7 +41,7 @@ function slideScene(
 
 function documentWith(
   scenes: AssetManifestDocument['scenes'],
-  stage: Partial<Pick<Stage, 'whiteboard' | 'videoManifest'>> = {},
+  stage: Partial<Pick<Stage, 'whiteboard' | 'videoManifest' | 'generatedAgentConfigs'>> = {},
 ): AssetManifestDocument {
   return { stage: stage as AssetManifestDocument['stage'], scenes };
 }
@@ -239,6 +239,43 @@ describe('enumerateAssetManifest — reference counts', () => {
     expect(manifest.entries.map((entry) => entry.ref)).toEqual(['ast_video', 'ast_manifest_only']);
     expect(manifest.referenceCounts.get('ast_video')).toBe(1);
     expect(manifest.referenceCounts.has('ast_manifest_only')).toBe(false);
+  });
+});
+
+describe('enumerateAssetManifest — generated agent avatars', () => {
+  it('enumerates stage roster avatar refs as images before scene canvas refs', () => {
+    const document = documentWith(
+      [slideScene('scene-1', slideWith([imageElement('i1', 'ast_slide')]))],
+      {
+        generatedAgentConfigs: [
+          {
+            id: 'gen-1',
+            name: 'Instructor',
+            role: 'teacher',
+            persona: 'plain authority',
+            avatar: 'ast_teacher',
+            color: '#3b82f6',
+            priority: 10,
+          },
+          {
+            id: 'gen-2',
+            name: 'Wingman',
+            role: 'assistant',
+            persona: 'curious peer',
+            avatar: '/avatars/assist.png',
+            color: '#10b981',
+            priority: 7,
+          },
+        ],
+      },
+    );
+
+    expect(enumerateAssetManifest(document).entries.map((entry) => entry.ref)).toEqual([
+      'ast_teacher',
+      '/avatars/assist.png',
+      'ast_slide',
+    ]);
+    expect(enumerateAssetManifest(document).referenceCounts.get('ast_teacher')).toBe(1);
   });
 });
 

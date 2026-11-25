@@ -1,5 +1,8 @@
 'use client';
 
+import { resolveAvatarImageSrc } from '@/lib/media/avatar-src';
+import { mayNameAPoolAsset } from '@/lib/media/media-placeholder';
+import { useAssetUrl } from '@/lib/media/use-asset-url';
 import { cn } from '@/lib/utils';
 
 interface AvatarDisplayProps {
@@ -9,12 +12,23 @@ interface AvatarDisplayProps {
 }
 
 export function AvatarDisplay({ src, alt, className }: AvatarDisplayProps) {
-  const isUrl = src.startsWith('http') || src.startsWith('data:') || src.startsWith('/');
+  const assetRef = mayNameAPoolAsset(src) ? src : undefined;
+  const assetUrl = useAssetUrl(assetRef);
+  const displaySrc = resolveAvatarImageSrc(src, assetUrl);
 
-  if (isUrl) {
+  if (displaySrc) {
     return (
-      <img src={src} alt={alt || ''} className={cn('w-full h-full object-cover', className)} />
+      <img
+        src={displaySrc}
+        alt={alt || ''}
+        className={cn('w-full h-full object-cover', className)}
+      />
     );
+  }
+
+  if (assetRef) {
+    // Asset lease still pending (or missing) — keep layout, avoid showing the id.
+    return <span aria-hidden className={cn('block w-full h-full bg-slate-200/80', className)} />;
   }
 
   return (

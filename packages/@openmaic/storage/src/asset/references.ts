@@ -107,7 +107,7 @@ export interface ScopedDocumentInput {
 }
 
 type ScopedScene = Scene<Action, { type: SceneType }>;
-type ScopedStage = Pick<Stage, 'whiteboard' | 'videoManifest'>;
+type ScopedStage = Pick<Stage, 'whiteboard' | 'videoManifest' | 'generatedAgentConfigs'>;
 
 /**
  * The empty stage, used to ask the DSL enumerator for one scene at a time.
@@ -189,13 +189,21 @@ function scopedScene(row: unknown): ScopedScene | null {
 
 function scopedStage(row: unknown): ScopedStage {
   if (typeof row !== 'object' || row === null) return NO_STAGE_SLOTS;
-  const stage = row as { whiteboard?: unknown; videoManifest?: unknown };
+  const stage = row as {
+    whiteboard?: unknown;
+    videoManifest?: unknown;
+    generatedAgentConfigs?: unknown;
+  };
+  const agents = enumerableMembers(stage.generatedAgentConfigs) as NonNullable<
+    Stage['generatedAgentConfigs']
+  >;
   return {
     whiteboard: enumerableMembers(stage.whiteboard).map(scopedSlide) as Stage['whiteboard'],
     videoManifest:
       typeof stage.videoManifest === 'object' && stage.videoManifest !== null
         ? (stage.videoManifest as Stage['videoManifest'])
         : {},
+    ...(agents.length > 0 ? { generatedAgentConfigs: agents } : {}),
   };
 }
 
