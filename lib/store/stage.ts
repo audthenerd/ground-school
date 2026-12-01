@@ -306,6 +306,18 @@ function clearedStageState() {
 }
 
 /**
+ * Drop a warm in-memory stage so the next classroom load cold-fetches the
+ * server document. Used after out-of-band server writes (e.g. admin
+ * regenerate-characters) that update `generatedAgentConfigs` without going
+ * through this store.
+ */
+export function invalidateWarmStageDocument(stageId: string): void {
+  if (useStageStoreBase.getState().stage?.id !== stageId) return;
+  useStageStoreBase.getState().clearStore();
+  log.info('Invalidated warm stage after external document write:', stageId);
+}
+
+/**
  * Evict a deleted stage from the in-memory store. Called by the deletion path
  * after the cascade succeeds: a warm store would otherwise keep rendering the
  * deleted classroom from memory — `loadFromStorage` short-circuits on it, the

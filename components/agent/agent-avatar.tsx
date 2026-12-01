@@ -3,18 +3,18 @@
  * Displays agent avatar and name in chat messages
  */
 
+'use client';
+
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { isDirectImageUrl, resolveAvatarImageSrc } from '@/lib/media/avatar-src';
+import { mayNameAPoolAsset } from '@/lib/media/media-placeholder';
+import { useAssetUrl } from '@/lib/media/use-asset-url';
 
 interface AgentAvatarProps {
-  avatar: string; // Image URL or emoji
+  avatar: string; // Image URL, asset id, or emoji
   color: string; // Theme color (hex)
   name: string; // Agent display name
   size?: 'sm' | 'md' | 'lg';
-}
-
-// Check if string is a URL
-function isUrl(str: string): boolean {
-  return str.startsWith('http') || str.startsWith('/') || str.startsWith('data:');
 }
 
 export default function AgentAvatar({ avatar, color, name, size = 'md' }: AgentAvatarProps) {
@@ -24,19 +24,24 @@ export default function AgentAvatar({ avatar, color, name, size = 'md' }: AgentA
     lg: 'size-10',
   };
 
+  const assetRef = mayNameAPoolAsset(avatar) ? avatar : undefined;
+  const assetUrl = useAssetUrl(assetRef);
+  const imageSrc = resolveAvatarImageSrc(avatar, assetUrl);
+  const emojiFallback = !assetRef && !isDirectImageUrl(avatar) ? avatar : null;
+
   return (
     <div className="flex items-center gap-2 mb-2">
       <Avatar className={sizeClasses[size]} style={{ borderColor: color, borderWidth: 2 }}>
-        {isUrl(avatar) ? (
+        {imageSrc ? (
           <>
-            <AvatarImage src={avatar} alt={name} />
+            <AvatarImage src={imageSrc} alt={name} />
             <AvatarFallback style={{ backgroundColor: `${color}20`, color }}>
               {name.charAt(0)}
             </AvatarFallback>
           </>
         ) : (
           <AvatarFallback style={{ backgroundColor: `${color}20`, color }}>
-            {avatar || name.charAt(0)}
+            {emojiFallback || name.charAt(0)}
           </AvatarFallback>
         )}
       </Avatar>

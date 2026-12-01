@@ -1303,7 +1303,7 @@ export function Roundtable({
                       />
 
                       <div className="w-10 h-10 rounded-full bg-white dark:bg-gray-800 overflow-hidden relative z-10 shadow-sm border border-gray-50 dark:border-gray-700">
-                        <img
+                        <AvatarDisplay
                           src={teacherAvatar}
                           alt={teacherName}
                           className="w-full h-full object-cover"
@@ -1340,7 +1340,7 @@ export function Roundtable({
                       <>
                         <div className="flex items-center gap-2">
                           <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-gray-100 dark:bg-gray-800">
-                            <img
+                            <AvatarDisplay
                               src={teacherAvatar}
                               alt={teacherName}
                               className="w-full h-full object-cover"
@@ -2097,7 +2097,7 @@ export function Roundtable({
                               )}
                             />
                             <div className="absolute inset-0.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-                              <img
+                              <AvatarDisplay
                                 src={student.avatar}
                                 alt={student.name}
                                 className="w-full h-full"
@@ -2122,7 +2122,7 @@ export function Roundtable({
                         >
                           <div className="flex items-center gap-2">
                             <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-gray-100 dark:bg-gray-800">
-                              <img
+                              <AvatarDisplay
                                 src={student.avatar}
                                 alt={student.name}
                                 className="w-full h-full"

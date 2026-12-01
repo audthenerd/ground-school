@@ -30,7 +30,11 @@ import { Stage } from '@/components/stage';
 import { ThemeProvider } from '@/lib/hooks/use-theme';
 import { useStageStore } from '@/lib/store';
 import { useSettingsStore } from '@/lib/store/settings';
-import { claimStageSceneLoadToken, isCurrentStageSceneLoadToken } from '@/lib/store/stage';
+import {
+  claimStageSceneLoadToken,
+  invalidateWarmStageDocument,
+  isCurrentStageSceneLoadToken,
+} from '@/lib/store/stage';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useNarrationAdoption } from '@/lib/audio/use-narration-adoption';
 import { createLogger } from '@/lib/logger';
@@ -98,6 +102,18 @@ export function ClassroomSurface({
           loadToken,
           isCurrent,
           loadFromStorage: async (id, token) => {
+            // Admin regenerate (and similar) append `?fresh=1` so preview does
+            // not reuse a warm Zustand stage with stale generatedAgentConfigs.
+            if (variant === 'page' && typeof window !== 'undefined') {
+              const params = new URLSearchParams(window.location.search);
+              if (params.get('fresh') === '1') {
+                invalidateWarmStageDocument(id);
+                params.delete('fresh');
+                const qs = params.toString();
+                const next = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+                window.history.replaceState({}, '', next);
+              }
+            }
             await loadFromStorage(id, token);
             // `?scene=<id>` opens the page at that scene (links from exported
             // decks). Applied before the rest of the load so the opening

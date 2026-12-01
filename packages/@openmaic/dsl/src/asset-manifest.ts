@@ -78,7 +78,7 @@ export interface AssetManifest {
 
 /** The document slice the enumeration reads: a stage plus its scenes. */
 export interface AssetManifestDocument {
-  readonly stage: Pick<Stage, 'whiteboard' | 'videoManifest'>;
+  readonly stage: Pick<Stage, 'whiteboard' | 'videoManifest' | 'generatedAgentConfigs'>;
   readonly scenes: readonly Scene<Action, { type: SceneType }>[];
 }
 
@@ -111,10 +111,10 @@ function manifestKind(slotKind: SlideMediaSlotKind): AssetKind {
  * Enumerate the asset manifest of one document.
  *
  * The traversal order is the document's own: stage whiteboard slides first,
- * then scenes in order (canvas, whiteboards, speech actions), then the stage's
- * video-manifest keys. That order is what makes `entries` deterministic for a
- * fixed document, which the serialized views built on top (the ZIP
- * `mediaIndex`) rely on.
+ * then generated agent avatars, then scenes in order (canvas, whiteboards,
+ * speech actions), then the stage's video-manifest keys. That order is what
+ * makes `entries` deterministic for a fixed document, which the serialized
+ * views built on top (the ZIP `mediaIndex`) rely on.
  */
 export function enumerateAssetManifest(
   document: AssetManifestDocument,
@@ -163,6 +163,15 @@ export function enumerateAssetManifest(
   for (let index = 0; index < (stage.whiteboard ?? []).length; index += 1) {
     const slide = stage.whiteboard![index];
     visitSlide(slide, `stage-whiteboard:${index}`);
+  }
+
+  // Stage roster portraits (AI-generated or static paths). Static `/avatars/…`
+  // paths produce no asset_entries row and are ignored by reference maintenance;
+  // allocated `ast_…` ids are kept alive for as long as the roster names them.
+  for (let index = 0; index < (stage.generatedAgentConfigs ?? []).length; index += 1) {
+    const avatar = stage.generatedAgentConfigs![index]?.avatar;
+    if (typeof avatar !== 'string' || !avatar) continue;
+    record(avatar, 'image', `stage-agent:${index}:avatar`);
   }
 
   for (let sceneIndex = 0; sceneIndex < document.scenes.length; sceneIndex += 1) {
