@@ -47,6 +47,8 @@
     "regenerateCharactersConfirm": "Regenerate Instructor and Wingman for this classroom, including new AI avatar portraits?",
     "regenerateCharactersLiveConfirm": "Regenerate characters on the LIVE classroom? Learners will see the new Instructor and Wingman immediately.",
     "regenerateCharactersFailed": "Failed to regenerate characters",
+    "regeneratedCastTitle": "New classroom cast",
+    "previewRegeneratedCast": "Open preview",
     "statusReady": "Ready",
     "statusGenerating": "Generating",
     "statusFailed": "Failed",

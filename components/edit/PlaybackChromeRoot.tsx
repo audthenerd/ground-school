@@ -257,15 +257,26 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     // Narration is on when the workspace's tts slot resolves to a provider.
     const ttsEnabled = !!useModelCapabilities().tts;
 
+    // Subscribe to the agents record so roster/name/avatar changes re-resolve
+    const agentsRecord = useAgentRegistry((s) => s.agents);
+
+    // Fingerprint generated roster fields so regenerate/replace updates the
+    // roundtable even when selectedAgentIds stay the same.
+    const selectedAgentsIdentity = selectedAgentIds
+      .map((id) => {
+        const agent = agentsRecord[id];
+        if (!agent) return id;
+        return `${id}:${agent.name}:${agent.avatar}:${agent.color}:${agent.persona}`;
+      })
+      .join('|');
+
     // Generate participants from selected agents
     const participants = useMemo(
       () => agentsToParticipants(selectedAgentIds, t),
-      [selectedAgentIds, t],
+      // selectedAgentsIdentity captures registry field changes for the same ids
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional fingerprint dep
+      [selectedAgentIds, selectedAgentsIdentity, t],
     );
-
-    // Resolved AgentConfig array for hooks that need full agent objects
-    // Subscribe to the agents record so voiceConfig changes trigger re-resolution
-    const agentsRecord = useAgentRegistry((s) => s.agents);
     const selectedAgents = useMemo(
       () =>
         selectedAgentIds.map((id) => agentsRecord[id]).filter((a): a is AgentConfig => a != null),
