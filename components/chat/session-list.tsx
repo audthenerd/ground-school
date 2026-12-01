@@ -58,10 +58,11 @@ export function SessionList({
       {sessions.map((session) => {
         const isExpanded = expandedSessionIds.has(session.id);
         const isActive = session.status === 'active' || session.status === 'soft-closing';
+        const badgeType = session.type === 'wingman_qa' ? 'qa' : session.type;
         const dotColor =
-          session.type === 'lecture'
+          badgeType === 'lecture'
             ? 'bg-primary'
-            : session.type === 'qa'
+            : badgeType === 'qa'
               ? 'bg-blue-500'
               : 'bg-amber-500';
 
@@ -94,10 +95,10 @@ export function SessionList({
               <span
                 className={cn(
                   'text-[8px] font-extrabold uppercase tracking-wider px-1.5 py-px rounded shrink-0',
-                  sessionBadgeStyles[session.type],
+                  sessionBadgeStyles[badgeType],
                 )}
               >
-                {t(`chat.badge.${session.type}`)}
+                {t(`chat.badge.${badgeType}`)}
               </span>
               <span className="flex-1 text-[11px] font-semibold text-gray-700 dark:text-gray-300 truncate">
                 {session.title}

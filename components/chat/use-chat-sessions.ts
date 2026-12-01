@@ -162,6 +162,8 @@ export type ChatRequestTemplate = {
 export interface ChatMessageSendOptions {
   elementReference?: ElementReference;
   onResponseAccepted?: (response: Response) => void;
+  /** Dedicated Ask Wingman mode — routes only to the companion assistant. */
+  sessionType?: 'qa' | 'wingman_qa';
 }
 
 /**
@@ -280,7 +282,27 @@ export function normalizeStoredSessionsForRestore(sessions: ChatSession[]): Chat
 }
 
 function isLiveSessionType(session: Pick<ChatSession, 'type'>): boolean {
-  return session.type === 'qa' || session.type === 'discussion';
+  return session.type === 'qa' || session.type === 'discussion' || session.type === 'wingman_qa';
+}
+
+function resolveWingmanAgentId(selectedAgentIds: string[]): string | null {
+  const registry = useAgentRegistry.getState();
+  const selected = selectedAgentIds
+    .map((id) => registry.getAgent(id))
+    .filter((agent): agent is NonNullable<typeof agent> => Boolean(agent));
+  const fromSelected =
+    selected.find((agent) => agent.role === 'assistant') ??
+    selected.find((agent) => agent.role !== 'teacher');
+  if (fromSelected) return fromSelected.id;
+
+  // Fall back to the full roster so Ask Wingman still works when only the
+  // Instructor is checked in settings but a Wingman exists on the stage.
+  const all = registry.listAgents();
+  const fromRoster =
+    all.find((agent) => agent.role === 'assistant' && agent.isGenerated) ??
+    all.find((agent) => agent.role === 'assistant') ??
+    all.find((agent) => agent.role !== 'teacher' && agent.role !== 'user');
+  return fromRoster?.id ?? null;
 }
 
 export function isOpenLiveSession(session: Pick<ChatSession, 'type' | 'status'>): boolean {
@@ -1303,7 +1325,9 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       const sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const now = Date.now();
 
-      if (type === 'qa' || type === 'discussion') registerFirstPiRequest(sessionId);
+      if (type === 'qa' || type === 'discussion' || type === 'wingman_qa') {
+        registerFirstPiRequest(sessionId);
+      }
       const newSession: ChatSession = {
         id: sessionId,
         type,
@@ -1343,7 +1367,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       livePausedRef.current = false;
 
       const session = sessionsRef.current.find((s) => s.id === sessionId);
-      const isLiveSession = session && (session.type === 'qa' || session.type === 'discussion');
+      const isLiveSession = session ? isLiveSessionType(session) : false;
       const wasStreaming = !!(
         abortControllerRef.current && streamingSessionIdRef.current === sessionId
       );
@@ -1498,7 +1522,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       livePausedRef.current = false;
       const session = sessionsRef.current.find((s) => s.id === sessionId);
       if (!session) return;
-      const isLiveSession = session.type === 'qa' || session.type === 'discussion';
+      const isLiveSession = isLiveSessionType(session);
       if (!isLiveSession || session.status !== 'active') return;
 
       const wasStreaming = !!(
@@ -1703,9 +1727,15 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       // Create a new session when there's no active QA session to append to.
       // A completed session should NOT be reused — start a fresh one instead.
+      // Ask Wingman uses its own session type and must not reuse Instructor QA.
+      const requestedSessionType: SessionType =
+        options.sessionType === 'wingman_qa' ? 'wingman_qa' : 'qa';
       const activeSession = sessionsRef.current.find((s) => s.id === sessionId);
       const needNewSession =
-        !sessionId || activeSession?.type === 'lecture' || activeSession?.status === 'completed';
+        !sessionId ||
+        activeSession?.type === 'lecture' ||
+        activeSession?.status === 'completed' ||
+        (activeSession != null && activeSession.type !== requestedSessionType);
 
       if (needNewSession) {
         // End all active QA/Discussion sessions before creating new one
@@ -1713,14 +1743,20 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         for (const session of activeQAOrDiscussion) {
           await endSession(session.id);
         }
-        sessionId = await createSession('qa', 'Q&A');
+        sessionId = await createSession(
+          requestedSessionType,
+          requestedSessionType === 'wingman_qa' ? 'Ask Wingman' : 'Q&A',
+        );
       } else if (sessionId && activeSession?.status === 'soft-closing') {
         if (claimSoftCloseRegistration(sessionId)) {
           softCloseLifecycleRef.current.set(sessionId, 'active');
         } else {
           const lifecycle = softCloseLifecycleRef.current.get(sessionId);
           if (lifecycle === 'completed') {
-            sessionId = await createSession('qa', 'Q&A');
+            sessionId = await createSession(
+              requestedSessionType,
+              requestedSessionType === 'wingman_qa' ? 'Ask Wingman' : 'Q&A',
+            );
           } else if (lifecycle !== 'active') {
             return;
           }
@@ -1737,8 +1773,16 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       // Read all selected agent IDs from settings store
       const settingsState = useSettingsStore.getState();
-      const agentIds: string[] =
+      const selectedAgentIds: string[] =
         settingsState.selectedAgentIds?.length > 0 ? settingsState.selectedAgentIds : ['default-1'];
+      const wingmanAgentId =
+        requestedSessionType === 'wingman_qa' ? resolveWingmanAgentId(selectedAgentIds) : null;
+      const agentIds: string[] =
+        requestedSessionType === 'wingman_qa'
+          ? [wingmanAgentId ?? selectedAgentIds[0] ?? 'default-2']
+          : selectedAgentIds;
+      const defaultAgentId =
+        requestedSessionType === 'wingman_qa' ? (wingmanAgentId ?? agentIds[0]) : agentIds[0];
 
       const userMessage: UIMessage<ChatMessageMetadata> = {
         id: userMessageId,
@@ -1757,7 +1801,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       const sessionMessages: UIMessage<ChatMessageMetadata>[] = existingSession
         ? [...existingSession.messages, userMessage]
         : [userMessage];
-      const sessionType: SessionType = existingSession?.type || 'qa';
+      const sessionType: SessionType = existingSession?.type || requestedSessionType;
 
       // Pure updater — no side effects
       setSessions((prev) => {
@@ -1769,13 +1813,13 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         } else {
           const newSession: ChatSession = {
             id: sessionId!,
-            type: 'qa',
-            title: 'Q&A',
+            type: requestedSessionType,
+            title: requestedSessionType === 'wingman_qa' ? 'Ask Wingman' : 'Q&A',
             status: 'active',
             messages: [userMessage],
             config: {
               agentIds,
-              defaultAgentId: agentIds[0],
+              defaultAgentId,
             },
             toolCalls: [],
             pendingToolCalls: [],
@@ -1789,7 +1833,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       try {
         log.info(
-          `[ChatArea] Sending message: "${content.slice(0, 50)}..." agents: ${agentIds.join(', ')}`,
+          `[ChatArea] Sending message: "${content.slice(0, 50)}..." agents: ${agentIds.join(', ')} sessionType=${sessionType}`,
         );
 
         const userProfileState = useUserProfileStore.getState();
@@ -1801,6 +1845,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             config: {
               agentIds,
               sessionType,
+              defaultAgentId,
             },
             userProfile: {
               nickname: userProfileState.nickname || undefined,

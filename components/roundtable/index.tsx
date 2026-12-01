@@ -6,7 +6,7 @@ import {
   Mic,
   MicOff,
   Send,
-  MessageSquare,
+  MessagesSquare,
   Pause,
   Play,
   ChevronLeft,
@@ -54,13 +54,13 @@ interface RoundtableProps {
   readonly discussionRequest?: DiscussionAction | null;
   readonly engineMode?: EngineMode;
   readonly isStreaming?: boolean;
-  readonly sessionType?: 'qa' | 'discussion';
+  readonly sessionType?: 'qa' | 'discussion' | 'wingman_qa';
   readonly speakingAgentId?: string | null;
   readonly audioIndicatorState?: AudioIndicatorState;
   readonly audioAgentId?: string | null;
   readonly speechProgress?: number | null; // StreamBuffer reveal progress (0–1) for auto-scroll
   readonly showEndFlash?: boolean;
-  readonly endFlashSessionType?: 'qa' | 'discussion';
+  readonly endFlashSessionType?: 'qa' | 'discussion' | 'wingman_qa';
   readonly thinkingState?: { stage: string; agentId?: string } | null;
   readonly isCueUser?: boolean;
   readonly cueUserOptions?: string[];
@@ -69,7 +69,10 @@ interface RoundtableProps {
   readonly softCloseDeadline?: number;
   readonly isTopicPending?: boolean;
   readonly canSendMessage?: () => boolean;
-  readonly onMessageSend?: (message: string) => void;
+  readonly onMessageSend?: (
+    message: string,
+    options?: { sessionType?: 'qa' | 'wingman_qa' },
+  ) => void;
   readonly onDiscussionStart?: (request: DiscussionAction) => void;
   readonly onDiscussionSkip?: () => void;
   readonly onStopDiscussion?: () => void;
@@ -115,9 +118,6 @@ interface RoundtableProps {
   };
   readonly onClearElementReference?: () => void;
 }
-
-// This must stay in sync with the non-presentation textarea's max-h-[100px] class.
-const NON_PRESENTATION_INPUT_MAX_HEIGHT_PX = 100;
 
 const VOICE_WAVE_BARS = [
   { peak: 18, duration: 0.55 },
@@ -227,9 +227,12 @@ export function Roundtable({
   const setAutoPlayLecture = useSettingsStore((s) => s.setAutoPlayLecture);
   const playbackSpeed = useSettingsStore((s) => s.playbackSpeed);
   const setPlaybackSpeed = useSettingsStore((s) => s.setPlaybackSpeed);
-  const [isInputOpen, setIsInputOpen] = useState(false);
+  /** Presentation-only floating Ask Wingman composer (non-presentation uses the side panel). */
+  const [isPresentationWingmanOpen, setIsPresentationWingmanOpen] = useState(false);
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
-  const [inputValue, setInputValue] = useState('');
+  const [wingmanDraft, setWingmanDraft] = useState('');
+  const wingmanInputRef = useRef<HTMLTextAreaElement>(null);
+  const wingmanReplyRef = useRef<HTMLParagraphElement>(null);
   const [userMessage, setUserMessage] = useState<string | null>(null);
   // Fade the last visible row of suggested replies while more are scrolled below.
   const [quickRepliesClipped, setQuickRepliesClipped] = useState(false);
@@ -237,24 +240,11 @@ export function Roundtable({
     if (!el) return;
     setQuickRepliesClipped(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
   }, []);
-  const nonPresentationInputRef = useRef<HTMLTextAreaElement>(null);
   const agentScrollRef = useRef<HTMLDivElement>(null);
   const bubbleScrollRef = useRef<HTMLDivElement>(null);
   const teacherAvatarRef = useRef<HTMLDivElement>(null);
   const studentAvatarRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const userMessageClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (isPresenting) return;
-    const textarea = nonPresentationInputRef.current;
-    if (!textarea) return;
-
-    textarea.style.height = 'auto';
-    textarea.style.height = `${Math.min(
-      textarea.scrollHeight,
-      NON_PRESENTATION_INPUT_MAX_HEIGHT_PX,
-    )}px`;
-  }, [inputValue, isInputOpen, isPresenting]);
 
   // End flash visible state (Issue 3)
   const [endFlashVisible, setEndFlashVisible] = useState(false);
@@ -288,17 +278,28 @@ export function Roundtable({
   // Derived state from Stage's computePlaybackView (centralised derivation)
   const isInLiveFlow =
     playbackView?.isInLiveFlow ??
-    !!(speakingAgentId || thinkingState || isStreaming || sessionType);
+    !!(
+      speakingAgentId ||
+      thinkingState ||
+      isStreaming ||
+      sessionType === 'qa' ||
+      sessionType === 'discussion' ||
+      sessionType === 'wingman_qa'
+    );
 
-  // Role-aware source text: userMessage overlay on top of playbackView
+  const suppressLectureForWingman = isPresentationWingmanOpen || sessionType === 'wingman_qa';
+
+  // Role-aware source text: userMessage overlay on top of playbackView.
+  // Live SSE text always wins; Ask Wingman only suppresses lecture/idle fallback.
   const sourceText = userMessage
     ? userMessage
-    : (playbackView?.sourceText ??
-      (currentSpeech
-        ? currentSpeech
-        : isInLiveFlow
+    : currentSpeech
+      ? currentSpeech
+      : isInLiveFlow
+        ? playbackView?.sourceText || ''
+        : suppressLectureForWingman
           ? ''
-          : lectureSpeech || (playbackCompleted ? '' : idleText) || ''));
+          : playbackView?.sourceText || lectureSpeech || (playbackCompleted ? '' : idleText) || '';
   const hasAgentFeedback = Boolean(playbackView?.sourceText || thinkingState);
   const prevHasAgentFeedbackRef = useRef(hasAgentFeedback);
 
@@ -338,6 +339,11 @@ export function Roundtable({
     if (scrollableHeight <= 0) return;
     el.scrollTo({ top: scrollableHeight, behavior: 'smooth' });
   }, [sourceText, isInLiveFlow]);
+
+  useEffect(() => {
+    const reply = wingmanReplyRef.current;
+    if (reply) reply.scrollTop = reply.scrollHeight;
+  }, [currentSpeech, sessionType]);
 
   // Clear user message early when agent starts responding
   useEffect(() => {
@@ -388,7 +394,7 @@ export function Roundtable({
   const teacherName = teacherParticipant?.name || t('roundtable.teacher');
   const userAvatar = userParticipant?.avatar || DEFAULT_USER_AVATAR;
 
-  // Audio recording
+  // Audio recording — transcribed speech goes to Ask Wingman (the only chat composer).
   const { isRecording, isProcessing, startRecording, stopRecording, cancelRecording } =
     useAudioRecorder({
       onTranscription: (text) => {
@@ -403,16 +409,21 @@ export function Roundtable({
           return;
         }
         if (canSendMessage?.() === false) {
-          setInputValue(text);
-          setIsInputOpen(true);
+          setWingmanDraft(text);
           setIsVoiceOpen(false);
+          if (isPresenting) {
+            setIsPresentationWingmanOpen(true);
+          } else {
+            wingmanInputRef.current?.focus();
+          }
           return;
         }
         showLocalUserMessage(text);
-        onMessageSend?.(text);
+        onMessageSend?.(text, { sessionType: 'wingman_qa' });
         setIsSendCooldown(true);
         isSendCooldownRef.current = true;
         setIsVoiceOpen(false);
+        setIsPresentationWingmanOpen(false);
       },
       onError: (error) => {
         toast.error(error);
@@ -420,15 +431,18 @@ export function Roundtable({
       },
     });
 
-  const handleSendMessage = () => {
-    if (!inputValue.trim() || isSendCooldown || canSendMessage?.() === false) return;
+  const handleSendWingman = () => {
+    const message = wingmanDraft.trim();
+    if (!message || isSendCooldownRef.current || canSendMessage?.() === false) return;
 
-    showLocalUserMessage(inputValue);
-    onMessageSend?.(inputValue);
-    setIsSendCooldown(true);
+    if (isVoiceOpen || isProcessing) cancelRecording();
+    setIsVoiceOpen(false);
+    setIsPresentationWingmanOpen(false);
     isSendCooldownRef.current = true;
-    setInputValue('');
-    setIsInputOpen(false);
+    setIsSendCooldown(true);
+    setWingmanDraft('');
+    showLocalUserMessage(message);
+    onMessageSend?.(message, { sessionType: 'wingman_qa' });
   };
 
   const handleQuickReply = (label: string) => {
@@ -438,21 +452,21 @@ export function Roundtable({
     setIsSendCooldown(true);
     showLocalUserMessage(label);
     onMessageSend?.(label);
-    setInputValue('');
-    setIsInputOpen(false);
+    setIsPresentationWingmanOpen(false);
   };
 
-  const handleToggleInput = () => {
+  const handleAskWingman = () => {
     if (isSendCooldown) return;
-    if (!isInputOpen) {
-      onInputActivate?.();
-    }
-    setIsInputOpen(!isInputOpen);
-    // Cancel any in-flight ASR to prevent ghost auto-sends
     if (isVoiceOpen || isProcessing) {
       cancelRecording();
       setIsVoiceOpen(false);
     }
+    if (!isPresenting) {
+      wingmanInputRef.current?.focus();
+      return;
+    }
+    onInputActivate?.();
+    setIsPresentationWingmanOpen(true);
   };
 
   const handleToggleVoice = () => {
@@ -466,7 +480,7 @@ export function Roundtable({
       onInputActivate?.();
       onUserInputActivity?.('recording_start');
       setIsVoiceOpen(true);
-      setIsInputOpen(false);
+      setIsPresentationWingmanOpen(false);
       startRecording();
     }
   };
@@ -474,20 +488,20 @@ export function Roundtable({
   const handleContinueSoftClosing = () => {
     onContinueDiscussion?.();
     setIsVoiceOpen(false);
-    setIsInputOpen(true);
+    handleAskWingman();
   };
 
   // Keyboard shortcuts for roundtable interaction (#255)
-  // T = toggle text input, V = toggle voice input, Escape = dismiss panels,
+  // T = Ask Wingman, V = toggle voice input, Escape = dismiss panels,
   // Space = discussion pause/resume (during live flow)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Escape should always work, even when typing in an input
       if (e.key === 'Escape') {
-        if (isInputOpen || isVoiceOpen) {
+        if (isPresentationWingmanOpen || isVoiceOpen) {
           e.preventDefault();
           e.stopPropagation(); // Prevent fullscreen exit when panels are open
-          setIsInputOpen(false);
+          setIsPresentationWingmanOpen(false);
           setIsVoiceOpen(false);
           if (isRecording || isProcessing) cancelRecording();
         }
@@ -517,7 +531,7 @@ export function Roundtable({
         case 't':
         case 'T':
           e.preventDefault();
-          handleToggleInput();
+          handleAskWingman();
           break;
 
         case 'v':
@@ -541,13 +555,14 @@ export function Roundtable({
     onDiscussionPause,
     onDiscussionResume,
     asrEnabled,
-    isInputOpen,
+    isPresentationWingmanOpen,
     isVoiceOpen,
     isRecording,
     isProcessing,
   ]);
 
-  const isPresentationInteractionActive = isInputOpen || isVoiceOpen || isRecording || isProcessing;
+  const isPresentationInteractionActive =
+    isPresentationWingmanOpen || isVoiceOpen || isRecording || isProcessing;
 
   useEffect(() => {
     onPresentationInteractionChange?.(isPresentationInteractionActive);
@@ -572,39 +587,33 @@ export function Roundtable({
 
   const activeRole: 'teacher' | 'user' | 'agent' | null = userMessage
     ? 'user'
-    : (playbackView?.activeRole ??
-      (currentSpeech && speakingStudent
-        ? 'agent'
-        : currentSpeech
-          ? 'teacher'
-          : isAgentLoading
-            ? 'agent'
-            : isBubbleLoading
-              ? 'teacher'
-              : isCueUser
-                ? null
-                : lectureSpeech
-                  ? 'teacher'
-                  : null));
+    : currentSpeech && speakingStudent
+      ? 'agent'
+      : currentSpeech
+        ? 'teacher'
+        : isAgentLoading
+          ? 'agent'
+          : isBubbleLoading
+            ? 'teacher'
+            : isCueUser || suppressLectureForWingman
+              ? null
+              : (playbackView?.activeRole ?? (lectureSpeech ? 'teacher' : null));
 
   const bubbleRole: 'teacher' | 'user' | 'agent' | null = userMessage
     ? 'user'
-    : (playbackView?.bubbleRole ??
-      (currentSpeech && speakingStudent
-        ? 'agent'
-        : currentSpeech
-          ? 'teacher'
-          : isAgentLoading
-            ? 'agent'
-            : isBubbleLoading
-              ? 'teacher'
-              : isInLiveFlow
+    : currentSpeech && speakingStudent
+      ? 'agent'
+      : currentSpeech
+        ? 'teacher'
+        : isAgentLoading
+          ? 'agent'
+          : isBubbleLoading
+            ? 'teacher'
+            : isInLiveFlow
+              ? (playbackView?.bubbleRole ?? null)
+              : isCueUser || suppressLectureForWingman
                 ? null
-                : isCueUser
-                  ? null
-                  : lectureSpeech || idleText
-                    ? 'teacher'
-                    : null));
+                : (playbackView?.bubbleRole ?? (lectureSpeech || idleText ? 'teacher' : null));
 
   const bubbleName =
     bubbleRole === 'agent'
@@ -642,7 +651,10 @@ export function Roundtable({
   // sessionType is only cleared in doSessionCleanup, so this stays stable through
   // brief loading gaps (e.g. between user message and agent SSE response).
   const showStopButton =
-    engineMode === 'live' || sessionType === 'qa' || sessionType === 'discussion';
+    engineMode === 'live' ||
+    sessionType === 'qa' ||
+    sessionType === 'discussion' ||
+    sessionType === 'wingman_qa';
 
   const handleCycleSpeed = useCallback(() => {
     const currentIndex = PLAYBACK_SPEEDS.indexOf(playbackSpeed as (typeof PLAYBACK_SPEEDS)[number]);
@@ -692,7 +704,7 @@ export function Roundtable({
     !!controlsVisible ||
     !!discussionRequest ||
     isCueUser ||
-    isInputOpen ||
+    isPresentationWingmanOpen ||
     isVoiceOpen ||
     isRecording ||
     isProcessing;
@@ -766,7 +778,12 @@ export function Roundtable({
   const quickReplyLabels = cueUserOptions?.filter((label) => label.trim()) ?? [];
   const hasQuickReplies = quickReplyLabels.length > 0;
   const showSuggestedReplies =
-    hasQuickReplies && !!isCueUser && !bubbleRole && !thinkingState && !isInputOpen && !isVoiceOpen;
+    hasQuickReplies &&
+    !!isCueUser &&
+    !bubbleRole &&
+    !thinkingState &&
+    !isPresentationWingmanOpen &&
+    !isVoiceOpen;
   // Suggested replies render as a "draft" user bubble: same slot, radius and
   // avatar placement as the real user bubble, but outlined instead of filled
   // so it reads as "you could say" rather than "you said".
@@ -830,12 +847,12 @@ export function Roundtable({
           isPaused={isDiscussionPaused || engineMode === 'paused'}
         />
 
-        {/* Click-outside backdrop to dismiss input/voice */}
-        {(isInputOpen || isVoiceOpen) && (
+        {/* Click-outside backdrop to dismiss Ask Wingman / voice */}
+        {(isPresentationWingmanOpen || isVoiceOpen) && (
           <div
             className="fixed top-0 left-0 right-0 bottom-14 z-[45] pointer-events-auto"
             onClick={() => {
-              setIsInputOpen(false);
+              setIsPresentationWingmanOpen(false);
               setIsVoiceOpen(false);
               cancelRecording();
             }}
@@ -878,7 +895,9 @@ export function Roundtable({
               <span className="w-1.5 h-1.5 rounded-full bg-gray-400 inline-block mr-1.5" />
               {endFlashSessionType === 'discussion'
                 ? t('roundtable.discussionEnded')
-                : t('roundtable.qaEnded')}
+                : endFlashSessionType === 'wingman_qa'
+                  ? t('roundtable.wingmanEnded')
+                  : t('roundtable.qaEnded')}
             </motion.div>
           )}
         </AnimatePresence>
@@ -889,11 +908,11 @@ export function Roundtable({
           style={{ right: chatCollapsed === false ? (chatAreaWidth ?? 320) : 0 }}
         >
           {referencePill}
-          {/* Input panel */}
+          {/* Ask Wingman floating composer (presentation only) */}
           <AnimatePresence>
-            {isInputOpen && (
+            {isPresentationWingmanOpen && (
               <motion.div
-                key="presentation-input-stage"
+                key="presentation-wingman-stage"
                 initial={{ opacity: 0, scale: 0.95, y: 15, filter: 'blur(4px)' }}
                 animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
                 exit={{ opacity: 0, scale: 0.95, y: 15, filter: 'blur(4px)' }}
@@ -902,17 +921,17 @@ export function Roundtable({
                 <div className="flex items-center gap-3 bg-white/70 dark:bg-black/60 backdrop-blur-xl rounded-full px-4 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] border border-gray-200/60 dark:border-white/10">
                   <div className="flex-1 min-w-0 flex items-center">
                     <textarea
-                      value={inputValue}
-                      onChange={(e) => setInputValue(e.target.value)}
+                      value={wingmanDraft}
+                      onChange={(e) => setWingmanDraft(e.target.value)}
                       onBeforeInput={() => onUserInputActivity?.('text_input')}
                       onCompositionStart={() => onUserInputActivity?.('composition_start')}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                           e.preventDefault();
-                          handleSendMessage();
+                          handleSendWingman();
                         }
                       }}
-                      placeholder={t('roundtable.inputPlaceholder')}
+                      placeholder={t('roundtable.wingmanInputPlaceholder')}
                       autoFocus
                       rows={1}
                       className="w-full resize-none bg-transparent border-none focus:ring-0 focus:outline-none outline-none shadow-none ring-0 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 dark:placeholder:text-gray-400 py-0 leading-[40px] max-h-[80px]"
@@ -920,11 +939,11 @@ export function Roundtable({
                     />
                   </div>
                   <button
-                    onClick={handleSendMessage}
-                    disabled={isSendCooldown}
+                    onClick={handleSendWingman}
+                    disabled={isSendCooldown || !wingmanDraft.trim()}
                     className={cn(
                       'w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0',
-                      isSendCooldown
+                      isSendCooldown || !wingmanDraft.trim()
                         ? 'bg-gray-500/50 cursor-not-allowed'
                         : 'bg-primary hover:bg-primary shadow-[0_4px_16px_rgba(147,51,234,0.3)]',
                     )}
@@ -979,25 +998,33 @@ export function Roundtable({
 
           {/* "Your turn" cue prompt — clickable, opens input panel */}
           <AnimatePresence>
-            {isCueUser && !bubbleRole && !thinkingState && !isInputOpen && !isVoiceOpen && (
-              <motion.div
-                key="presentation-cue-user"
-                data-testid="cue-user-panel"
-                initial={{ opacity: 0, scale: 0.92, y: 8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.92, y: 8 }}
-                transition={{ duration: 0.22, ease: [0.21, 1, 0.36, 1] }}
-                className="pointer-events-auto"
-              >
-                <button
-                  onClick={() => (asrEnabled ? handleToggleVoice() : handleToggleInput())}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/70 dark:bg-black/50 backdrop-blur-xl border border-amber-400/50 dark:border-amber-500/50 shadow-[0_0_16px_rgba(245,158,11,0.2),0_8px_32px_rgba(0,0,0,0.06)] dark:shadow-[0_0_16px_rgba(245,158,11,0.25),0_8px_32px_rgba(0,0,0,0.4)] text-amber-600 dark:text-amber-400 text-sm font-semibold tracking-wide hover:bg-gray-100/80 dark:hover:bg-black/60 hover:border-amber-500/70 dark:hover:border-amber-400/70 hover:shadow-[0_0_24px_rgba(245,158,11,0.25)] dark:hover:shadow-[0_0_24px_rgba(245,158,11,0.35)] transition-all active:scale-95 animate-pulse"
+            {isCueUser &&
+              !bubbleRole &&
+              !thinkingState &&
+              !isPresentationWingmanOpen &&
+              !isVoiceOpen && (
+                <motion.div
+                  key="presentation-cue-user"
+                  data-testid="cue-user-panel"
+                  initial={{ opacity: 0, scale: 0.92, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.92, y: 8 }}
+                  transition={{ duration: 0.22, ease: [0.21, 1, 0.36, 1] }}
+                  className="pointer-events-auto"
                 >
-                  {asrEnabled ? <Mic className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
-                  {t('roundtable.yourTurn')}
-                </button>
-              </motion.div>
-            )}
+                  <button
+                    onClick={() => (asrEnabled ? handleToggleVoice() : handleAskWingman())}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/70 dark:bg-black/50 backdrop-blur-xl border border-amber-400/50 dark:border-amber-500/50 shadow-[0_0_16px_rgba(245,158,11,0.2),0_8px_32px_rgba(0,0,0,0.06)] dark:shadow-[0_0_16px_rgba(245,158,11,0.25),0_8px_32px_rgba(0,0,0,0.4)] text-amber-600 dark:text-amber-400 text-sm font-semibold tracking-wide hover:bg-gray-100/80 dark:hover:bg-black/60 hover:border-amber-500/70 dark:hover:border-amber-400/70 hover:shadow-[0_0_24px_rgba(245,158,11,0.25)] dark:hover:shadow-[0_0_24px_rgba(245,158,11,0.35)] transition-all active:scale-95 animate-pulse"
+                  >
+                    {asrEnabled ? (
+                      <Mic className="w-4 h-4" />
+                    ) : (
+                      <MessagesSquare className="w-4 h-4" />
+                    )}
+                    {t('roundtable.yourTurn')}
+                  </button>
+                </motion.div>
+              )}
           </AnimatePresence>
 
           {/* Director thinking indicator */}
@@ -1160,19 +1187,19 @@ export function Roundtable({
                         {asrEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
                       </button>
                       <button
-                        aria-label={t('roundtable.textInput')}
+                        aria-label={t('roundtable.wingmanChat')}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleToggleInput();
+                          handleAskWingman();
                         }}
                         className={cn(
                           'w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-95',
-                          isInputOpen
+                          isPresentationWingmanOpen
                             ? 'bg-primary text-white'
                             : 'text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-white/10',
                         )}
                       >
-                        <MessageSquare className="w-4 h-4" />
+                        <MessagesSquare className="w-4 h-4" />
                       </button>
                     </>
                   )}
@@ -1183,13 +1210,13 @@ export function Roundtable({
                     className="relative group cursor-pointer shrink-0 bg-transparent border-none p-0"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleToggleInput();
+                      handleAskWingman();
                     }}
                   >
                     <div
                       className={cn(
                         'relative w-10 h-10 rounded-full transition-all duration-300 flex items-center justify-center',
-                        activeRole === 'user' || isInputOpen || isCueUser
+                        activeRole === 'user' || isPresentationWingmanOpen || isCueUser
                           ? 'scale-105'
                           : 'opacity-70 group-hover:opacity-100 group-hover:scale-100',
                       )}
@@ -1199,7 +1226,7 @@ export function Roundtable({
                           'absolute inset-0 rounded-full border-2 transition-all duration-300',
                           isCueUser
                             ? 'border-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.4)] animate-pulse'
-                            : activeRole === 'user' || isInputOpen
+                            : activeRole === 'user' || isPresentationWingmanOpen
                               ? 'border-primary shadow-[0_0_6px_rgba(168,85,247,0.3)]'
                               : 'border-gray-300/40 dark:border-white/20 group-hover:border-primary/50',
                         )}
@@ -1246,7 +1273,7 @@ export function Roundtable({
     <div
       data-testid="roundtable-region"
       className={cn(
-        'h-[192px] w-full flex flex-col relative z-10 transition-all duration-300',
+        '@container h-[192px] w-full flex flex-col relative z-10 transition-all duration-300',
         isPresenting && !controlsVisible
           ? 'border-t border-transparent bg-transparent backdrop-blur-none'
           : 'border-t border-gray-100 dark:border-gray-800 bg-white/60 dark:bg-gray-800/60 backdrop-blur-md',
@@ -1261,12 +1288,11 @@ export function Roundtable({
       >
         {toolbar}
       </div>
-      {/* ── Interaction area — three-column layout ── */}
-      <div className="flex-1 flex items-stretch min-h-0">
+      <div className="grid min-h-0 flex-1 grid-cols-[54px_minmax(0,1fr)_72px] grid-rows-[minmax(0,1fr)_auto] gap-x-2 gap-y-1.5 bg-gray-50/70 dark:bg-gray-950/30 @[48rem]:grid-cols-[92px_minmax(0,1fr)_minmax(16rem,28%)_124px] @[48rem]:grid-rows-1 @[48rem]:gap-x-3">
         {/* Left: Teacher identity */}
         <div
           className={cn(
-            'w-[90px] shrink-0 flex flex-col border-r border-gray-100/50 dark:border-gray-700/50 bg-white/40 dark:bg-gray-900/40 overflow-visible relative transition-opacity duration-300',
+            'col-start-1 row-span-2 row-start-1 flex flex-col @[48rem]:row-span-1 border-r border-gray-100/50 dark:border-gray-700/50 bg-white/40 dark:bg-gray-900/40 overflow-visible relative transition-opacity duration-300',
             isPresenting && !controlsVisible && 'opacity-0 pointer-events-none',
           )}
         >
@@ -1319,7 +1345,7 @@ export function Roundtable({
 
                     <span
                       className={cn(
-                        'max-w-[80px] truncate px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border shadow-sm transition-all duration-300 bg-white/90 dark:bg-gray-800/90',
+                        'max-w-[50px] truncate px-1 @[48rem]:max-w-[88px] @[48rem]:px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border shadow-sm transition-all duration-300 bg-white/90 dark:bg-gray-800/90',
                         activeRole === 'teacher' && !speakingStudent
                           ? 'text-primary dark:text-primary/70 border-primary/30 dark:border-primary'
                           : 'text-gray-400 dark:text-gray-500 border-gray-100 dark:border-gray-700 group-hover:text-primary dark:group-hover:text-primary/70 group-hover:border-primary/30 dark:group-hover:border-primary',
@@ -1390,8 +1416,22 @@ export function Roundtable({
           </div>
         </div>
 
-        {/* Center: Interaction stage */}
-        <div className="flex-1 relative mx-3 mb-2">
+        <section
+          aria-label={t('roundtable.instructorTranscript')}
+          className="relative col-start-2 row-start-1 mt-2 flex min-h-0 min-w-0 flex-col rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 @[48rem]:mb-2"
+        >
+          <div className="flex shrink-0 items-center gap-1.5 border-b border-gray-100 px-3 py-1 text-xs font-semibold text-gray-600 dark:border-gray-800 dark:text-gray-300 @[48rem]:py-2">
+            <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
+            {t('roundtable.instructorTranscript')}
+            {bubbleRole === 'teacher' && speakingAgentId === audioAgentId && (
+              <>
+                {audioIndicatorState === 'generating' && (
+                  <Loader2 className="size-3 animate-spin text-amber-500" />
+                )}
+                {audioIndicatorState === 'playing' && <Volume2 className="size-3" />}
+              </>
+            )}
+          </div>
           {/* End flash banner (Issue 3) */}
           <AnimatePresence>
             {endFlashVisible && (
@@ -1412,7 +1452,9 @@ export function Roundtable({
                 <span className="w-1.5 h-1.5 rounded-full bg-gray-400 inline-block mr-1.5" />
                 {endFlashSessionType === 'discussion'
                   ? t('roundtable.discussionEnded')
-                  : t('roundtable.qaEnded')}
+                  : endFlashSessionType === 'wingman_qa'
+                    ? t('roundtable.wingmanEnded')
+                    : t('roundtable.qaEnded')}
               </motion.div>
             )}
           </AnimatePresence>
@@ -1420,77 +1462,17 @@ export function Roundtable({
           <div
             data-testid="roundtable-non-presentation-card"
             onClick={() => {
-              if (isInputOpen || isVoiceOpen) {
-                setIsInputOpen(false);
+              if (isVoiceOpen) {
                 setIsVoiceOpen(false);
                 if (isRecording || isProcessing) cancelRecording();
               }
             }}
-            className="relative w-full h-full rounded-[2.5rem] bg-gradient-to-b from-white/40 to-white/80 dark:from-gray-800/40 dark:to-gray-800/80 backdrop-blur-xl border border-white/50 dark:border-gray-700/50 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05),inset_0_1px_0_0_rgba(255,255,255,0.9)] dark:shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] flex flex-col justify-center px-6 overflow-hidden group transition-all duration-700 cursor-default @container"
+            className="relative flex min-h-0 w-full flex-1 flex-col justify-center overflow-hidden px-3 @[48rem]:px-5 @container"
           >
             {elementReferencePill && (
               <div className="absolute left-1/2 top-2 z-30 -translate-x-1/2">{referencePill}</div>
             )}
-            {/* Text input box */}
             <AnimatePresence>
-              {isInputOpen && (
-                <motion.div
-                  key="input-stage"
-                  data-testid="roundtable-non-presentation-input-stage"
-                  initial={{
-                    opacity: 0,
-                    scale: 0.95,
-                    y: 15,
-                    filter: 'blur(4px)',
-                  }}
-                  animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, scale: 0.95, y: 15, filter: 'blur(4px)' }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute inset-x-6 bottom-4 z-20 flex items-center justify-end"
-                >
-                  <div
-                    data-testid="roundtable-non-presentation-input-panel"
-                    className="relative w-fit max-w-[85%] sm:max-w-[65%] min-w-[200px] sm:min-w-[300px] bg-white/90 dark:bg-gray-800/90 backdrop-blur-md p-2 pr-2 rounded-2xl rounded-br-none shadow-2xl border border-primary/30 dark:border-primary flex items-end gap-2 ring-1 ring-primary/15 dark:ring-primary/50"
-                  >
-                    <div className="pl-4 flex-1 py-1 min-w-0">
-                      <textarea
-                        ref={nonPresentationInputRef}
-                        value={inputValue}
-                        onChange={(e) => setInputValue(e.target.value)}
-                        onBeforeInput={() => onUserInputActivity?.('text_input')}
-                        onCompositionStart={() => onUserInputActivity?.('composition_start')}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault();
-                            handleSendMessage();
-                          }
-                        }}
-                        placeholder={t('roundtable.inputPlaceholder')}
-                        autoFocus
-                        rows={1}
-                        className="w-full resize-none overflow-y-auto bg-transparent border-none focus:ring-0 focus:outline-none outline-none shadow-none ring-0 text-gray-700 dark:text-gray-200 text-sm placeholder:text-gray-400 dark:placeholder:text-gray-500 min-h-[40px] max-h-[100px]"
-                      />
-                    </div>
-                    <button
-                      onClick={handleSendMessage}
-                      disabled={isSendCooldown}
-                      className={cn(
-                        'p-2.5 text-white rounded-xl transition shadow-md mb-0.5 shrink-0',
-                        isSendCooldown
-                          ? 'bg-gray-400 dark:bg-gray-600 cursor-not-allowed shadow-gray-200 dark:shadow-gray-900/50'
-                          : 'bg-primary hover:bg-primary dark:bg-primary dark:hover:bg-primary shadow-primary/30 dark:shadow-primary/50',
-                      )}
-                    >
-                      {isSendCooldown ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Send className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-
               {/* Audio recording status */}
               {isVoiceOpen && (
                 <motion.div
@@ -1536,52 +1518,55 @@ export function Roundtable({
 
             {/* Thinking dots (Issue 5) */}
             <AnimatePresence>
-              {thinkingState?.stage === 'director' && !currentSpeech && !userMessage && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center gap-2 px-4 py-2 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-full shadow-sm border border-gray-100 dark:border-gray-700"
-                >
-                  <div className="flex gap-1">
-                    <motion.div
-                      animate={{ opacity: [0.3, 1, 0.3] }}
-                      transition={{
-                        repeat: Infinity,
-                        duration: 1.2,
-                        delay: 0,
-                      }}
-                      className="w-1.5 h-1.5 rounded-full bg-primary"
-                    />
-                    <motion.div
-                      animate={{ opacity: [0.3, 1, 0.3] }}
-                      transition={{
-                        repeat: Infinity,
-                        duration: 1.2,
-                        delay: 0.2,
-                      }}
-                      className="w-1.5 h-1.5 rounded-full bg-primary"
-                    />
-                    <motion.div
-                      animate={{ opacity: [0.3, 1, 0.3] }}
-                      transition={{
-                        repeat: Infinity,
-                        duration: 1.2,
-                        delay: 0.4,
-                      }}
-                      className="w-1.5 h-1.5 rounded-full bg-primary"
-                    />
-                  </div>
-                  <span className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">
-                    {t('roundtable.thinking')}
-                  </span>
-                </motion.div>
-              )}
+              {sessionType !== 'wingman_qa' &&
+                thinkingState?.stage === 'director' &&
+                !currentSpeech &&
+                !userMessage && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center gap-2 px-4 py-2 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-full shadow-sm border border-gray-100 dark:border-gray-700"
+                  >
+                    <div className="flex gap-1">
+                      <motion.div
+                        animate={{ opacity: [0.3, 1, 0.3] }}
+                        transition={{
+                          repeat: Infinity,
+                          duration: 1.2,
+                          delay: 0,
+                        }}
+                        className="w-1.5 h-1.5 rounded-full bg-primary"
+                      />
+                      <motion.div
+                        animate={{ opacity: [0.3, 1, 0.3] }}
+                        transition={{
+                          repeat: Infinity,
+                          duration: 1.2,
+                          delay: 0.2,
+                        }}
+                        className="w-1.5 h-1.5 rounded-full bg-primary"
+                      />
+                      <motion.div
+                        animate={{ opacity: [0.3, 1, 0.3] }}
+                        transition={{
+                          repeat: Infinity,
+                          duration: 1.2,
+                          delay: 0.4,
+                        }}
+                        className="w-1.5 h-1.5 rounded-full bg-primary"
+                      />
+                    </div>
+                    <span className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">
+                      {t('roundtable.thinking')}
+                    </span>
+                  </motion.div>
+                )}
             </AnimatePresence>
 
             {/* Cue user: centered indicator when waiting for user input */}
             <AnimatePresence>
-              {isCueUser && !bubbleRole && !thinkingState && !isInputOpen && !isVoiceOpen && (
+              {isCueUser && !bubbleRole && !thinkingState && !isVoiceOpen && (
                 <motion.div
                   data-testid="cue-user-panel"
                   initial={{ opacity: 0, scale: 0.85 }}
@@ -1643,7 +1628,7 @@ export function Roundtable({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (asrEnabled) handleToggleVoice();
-                        else handleToggleInput();
+                        else handleAskWingman();
                       }}
                       animate={{ scale: [1, 1.05, 1] }}
                       transition={{
@@ -1661,7 +1646,7 @@ export function Roundtable({
                       {asrEnabled ? (
                         <Mic className="w-[18px] h-[18px] text-white drop-shadow-sm" />
                       ) : (
-                        <MessageSquare className="w-[18px] h-[18px] text-white drop-shadow-sm" />
+                        <MessagesSquare className="w-[18px] h-[18px] text-white drop-shadow-sm" />
                       )}
                     </motion.button>
                   </div>
@@ -1735,7 +1720,13 @@ export function Roundtable({
                 this vertically centered column, shifting the new bubble when the
                 old one unmounts. */}
             <AnimatePresence mode="wait">
-              {showSuggestedReplies ? (
+              {sessionType === 'wingman_qa' ? (
+                <p className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words py-2 text-[15px] leading-relaxed text-gray-700 dark:text-gray-200">
+                  {lectureSpeech ||
+                    (!playbackCompleted && idleText) ||
+                    t('roundtable.transcriptEmpty')}
+                </p>
+              ) : showSuggestedReplies ? (
                 <motion.div
                   key="suggested-replies"
                   data-testid="cue-user-suggested-bubble"
@@ -1761,19 +1752,19 @@ export function Roundtable({
                   key={bubbleKey}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{
-                    opacity: isInputOpen || isVoiceOpen ? 0.4 : 1,
+                    opacity: isVoiceOpen ? 0.4 : 1,
                     y: 0,
-                    filter: isInputOpen || isVoiceOpen ? 'blur(1px) grayscale(0.2)' : 'none',
+                    filter: isVoiceOpen ? 'blur(1px) grayscale(0.2)' : 'none',
                   }}
                   exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }}
                   transition={{ duration: 0.2, ease: [0.21, 1, 0.36, 1] }}
-                  className="w-full flex items-center relative z-10"
+                  className={cn(
+                    'relative z-10 flex w-full min-h-0',
+                    bubbleRole === 'teacher' ? 'flex-1' : 'items-center',
+                  )}
                 >
                   <div
-                    className={cn(
-                      'flex w-full transition-all duration-500',
-                      bubbleRole === 'teacher' ? 'justify-start' : 'justify-end',
-                    )}
+                    className={cn('flex w-full min-h-0', bubbleRole !== 'teacher' && 'justify-end')}
                   >
                     <div
                       onClick={(e) => {
@@ -1798,8 +1789,10 @@ export function Roundtable({
                         onPlayPause?.();
                       }}
                       className={cn(
-                        'relative px-4 pt-2 pb-3 rounded-2xl text-[15px] leading-relaxed transition-all border w-[min(420px,calc(100%-3rem))] group/bubble flex flex-col max-h-[110px]',
-                        bubbleRole === 'teacher' ? 'pl-4 pr-10' : 'pl-4 pr-10',
+                        'relative flex min-h-0 flex-col text-[15px] leading-relaxed group/bubble',
+                        bubbleRole === 'teacher'
+                          ? 'w-full py-2 cursor-pointer text-gray-700 dark:text-gray-200'
+                          : 'max-h-[110px] w-[min(420px,calc(100%-3rem))] rounded-2xl border py-2 pl-4 pr-10 transition-all',
                         bubbleRole === 'user'
                           ? 'bg-primary/95 dark:bg-primary/95 backdrop-blur-sm border-primary/40 dark:border-primary/50 text-white rounded-br-sm shadow-md shadow-primary/50 dark:shadow-primary/30'
                           : bubbleRole === 'agent'
@@ -1808,23 +1801,20 @@ export function Roundtable({
                                 (isInLiveFlow || isTopicPending) &&
                                   'hover:shadow-md cursor-pointer',
                               )
-                            : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700 text-gray-700 dark:text-gray-200 rounded-bl-sm shadow-sm hover:shadow-md cursor-pointer',
+                            : playbackView?.buttonState && playbackView.buttonState !== 'none'
+                              ? 'pr-10'
+                              : undefined,
                       )}
                     >
-                      {bubbleRole &&
+                      {bubbleRole !== 'teacher' &&
                         (() => {
                           const bubbleAvatar =
                             bubbleRole === 'user'
                               ? userAvatar
-                              : bubbleRole === 'agent'
-                                ? speakingStudent?.avatar || userAvatar
-                                : teacherAvatar;
+                              : speakingStudent?.avatar || userAvatar;
                           return (
                             <div
-                              className={cn(
-                                'absolute -top-2.5 z-20 pointer-events-none select-none',
-                                bubbleRole === 'teacher' ? '-left-2.5' : '-right-2.5',
-                              )}
+                              className="pointer-events-none absolute -right-2.5 -top-2.5 z-20 select-none"
                               title={bubbleName}
                             >
                               <div
@@ -1832,9 +1822,7 @@ export function Roundtable({
                                   'w-6 h-6 rounded-full overflow-hidden border-2 shadow-sm',
                                   bubbleRole === 'user'
                                     ? 'border-primary/70 dark:border-primary'
-                                    : bubbleRole === 'agent'
-                                      ? 'border-blue-300 dark:border-blue-600'
-                                      : 'border-primary/30 dark:border-primary',
+                                    : 'border-blue-300 dark:border-blue-600',
                                 )}
                               >
                                 <AvatarDisplay src={bubbleAvatar} alt={bubbleName} />
@@ -1843,9 +1831,15 @@ export function Roundtable({
                           );
                         })()}
 
-                      <div ref={bubbleScrollRef} className="overflow-y-auto scrollbar-hide">
+                      <div
+                        ref={bubbleScrollRef}
+                        className={cn(
+                          'min-h-0 overflow-y-auto',
+                          bubbleRole !== 'teacher' && 'scrollbar-hide',
+                        )}
+                      >
                         {/* Agent name + audio indicator header */}
-                        {bubbleRole !== 'user' && bubbleName && (
+                        {bubbleRole === 'agent' && bubbleName && (
                           <div className="flex items-center gap-1 mb-0.5">
                             <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 truncate">
                               {bubbleName}
@@ -1992,15 +1986,82 @@ export function Roundtable({
                     </div>
                   </div>
                 </motion.div>
-              ) : null}
+              ) : (
+                !thinkingState &&
+                !isCueUser && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {t('roundtable.transcriptEmpty')}
+                  </p>
+                )
+              )}
             </AnimatePresence>
           </div>
-        </div>
+        </section>
+
+        <form
+          aria-label={t('roundtable.wingmanChat')}
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleSendWingman();
+          }}
+          className="col-start-2 row-start-2 mb-2 flex min-w-0 flex-col gap-1 rounded-xl border border-primary/30 bg-primary/5 p-1.5 focus-within:border-primary/70 dark:bg-primary/10 @[48rem]:col-start-3 @[48rem]:row-start-1 @[48rem]:mt-2 @[48rem]:gap-2 @[48rem]:p-3"
+        >
+          <div className="flex shrink-0 items-center gap-2 px-1 text-sm font-semibold text-gray-900 dark:text-white">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary @[48rem]:size-7">
+              <MessagesSquare className="size-4" aria-hidden="true" />
+            </span>
+            {t('roundtable.wingmanChat')}
+          </div>
+          {sessionType === 'wingman_qa' && currentSpeech ? (
+            <p
+              ref={wingmanReplyRef}
+              tabIndex={0}
+              className="max-h-8 min-h-0 overflow-y-auto whitespace-pre-wrap break-words px-1 text-xs leading-relaxed text-gray-700 dark:text-gray-200 @[48rem]:max-h-none @[48rem]:flex-1"
+            >
+              {currentSpeech}
+            </p>
+          ) : sessionType === 'wingman_qa' && (isStreaming || thinkingState) ? (
+            <p role="status" className="px-1 text-xs text-gray-600 dark:text-gray-300">
+              {t('roundtable.wingmanThinking')}
+            </p>
+          ) : (
+            <p className="hidden px-1 text-xs text-gray-600 dark:text-gray-300 @[48rem]:block">
+              {t('roundtable.wingmanChatHint')}
+            </p>
+          )}
+          <div className="mt-auto flex shrink-0 items-center gap-1 rounded-lg border border-primary/30 bg-white p-1 focus-within:ring-2 focus-within:ring-primary/30 dark:bg-gray-900">
+            <textarea
+              ref={wingmanInputRef}
+              aria-label={t('roundtable.wingmanInputPlaceholder')}
+              placeholder={t('roundtable.wingmanInputPlaceholder')}
+              value={wingmanDraft}
+              onChange={(event) => setWingmanDraft(event.target.value)}
+              onBeforeInput={() => onUserInputActivity?.('text_input')}
+              onCompositionStart={() => onUserInputActivity?.('composition_start')}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  handleSendWingman();
+                }
+              }}
+              rows={1}
+              className="min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm text-gray-900 outline-none placeholder:text-gray-500 dark:text-gray-100 dark:placeholder:text-gray-400 @[48rem]:min-h-9"
+            />
+            <button
+              type="submit"
+              disabled={!wingmanDraft.trim() || isSendCooldown}
+              className="flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+            >
+              <Send className="size-3.5" aria-hidden="true" />
+              {t('roundtable.send')}
+            </button>
+          </div>
+        </form>
 
         {/* Right: Participants area */}
         <div
           className={cn(
-            'w-[140px] shrink-0 flex flex-col py-3 border-l border-gray-100/50 dark:border-gray-700/50 bg-gray-50/30 dark:bg-gray-900/30 overflow-visible transition-opacity duration-300',
+            'col-start-3 row-span-2 row-start-1 flex min-w-0 flex-col py-3 @[48rem]:col-start-4 @[48rem]:row-span-1 border-l border-gray-100/50 dark:border-gray-700/50 bg-gray-50/30 dark:bg-gray-900/30 overflow-visible transition-opacity duration-300',
             isPresenting && !controlsVisible && 'opacity-0 pointer-events-none',
           )}
         >
@@ -2080,10 +2141,18 @@ export function Roundtable({
                       )}
                       <HoverCard openDelay={300} closeDelay={100}>
                         <HoverCardTrigger asChild>
-                          <div
+                          <button
+                            type="button"
+                            aria-label={t('roundtable.askWingman', { name: student.name })}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAskWingman();
+                            }}
                             className={cn(
-                              'relative w-9 h-9 rounded-full transition-all duration-300 cursor-pointer',
-                              isSpeaking
+                              'relative w-9 h-9 rounded-full transition-all duration-300 cursor-pointer bg-transparent border-none p-0',
+                              isSpeaking ||
+                                sessionType === 'wingman_qa' ||
+                                isPresentationWingmanOpen
                                 ? 'opacity-100 grayscale-0 scale-110'
                                 : 'opacity-50 grayscale-[0.2] scale-95 hover:opacity-100 hover:grayscale-0 hover:scale-100',
                             )}
@@ -2091,7 +2160,9 @@ export function Roundtable({
                             <div
                               className={cn(
                                 'absolute inset-0 rounded-full border-2 transition-all duration-300',
-                                isSpeaking
+                                isSpeaking ||
+                                  sessionType === 'wingman_qa' ||
+                                  isPresentationWingmanOpen
                                   ? 'border-primary dark:border-primary/70 shadow-[0_0_8px_rgba(168,85,247,0.4)]'
                                   : 'border-white dark:border-gray-700',
                               )}
@@ -2113,7 +2184,7 @@ export function Roundtable({
                             {isThinkingAgent && (
                               <div className="absolute inset-0 rounded-full border-2 border-primary/70 border-t-transparent animate-spin z-20" />
                             )}
-                          </div>
+                          </button>
                         </HoverCardTrigger>
                         <HoverCardContent
                           side="bottom"
@@ -2247,35 +2318,36 @@ export function Roundtable({
                     )}
                   </button>
                   <button
+                    aria-label={t('roundtable.wingmanChat')}
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleToggleInput();
+                      handleAskWingman();
                     }}
                     className={cn(
                       'w-8 h-8 rounded-full border flex items-center justify-center transition-all active:scale-95 shadow-sm',
-                      isInputOpen
+                      sessionType === 'wingman_qa'
                         ? 'bg-primary dark:bg-primary border-primary dark:border-primary text-white shadow-primary/30 dark:shadow-primary'
                         : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:bg-primary/10 dark:hover:bg-primary/20 hover:text-primary dark:hover:text-primary/70 hover:border-primary/30 dark:hover:border-primary',
                     )}
                   >
-                    <MessageSquare className="w-3.5 h-3.5" />
+                    <MessagesSquare className="w-3.5 h-3.5" />
                   </button>
                 </>
               )}
             </div>
 
-            {/* User avatar (big, clickable to open input) */}
+            {/* User avatar (big, clickable to focus Ask Wingman) */}
             <div
               className="relative group cursor-pointer shrink-0"
               onClick={(e) => {
                 e.stopPropagation();
-                handleToggleInput();
+                handleAskWingman();
               }}
             >
               <div
                 className={cn(
-                  'relative w-16 h-16 rounded-full transition-all duration-300 flex items-center justify-center',
-                  activeRole === 'user' || isInputOpen || isCueUser
+                  'relative size-8 rounded-full transition-all duration-300 flex items-center justify-center @[48rem]:size-14',
+                  activeRole === 'user' || sessionType === 'wingman_qa' || isCueUser
                     ? 'scale-105'
                     : 'opacity-50 grayscale-[0.2] scale-95 group-hover:opacity-100 group-hover:grayscale-0 group-hover:scale-100',
                 )}
@@ -2285,19 +2357,19 @@ export function Roundtable({
                     'absolute inset-0 rounded-full border-2 transition-all duration-300',
                     isCueUser
                       ? 'border-amber-500 dark:border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.4)] animate-pulse'
-                      : activeRole === 'user' || isInputOpen
+                      : activeRole === 'user' || sessionType === 'wingman_qa'
                         ? 'border-primary dark:border-primary/70 shadow-[0_0_8px_rgba(168,85,247,0.3)]'
                         : 'border-white dark:border-gray-700 group-hover:border-primary/30 dark:group-hover:border-primary',
                   )}
                 />
-                <div className="w-14 h-14 rounded-full bg-gray-50 dark:bg-gray-800 overflow-hidden relative z-10 shadow-sm border border-gray-50 dark:border-gray-700 text-2xl">
+                <div className="size-7 rounded-full bg-gray-50 @[48rem]:size-12 dark:bg-gray-800 overflow-hidden relative z-10 shadow-sm border border-gray-50 dark:border-gray-700 text-2xl">
                   <AvatarDisplay src={userAvatar} alt={t('roundtable.you')} />
                 </div>
                 <div className="absolute top-0 right-0 w-5 h-5 bg-white dark:bg-gray-800 rounded-full flex items-center justify-center shadow-md border border-gray-100 dark:border-gray-700 z-20">
                   <div
                     className={cn(
                       'w-1.5 h-1.5 rounded-full',
-                      isInputOpen || isCueUser
+                      sessionType === 'wingman_qa' || isCueUser
                         ? 'bg-primary animate-pulse'
                         : 'bg-gray-300 dark:bg-gray-600',
                     )}

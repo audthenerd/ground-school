@@ -93,7 +93,7 @@ async function mockChat(page: Page, withOptions: boolean) {
 
 async function sendText(page: Page, text: string) {
   await page.keyboard.press('T');
-  const input = page.getByPlaceholder('Type your message...', { exact: true });
+  const input = page.getByPlaceholder('Ask the Wingman about this lesson...', { exact: true });
   await expect(input).toBeVisible();
   await input.fill(text);
   await input.press('Enter');
@@ -231,12 +231,16 @@ test('suggested strings stay in 192px, send once as ordinary messages, and disap
   await expect(page.getByTestId('roundtable-region')).toContainText('interrupted lecture sentence');
   expect(await geometry(page)).toEqual(idle);
   await page.keyboard.press('T');
-  await expect(page.getByPlaceholder('Type your message...', { exact: true })).toBeVisible();
+  await expect(
+    page.getByPlaceholder('Ask the Wingman about this lesson...', { exact: true }),
+  ).toBeVisible();
   expect(await geometry(page)).toEqual(idle);
   await page
-    .getByPlaceholder('Type your message...', { exact: true })
+    .getByPlaceholder('Ask the Wingman about this lesson...', { exact: true })
     .fill('Could you explain this?');
-  await page.getByPlaceholder('Type your message...', { exact: true }).press('Enter');
+  await page
+    .getByPlaceholder('Ask the Wingman about this lesson...', { exact: true })
+    .press('Enter');
   expect((await geometry(page)).height).toBe(192);
   const normalMetrics = await assertOptionsLayout(page);
   expect(await geometry(page)).toEqual(idle);
@@ -249,7 +253,9 @@ test('suggested strings stay in 192px, send once as ordinary messages, and disap
   await screenshot(page, info, 'cue-options-fullscreen-light.png');
   const fullscreenCanvas = await canvasGeometry(page);
   await page.keyboard.press('T');
-  await expect(page.getByPlaceholder('Type your message...', { exact: true })).toBeVisible();
+  await expect(
+    page.getByPlaceholder('Ask the Wingman about this lesson...', { exact: true }),
+  ).toBeVisible();
   expect(await canvasGeometry(page)).toEqual(fullscreenCanvas);
   await page.keyboard.press('Escape');
   await assertOptionsLayout(page);

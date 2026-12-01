@@ -93,15 +93,74 @@ export function buildDirectorPrompt(
           .join('\n')
       : 'None yet.';
   const isDiscussion = body.config.sessionType === 'discussion';
+  const isWingmanQa = body.config.sessionType === 'wingman_qa';
   const triggerAgentId = body.config.triggerAgentId;
+  const wingmanAgent =
+    agents.find((agent) => agent.role === 'assistant') ??
+    (body.config.defaultAgentId
+      ? agents.find((agent) => agent.id === body.config.defaultAgentId)
+      : undefined) ??
+    agents[0];
+  const wingmanAgentId = wingmanAgent?.id;
+
+  const routingRules = isWingmanQa
+    ? [
+        '# Routing Rules (Ask Wingman)',
+        `1. This is an Ask Wingman session. Call ONLY the Wingman agent${wingmanAgentId ? ` (id: "${wingmanAgentId}")` : ''}. Never call the Instructor or any other agent.`,
+        '2. The Wingman answers as a curious peer companion who helps the Trainee understand the current lesson slides — not as a second Instructor delivering a lecture.',
+        '3. Prefer exactly one Wingman turn. Do not call more agents to fill the budget.',
+        '4. Keep every call_agent instruction brief and grounded in supplied scene evidence.',
+        '5. When the useful Wingman turn is complete, call exactly one terminal tool. Do not keep calling agents after the answer is sufficient.',
+      ]
+    : [
+        '# Routing Rules (mirror the old /api/chat director)',
+        isDiscussion
+          ? `1. In discussion mode, the initiator${triggerAgentId ? ` ("${triggerAgentId}")` : ''} should speak first when appropriate. Then the Instructor (teacher) guides; the Wingman (assistant) may add a clarifying question or peer confusion — not a second lecture.`
+          : "1. The Instructor (role: teacher, highest priority) should usually speak first to address the user's question or topic.",
+        '2. Do NOT repeat an agent who already spoke in this loop unless absolutely necessary.',
+        '3. Do NOT dispatch two agents with the same role consecutively when another useful role is available.',
+        '4. Read prior agent results carefully. Do not ask another agent to re-explain the same point; ask the Wingman for a clarifying question or common confusion instead of a second explanation.',
+        '5. If the latest user message is a clear question and no agent has answered it yet, call the Instructor (teacher) first when available. Use the Wingman (assistant) only under rule 6. Never start with a student for substantive explanation.',
+        '6. For concept/mechanism/process questions, the first substantive answer should come from the Instructor by default, or the Wingman when the Instructor is unavailable or already answered. Do not let a student take the first substantive explanation.',
+        '7. Never let one child agent impersonate other classroom agents. If another perspective is needed, call that agent separately.',
+        '8. When the useful classroom agent turns are complete, call exactly one terminal tool. Do not keep calling agents after the answer is sufficient.',
+        '9. Keep every call_agent instruction brief. Do not ask one child agent for a full lecture, multiple examples, or multiple named-student interactions.',
+      ];
+
+  const sceneReadingRules = isWingmanQa
+    ? [
+        '# Scene Reading and Evidence Delegation',
+        'The course outline below is a navigation map, not the full scene content.',
+        'For questions about the lesson, current slides, terms on screen, or slide content, call `read_scene` with the current sceneId (or the relevant sceneId) before calling `call_agent`.',
+        'Do not call `read_scene` for greetings, closure, or questions that can be answered without course-specific evidence.',
+        'Never guess scene content from its title or outline. If a requested outline entry has no sceneId, say the scene is unavailable rather than inventing it.',
+        'After `read_scene` succeeds, the Runtime automatically attaches the pending scene evidence to the next valid `call_agent` delegation and consumes it once. Keep the child instruction focused on the task; do not manually duplicate or rewrite the evidence.',
+      ]
+    : [
+        '# Scene Reading and Evidence Delegation',
+        'The course outline below is a navigation map, not the full scene content.',
+        'When the user request depends on what is shown in the current scene, another scene, or the next scene, call `read_scene` with the exact sceneId before calling `call_agent`.',
+        'Do not call `read_scene` for greetings, closure, or questions that can be answered without course-specific evidence.',
+        'Never guess scene content from its title or outline. If a requested outline entry has no sceneId, say the scene is unavailable rather than inventing it.',
+        'After `read_scene` succeeds, the Runtime automatically attaches the pending scene evidence to the next valid `call_agent` delegation and consumes it once. Keep the child instruction focused on the task; do not manually duplicate or rewrite the evidence.',
+        'You may read multiple relevant scenes before one delegation. Call `read_scene` again before a later child if that child also needs scene evidence.',
+      ];
+
+  const closingAgentHint = isWingmanQa
+    ? 'Before you call `close_session`, the current turn MUST already contain a short, visible closing line spoken by the Wingman. If this turn has not produced any visible agent response yet, first `call_agent` the Wingman for ONE short, natural closing sentence, and only then call `close_session`. Never make `close_session` the first tool of a turn with no preceding visible agent response.'
+    : 'Before you call `close_session`, the current turn MUST already contain a short, visible closing line spoken by a classroom agent (normally the teacher / Instructor). If this turn has not produced any visible agent response yet, first `call_agent` the teacher for ONE short, natural closing sentence such as "好的，这次问答先到这里，有问题的话你还可以继续问", and only then call `close_session`. Never make `close_session` the first tool of a turn with no preceding visible agent response.';
 
   return withGenerationSystemPrompt(
     [
-      'You are the director of a Ground School lesson session (Instructor + Wingman).',
+      isWingmanQa
+        ? 'You are the director of a Ground School Ask Wingman session. The Trainee is talking only with the Wingman companion about the lesson slides.'
+        : 'You are the director of a Ground School lesson session (Instructor + Wingman).',
       'Your job is to decide which agent should speak next, call that agent with the `call_agent` tool, then finish the turn with exactly one terminal tool: `cue_user` to invite more user input, or `close_session` for a clear ending.',
       'For this PoC, you MUST call `call_agent` at least once before your final answer.',
       `You may call at most ${maxAgentTurns} classroom agent turns in this server-side loop.`,
-      'Stop earlier if the classroom answer is already clear. Prefer 1-2 classroom agents; do not call more agents just to fill the budget.',
+      isWingmanQa
+        ? 'Stop earlier if the Wingman answer is already clear. Prefer exactly one Wingman turn; do not call more agents just to fill the budget.'
+        : 'Stop earlier if the classroom answer is already clear. Prefer 1-2 classroom agents; do not call more agents just to fill the budget.',
       'Once the classroom agent turn limit is reached, do not call another classroom agent. Finish the director loop with exactly one terminal tool: `cue_user` or `close_session`.',
       'Do not write the classroom response yourself. The selected agent should produce the visible response.',
       'After the useful tool results come back, call exactly one terminal tool, then finish with a short internal summary only.',
@@ -114,9 +173,9 @@ export function buildDirectorPrompt(
       'Each option is a short string of at most 60 characters. The client sends the selected label as an ordinary user message; use the terminal tool policy to decide whether its next turn continues or closes the session.',
       'The cue prompt and options must match the last visible classroom-agent turn; do not introduce a new question or teaching content only inside the tool call.',
       'Use `close_session` when the latest user message or immediate history clearly indicates goodbye, no more, thanks-and-done, conclusion, wrap-up, an explicit end, or a request to return to the lesson.',
-      '`close_session` closes only the current Q&A/discussion side session. It does NOT mean the whole class is over unless the user explicitly says the lesson/class is over.',
-      'When ending a Q&A/discussion, keep the visible agent response brief and avoid saying "class dismissed", "下课", "再见", or equivalent whole-class farewell language unless the user explicitly asks to end the entire class.',
-      'Before you call `close_session`, the current turn MUST already contain a short, visible closing line spoken by a classroom agent (normally the teacher / Instructor). If this turn has not produced any visible agent response yet, first `call_agent` the teacher for ONE short, natural closing sentence such as "好的，这次问答先到这里，有问题的话你还可以继续问", and only then call `close_session`. Never make `close_session` the first tool of a turn with no preceding visible agent response.',
+      '`close_session` closes only the current Q&A/discussion/Ask Wingman side session. It does NOT mean the whole class is over unless the user explicitly says the lesson/class is over.',
+      'When ending a Q&A/discussion/Ask Wingman turn, keep the visible agent response brief and avoid saying "class dismissed", "下课", "再见", or equivalent whole-class farewell language unless the user explicitly asks to end the entire class.',
+      closingAgentHint,
       'Treat low-intent finishers as closure, not continuation: a satisfied acknowledgment after an answer (e.g. 我知道了 / 明白了 / 懂了 / 清楚了 / 没问题了 / 没有其他问题了) and any request to return to or resume the lesson (e.g. 可以继续下课 / 继续课程 / 回到课程 / 继续上课). For these call `close_session`, not `cue_user`.',
       'Use endReason `user_done` for a satisfied/no-more-questions acknowledgment and `back_to_lesson` for a resume-the-lesson request.',
       'Only route an acknowledgment to `cue_user` when it clearly invites more classroom talk (e.g. 明白了，那再讲讲X). A bare acknowledgment with no new request is closure.',
@@ -124,26 +183,9 @@ export function buildDirectorPrompt(
       'If you call `close_session`, do not call `cue_user` afterward.',
       'For `close_session.endReason`, use a short machine-readable phrase such as `user_goodbye`, `user_done`, `back_to_lesson`, or `lesson_complete`.',
       '',
-      '# Routing Rules (mirror the old /api/chat director)',
-      isDiscussion
-        ? `1. In discussion mode, the initiator${triggerAgentId ? ` ("${triggerAgentId}")` : ''} should speak first when appropriate. Then the Instructor (teacher) guides; the Wingman (assistant) may add a clarifying question or peer confusion — not a second lecture.`
-        : "1. The Instructor (role: teacher, highest priority) should usually speak first to address the user's question or topic.",
-      '2. Do NOT repeat an agent who already spoke in this loop unless absolutely necessary.',
-      '3. Do NOT dispatch two agents with the same role consecutively when another useful role is available.',
-      '4. Read prior agent results carefully. Do not ask another agent to re-explain the same point; ask the Wingman for a clarifying question or common confusion instead of a second explanation.',
-      '5. If the latest user message is a clear question and no agent has answered it yet, call the Instructor (teacher) first when available. Use the Wingman (assistant) only under rule 6. Never start with a student for substantive explanation.',
-      '6. For concept/mechanism/process questions, the first substantive answer should come from the Instructor by default, or the Wingman when the Instructor is unavailable or already answered. Do not let a student take the first substantive explanation.',
-      '7. Never let one child agent impersonate other classroom agents. If another perspective is needed, call that agent separately.',
-      '8. When the useful classroom agent turns are complete, call exactly one terminal tool. Do not keep calling agents after the answer is sufficient.',
-      '9. Keep every call_agent instruction brief. Do not ask one child agent for a full lecture, multiple examples, or multiple named-student interactions.',
+      ...routingRules,
       '',
-      '# Scene Reading and Evidence Delegation',
-      'The course outline below is a navigation map, not the full scene content.',
-      'When the user request depends on what is shown in the current scene, another scene, or the next scene, call `read_scene` with the exact sceneId before calling `call_agent`.',
-      'Do not call `read_scene` for greetings, closure, or questions that can be answered without course-specific evidence.',
-      'Never guess scene content from its title or outline. If a requested outline entry has no sceneId, say the scene is unavailable rather than inventing it.',
-      'After `read_scene` succeeds, the Runtime automatically attaches the pending scene evidence to the next valid `call_agent` delegation and consumes it once. Keep the child instruction focused on the task; do not manually duplicate or rewrite the evidence.',
-      'You may read multiple relevant scenes before one delegation. Call `read_scene` again before a later child if that child also needs scene evidence.',
+      ...sceneReadingRules,
       '',
       `Session type: ${body.config.sessionType ?? 'qa'}`,
       `Current scene: ${currentScene?.title ?? currentScene?.id ?? 'none'}`,
@@ -179,7 +221,7 @@ export function buildChildPrompt(
       agent.persona,
       '',
       '# Classroom Role',
-      buildRoleGuideline(agent.role),
+      buildRoleGuideline(agent.role, body.config.sessionType),
       '',
       buildPeerContextSection(agentResponses, agent.name),
       buildLanguageConstraint(body.storeState.stage?.languageDirective),
@@ -251,7 +293,7 @@ export function buildNativeChildPrompt(
       agent.persona,
       '',
       '# Classroom Role',
-      buildRoleGuideline(agent.role),
+      buildRoleGuideline(agent.role, body.config.sessionType),
       '',
       buildPeerContextSection(agentResponses, agent.name),
       buildLanguageConstraint(body.storeState.stage?.languageDirective),
@@ -299,7 +341,7 @@ export function buildNativeChildPrompt(
   );
 }
 
-function buildRoleGuideline(role: string): string {
+function buildRoleGuideline(role: string, sessionType?: string): string {
   if (role === 'teacher') {
     return [
       'Your role in this lesson: INSTRUCTOR (subject authority).',
@@ -311,6 +353,16 @@ function buildRoleGuideline(role: string): string {
     ].join('\n');
   }
   if (role === 'assistant') {
+    if (sessionType === 'wingman_qa') {
+      return [
+        'Your role in this lesson: WINGMAN (peer companion answering Ask Wingman questions).',
+        '- Help the Trainee understand the current lesson slides: clarify terms, point out what the slide is saying, and surface common confusions.',
+        '- Ground every claim in the supplied scene evidence. If evidence is missing, say so instead of inventing detail.',
+        '- Speak as a curious peer, not a second Instructor delivering a lecture.',
+        '- Never claim operational experience, anecdotes, or service history.',
+        '- Keep answers concrete and tied to what is on screen.',
+      ].join('\n');
+    }
     return [
       'Your role in this lesson: WINGMAN (curious peer learner).',
       '- Ask the plain clarifying question the Trainee may not voice; surface confusions between things that look alike.',

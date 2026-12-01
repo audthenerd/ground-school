@@ -5,9 +5,11 @@ import type { UIMessage } from 'ai';
 import type { ChatMessageMetadata, ChatSession } from '@/lib/types/chat';
 import {
   buildChatRecordInit,
+  foldRecords,
   fromLegacyRecords,
   normalizeSession,
   planChatSync,
+  statePayload as buildStatePayload,
 } from '@/lib/utils/chat-storage-core';
 
 const STAGE_ID = 'stage-core';
@@ -282,5 +284,33 @@ describe('normalizeSession', () => {
   );
   it('preserves terminal statuses', () => {
     expect(normalizeSession(session({ status: 'completed' })).status).toBe('completed');
+  });
+});
+
+describe('Ask Wingman persistence', () => {
+  it('folds wingman_qa session state so Ask Wingman chats survive reload', () => {
+    const chat = session({
+      type: 'wingman_qa',
+      title: 'Ask Wingman',
+      status: 'completed',
+    });
+    const folded = foldRecords([
+      {
+        id: `${BASE_RUNTIME_ID}:message:message-1:1200`,
+        sessionId: BASE_RUNTIME_ID,
+        createdAt: '1970-01-01T00:00:01.200Z',
+        payload: messagePayload(chat),
+      },
+      {
+        id: `${BASE_RUNTIME_ID}:state:1200`,
+        sessionId: BASE_RUNTIME_ID,
+        createdAt: '1970-01-01T00:00:01.200Z',
+        payload: buildStatePayload(chat),
+      },
+    ]);
+
+    expect(folded.state?.type).toBe('wingman_qa');
+    expect(folded.state?.title).toBe('Ask Wingman');
+    expect(folded.messages.has('message-1')).toBe(true);
   });
 });

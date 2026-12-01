@@ -176,6 +176,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const pendingInterruptElementReferenceRef = useRef<ElementReferenceSendSnapshot | undefined>(
       undefined,
     );
+    const pendingInterruptSessionTypeRef = useRef<'qa' | 'wingman_qa' | undefined>(undefined);
     const interactivePickHandlerRef = useRef<(pick: PlaybackInteractiveComponentPick) => boolean>(
       () => false,
     );
@@ -219,9 +220,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     // End flash state (Issue 3)
     const [showEndFlash, setShowEndFlash] = useState(false);
-    const [endFlashSessionType, setEndFlashSessionType] = useState<'qa' | 'discussion'>(
-      'discussion',
-    );
+    const [endFlashSessionType, setEndFlashSessionType] = useState<
+      'qa' | 'discussion' | 'wingman_qa'
+    >('discussion');
 
     // Streaming state for stop button (Issue 1)
     const [chatIsStreaming, setChatIsStreaming] = useState(false);
@@ -333,13 +334,17 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const manualStopRef = useRef(false);
 
     const sendMessageWithElementReference = useCallback(
-      (text: string, snapshot?: ElementReferenceSendSnapshot) => {
-        return chatAreaRef.current?.sendMessage(
-          text,
-          snapshot
+      (
+        text: string,
+        snapshot?: ElementReferenceSendSnapshot,
+        sessionType?: 'qa' | 'wingman_qa',
+      ) => {
+        return chatAreaRef.current?.sendMessage(text, {
+          ...(sessionType ? { sessionType } : {}),
+          ...(snapshot
             ? {
                 elementReference: snapshot.reference,
-                onResponseAccepted: (response) => {
+                onResponseAccepted: (response: Response) => {
                   const current = draftElementReferenceRef.current;
                   if (
                     !shouldClearDraftElementReference(
@@ -353,8 +358,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   setDraftElementReference(null);
                 },
               }
-            : undefined,
-        );
+            : {}),
+        });
       },
       [setDraftElementReference],
     );
@@ -919,8 +924,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           onUserInterrupt: (text) => {
             // User interrupted → start a discussion via chat
             const snapshot = pendingInterruptElementReferenceRef.current;
+            const interruptSessionType = pendingInterruptSessionTypeRef.current;
             pendingInterruptElementReferenceRef.current = undefined;
-            void sendMessageWithElementReference(text, snapshot);
+            pendingInterruptSessionTypeRef.current = undefined;
+            void sendMessageWithElementReference(text, snapshot, interruptSessionType);
           },
           isAgentSelected: (agentId) => {
             const ids = useSettingsStore.getState().selectedAgentIds;
@@ -1601,7 +1608,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           case 'Spacebar':
             // During active QA/discussion, Roundtable owns Space for
             // buffer-level pause/resume — don't also fire engine play/pause.
-            if (chatSessionType === 'qa' || chatSessionType === 'discussion') break;
+            if (
+              chatSessionType === 'qa' ||
+              chatSessionType === 'discussion' ||
+              chatSessionType === 'wingman_qa'
+            ) {
+              break;
+            }
             event.preventDefault();
             handlePlayPause();
             break;
@@ -1789,7 +1802,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               showStopDiscussion={
                 engineMode === 'live' ||
                 ((chatIsStreaming || chatIsSoftClosing) &&
-                  (chatSessionType === 'qa' || chatSessionType === 'discussion'))
+                  (chatSessionType === 'qa' ||
+                    chatSessionType === 'discussion' ||
+                    chatSessionType === 'wingman_qa'))
               }
               onStopDiscussion={handleStopDiscussion}
               onContinueDiscussion={handleContinueDiscussion}
@@ -1849,7 +1864,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                     ? 'qa'
                     : chatSessionType === 'discussion'
                       ? 'discussion'
-                      : undefined
+                      : chatSessionType === 'wingman_qa'
+                        ? 'wingman_qa'
+                        : undefined
                 }
                 speakingAgentId={speakingAgentId}
                 speechProgress={speechProgress}
@@ -1862,7 +1879,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 softCloseDeadline={softCloseDeadline}
                 isTopicPending={isTopicPending}
                 canSendMessage={canSendReferencedMessage}
-                onMessageSend={async (msg) => {
+                onMessageSend={async (msg, sendOptions) => {
                   const draft = showElementReference ? draftElementReferenceRef.current : null;
                   const elementReferenceSnapshot: ElementReferenceSendSnapshot | undefined = draft
                     ? {
@@ -1870,6 +1887,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                         selectionVersion: draft.selectionVersion,
                       }
                     : undefined;
+                  const nextSessionType = sendOptions?.sessionType ?? 'qa';
                   // Always clear Level-1 pause state — the closure may hold a stale
                   // isDiscussionPaused value (e.g. voice input's onTranscription callback
                   // captures onMessageSend before React re-renders with the updated state).
@@ -1899,21 +1917,32 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                     (engineMode === 'playing' || engineMode === 'live' || engineMode === 'paused')
                   ) {
                     pendingInterruptElementReferenceRef.current = elementReferenceSnapshot;
+                    pendingInterruptSessionTypeRef.current = nextSessionType;
                     try {
                       engineRef.current.handleUserInterrupt(msg);
                     } finally {
                       pendingInterruptElementReferenceRef.current = undefined;
+                      pendingInterruptSessionTypeRef.current = undefined;
                     }
                   } else {
-                    void sendMessageWithElementReference(msg, elementReferenceSnapshot);
+                    void sendMessageWithElementReference(
+                      msg,
+                      elementReferenceSnapshot,
+                      nextSessionType,
+                    );
                   }
-                  // Auto-switch to chat tab when user sends a message
+                  // Auto-switch to chat tab when user sends a message.
+                  // Expand the rail for Ask Wingman so replies aren't only in a
+                  // collapsed transcript the learner never opens.
                   chatAreaRef.current?.switchToTab('chat');
+                  if (nextSessionType === 'wingman_qa' && chatAreaCollapsed) {
+                    setChatAreaCollapsed(false);
+                  }
                   setIsCueUser(false);
                   setCueUserOptions(undefined);
                   // Immediately mark streaming for synchronized stop button
                   setChatIsStreaming(true);
-                  setChatSessionType(chatSessionType || 'qa');
+                  setChatSessionType(nextSessionType);
                   // Optimistic thinking: show thinking dots immediately so there's
                   // no blank gap between userMessage expiry and the SSE thinking event.
                   // The real SSE event will overwrite this with the same or updated value.
@@ -1937,7 +1966,11 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   // User resumes manually via Space / pause button after closing the input.
                   // No isDiscussionPaused guard — always attempt to pause the buffer.
                   // The return value ensures UI state stays in sync with buffer state.
-                  if (chatSessionType === 'qa' || chatSessionType === 'discussion') {
+                  if (
+                    chatSessionType === 'qa' ||
+                    chatSessionType === 'discussion' ||
+                    chatSessionType === 'wingman_qa'
+                  ) {
                     const paused = chatAreaRef.current?.pauseActiveLiveBuffer();
                     if (paused) {
                       discussionTTS.pause();
