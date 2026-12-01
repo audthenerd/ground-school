@@ -2,7 +2,8 @@
  * Durable log of student chat prompts on shared classrooms.
  *
  * Separate from RuntimeStore chat history: this is an admin-readable audit of
- * user turns. Writes are best-effort and must never fail the chat stream.
+ * user turns (and matching answers when available). Writes are best-effort and
+ * must never fail the chat stream.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -11,8 +12,10 @@ import { applySchemaMigrations, type SchemaMigrationSet } from '@openmaic/storag
 
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 
-/** Truncate stored prompt text to keep rows bounded. */
+/** Truncate stored prompt/answer text to keep rows bounded. */
 export const CLASSROOM_PROMPT_MAX_CHARS = 16_384;
+
+export type ClassroomPromptSessionType = 'qa' | 'discussion' | 'wingman_qa';
 
 export interface ClassroomPromptRow {
   id: string;
@@ -21,6 +24,10 @@ export interface ClassroomPromptRow {
   sceneId: string | null;
   chatSessionId: string | null;
   promptText: string;
+  answerText: string | null;
+  answeredAt: Date | null;
+  sessionType: ClassroomPromptSessionType | null;
+  respondingAgentId: string | null;
   createdAt: Date;
 }
 
@@ -42,9 +49,24 @@ CREATE INDEX IF NOT EXISTS classroom_prompts_owner_idx
   ON classroom_prompts (owner_id, created_at DESC);
 `;
 
+export const CLASSROOM_PROMPTS_ANSWER_MIGRATION = `
+ALTER TABLE classroom_prompts ADD COLUMN IF NOT EXISTS answer_text TEXT;
+ALTER TABLE classroom_prompts ADD COLUMN IF NOT EXISTS answered_at TIMESTAMPTZ;
+ALTER TABLE classroom_prompts ADD COLUMN IF NOT EXISTS session_type TEXT;
+ALTER TABLE classroom_prompts ADD COLUMN IF NOT EXISTS responding_agent_id TEXT;
+`;
+
 export const CLASSROOM_PROMPTS_MIGRATIONS: SchemaMigrationSet = {
   store: 'classroom-prompts',
-  migrations: [{ version: 1, name: 'baseline', up: CLASSROOM_PROMPTS_SCHEMA, transaction: false }],
+  migrations: [
+    { version: 1, name: 'baseline', up: CLASSROOM_PROMPTS_SCHEMA, transaction: false },
+    {
+      version: 2,
+      name: 'answer_audit',
+      up: CLASSROOM_PROMPTS_ANSWER_MIGRATION,
+      transaction: false,
+    },
+  ],
 };
 
 export async function ensureClassroomPromptsSchema(queryable: Queryable): Promise<void> {
@@ -64,7 +86,19 @@ interface RawPrompt extends Record<string, unknown> {
   scene_id: string | null;
   chat_session_id: string | null;
   prompt_text: string;
+  answer_text?: string | null;
+  answered_at?: Date | string | null;
+  session_type?: string | null;
+  responding_agent_id?: string | null;
   created_at: Date | string;
+}
+
+const PROMPT_SELECT_COLUMNS = `id, stage_id, owner_id, scene_id, chat_session_id, prompt_text,
+       answer_text, answered_at, session_type, responding_agent_id, created_at`;
+
+function mapSessionType(value: string | null | undefined): ClassroomPromptSessionType | null {
+  if (value === 'qa' || value === 'discussion' || value === 'wingman_qa') return value;
+  return null;
 }
 
 function mapPrompt(row: RawPrompt): ClassroomPromptRow {
@@ -75,6 +109,15 @@ function mapPrompt(row: RawPrompt): ClassroomPromptRow {
     sceneId: row.scene_id,
     chatSessionId: row.chat_session_id,
     promptText: row.prompt_text,
+    answerText: row.answer_text ?? null,
+    answeredAt:
+      row.answered_at == null
+        ? null
+        : row.answered_at instanceof Date
+          ? row.answered_at
+          : new Date(row.answered_at),
+    sessionType: mapSessionType(row.session_type),
+    respondingAgentId: row.responding_agent_id ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
   };
 }
@@ -91,6 +134,7 @@ export async function appendClassroomPrompt(input: {
   sceneId?: string | null;
   chatSessionId?: string | null;
   promptText: string;
+  sessionType?: ClassroomPromptSessionType | null;
 }): Promise<ClassroomPromptRow> {
   const text = truncatePromptText(input.promptText.trim());
   if (!text) {
@@ -100,16 +144,25 @@ export async function appendClassroomPrompt(input: {
   const id = randomUUID();
   const result = await db.query<RawPrompt>(
     `INSERT INTO classroom_prompts
-       (id, stage_id, owner_id, scene_id, chat_session_id, prompt_text)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, stage_id, owner_id, scene_id, chat_session_id, prompt_text, created_at`,
-    [id, input.stageId, input.ownerId, input.sceneId ?? null, input.chatSessionId ?? null, text],
+       (id, stage_id, owner_id, scene_id, chat_session_id, prompt_text, session_type)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING ${PROMPT_SELECT_COLUMNS}`,
+    [
+      id,
+      input.stageId,
+      input.ownerId,
+      input.sceneId ?? null,
+      input.chatSessionId ?? null,
+      text,
+      input.sessionType ?? null,
+    ],
   );
   return mapPrompt(result.rows[0]!);
 }
 
 /**
  * Best-effort append: swallows errors so chat SSE is never broken by logging.
+ * Resolves with the inserted row id when successful, otherwise null.
  */
 export function appendClassroomPromptSafe(input: {
   stageId: string;
@@ -117,9 +170,47 @@ export function appendClassroomPromptSafe(input: {
   sceneId?: string | null;
   chatSessionId?: string | null;
   promptText: string;
+  sessionType?: ClassroomPromptSessionType | null;
+}): Promise<string | null> {
+  return appendClassroomPrompt(input)
+    .then((row) => row.id)
+    .catch((error) => {
+      console.warn('[classroom-prompts] failed to store prompt', error);
+      return null;
+    });
+}
+
+/** Attach the visible assistant answer once the classroom turn finishes. */
+export async function updateClassroomPromptAnswer(input: {
+  id: string;
+  answerText: string;
+  respondingAgentId?: string | null;
+}): Promise<ClassroomPromptRow | null> {
+  const text = truncatePromptText(input.answerText.trim());
+  if (!text) {
+    throw new Error('empty answer');
+  }
+  const db = await promptsDb();
+  const result = await db.query<RawPrompt>(
+    `UPDATE classroom_prompts
+        SET answer_text = $2,
+            answered_at = now(),
+            responding_agent_id = COALESCE($3, responding_agent_id)
+      WHERE id = $1
+      RETURNING ${PROMPT_SELECT_COLUMNS}`,
+    [input.id, text, input.respondingAgentId ?? null],
+  );
+  const row = result.rows[0];
+  return row ? mapPrompt(row) : null;
+}
+
+export function updateClassroomPromptAnswerSafe(input: {
+  id: string;
+  answerText: string;
+  respondingAgentId?: string | null;
 }): void {
-  void appendClassroomPrompt(input).catch((error) => {
-    console.warn('[classroom-prompts] failed to store prompt', error);
+  void updateClassroomPromptAnswer(input).catch((error) => {
+    console.warn('[classroom-prompts] failed to store answer', error);
   });
 }
 
@@ -148,7 +239,7 @@ export async function listClassroomPrompts(input: {
 
   params.push(limit, offset);
   const result = await db.query<RawPrompt>(
-    `SELECT id, stage_id, owner_id, scene_id, chat_session_id, prompt_text, created_at
+    `SELECT ${PROMPT_SELECT_COLUMNS}
        FROM classroom_prompts
       WHERE stage_id = $1${ownerClause}
       ORDER BY created_at DESC

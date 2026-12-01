@@ -170,7 +170,7 @@ export function ChatSessionComponent({
   const bottomRef = useRef<HTMLDivElement>(null);
   const activeBubbleRef = useRef<HTMLDivElement>(null);
   const isDiscussion = session.type === 'discussion';
-  const isQA = session.type === 'qa';
+  const isQA = session.type === 'qa' || session.type === 'wingman_qa';
   const canEnd =
     (isDiscussion || isQA) && (session.status === 'active' || session.status === 'soft-closing');
   const isEnded = session.status === 'completed' && (isDiscussion || isQA);

@@ -46,8 +46,13 @@ import {
   ElementReferenceValidationError,
   resolveElementReference,
 } from '@/lib/chat/pi/element-reference';
-import { appendClassroomPromptSafe } from '@/lib/persistence/classroom-prompts';
+import {
+  appendClassroomPromptSafe,
+  updateClassroomPromptAnswerSafe,
+  type ClassroomPromptSessionType,
+} from '@/lib/persistence/classroom-prompts';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import type { StatelessEvent } from '@/lib/types/chat';
 
 const log = createLogger('Pi Chat API');
 
@@ -64,6 +69,47 @@ function latestUserPromptText(messages: StatelessChatRequest['messages']): strin
     if (text) return text;
   }
   return null;
+}
+
+function classroomPromptSessionType(
+  value: StatelessChatRequest['config']['sessionType'],
+): ClassroomPromptSessionType | null {
+  if (value === 'qa' || value === 'discussion' || value === 'wingman_qa') return value;
+  return null;
+}
+
+/** Collect visible assistant speech from streamed events for the admin audit. */
+function collectAnswerFromEvent(
+  event: StatelessEvent,
+  state: { texts: string[]; agentId: string | null; buffer: string },
+): void {
+  if (event.type === 'text_delta' && typeof event.data?.content === 'string') {
+    state.buffer += event.data.content;
+    return;
+  }
+  if (event.type === 'agent_end') {
+    const trimmed = state.buffer.trim();
+    if (trimmed) state.texts.push(trimmed);
+    state.buffer = '';
+    if (event.data?.agentId) state.agentId = event.data.agentId;
+    return;
+  }
+  if (event.type === 'done') {
+    const trimmed = state.buffer.trim();
+    if (trimmed) {
+      state.texts.push(trimmed);
+      state.buffer = '';
+    }
+    const responses = event.data?.directorState?.agentResponses ?? [];
+    if (state.texts.length === 0) {
+      for (const response of responses) {
+        const preview = response.contentPreview?.trim();
+        if (preview) state.texts.push(preview);
+      }
+    }
+    const last = responses.at(-1);
+    if (last?.agentId) state.agentId = last.agentId;
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -221,7 +267,9 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     const { readable, writable } = new TransformStream();
     const writer = writable.getWriter();
 
+    const answerAudit = { texts: [] as string[], agentId: null as string | null, buffer: '' };
     const send: SendEvent = async (event) => {
+      collectAnswerFromEvent(event, answerAudit);
       await writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
     };
 
@@ -294,16 +342,18 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     );
 
     // Durable student prompt log for shared classrooms (admin audit). Never
-    // blocks or fails the chat stream.
+    // blocks or fails the chat stream. Answer text is attached after the turn.
+    let promptLogIdPromise: Promise<string | null> = Promise.resolve(null);
     if (isServerPersistenceConfigured()) {
       const stageId = body.storeState.stage?.id;
       const promptText = latestUserPromptText(body.messages);
       if (typeof stageId === 'string' && stageId.trim() && promptText) {
-        appendClassroomPromptSafe({
+        promptLogIdPromise = appendClassroomPromptSafe({
           stageId: stageId.trim(),
           ownerId: principal.ownerId,
           sceneId: body.storeState.currentSceneId,
           promptText,
+          sessionType: classroomPromptSessionType(body.config.sessionType) ?? 'qa',
         });
       }
     }
@@ -320,6 +370,17 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
           clearInterval(heartbeatTimer);
           heartbeatTimer = null;
         }
+      };
+
+      const persistAnswer = async () => {
+        const promptLogId = await promptLogIdPromise;
+        const answerText = answerAudit.texts.join('\n\n').trim();
+        if (!promptLogId || !answerText) return;
+        updateClassroomPromptAnswerSafe({
+          id: promptLogId,
+          answerText,
+          respondingAgentId: answerAudit.agentId,
+        });
       };
 
       try {
@@ -353,6 +414,8 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
               : 0,
         });
 
+        await persistAnswer();
+
         if (signal.aborted) {
           stopHeartbeat();
           await writer.close();
@@ -363,6 +426,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
         await writer.close();
       } catch (error) {
         stopHeartbeat();
+        await persistAnswer();
 
         if (signal.aborted) {
           try {

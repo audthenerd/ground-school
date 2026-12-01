@@ -171,23 +171,33 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}) {
           };
 
           recognition.onerror = (event: { error: string }) => {
+            const clearRecordingState = () => {
+              busyRef.current = false;
+              setIsRecording(false);
+              setRecordingTime(0);
+              if (timerRef.current) {
+                clearInterval(timerRef.current);
+                timerRef.current = null;
+              }
+            };
+
+            // Benign: our own cancel/stop, or the user didn't speak in time.
+            // Do not console.error — Next.js dev overlay treats that as a hard failure.
+            if (event.error === 'aborted') {
+              clearRecordingState();
+              return;
+            }
+            if (event.error === 'no-speech') {
+              log.info('Speech recognition ended with no speech detected');
+              onError?.('未检测到语音输入');
+              clearRecordingState();
+              return;
+            }
+
             log.error('Speech recognition error:', event.error);
             let errorMessage = '语音识别失败';
 
             switch (event.error) {
-              case 'aborted':
-                // Non-fatal: caused by our own cancel/stop logic or rapid toggle
-                busyRef.current = false;
-                setIsRecording(false);
-                setRecordingTime(0);
-                if (timerRef.current) {
-                  clearInterval(timerRef.current);
-                  timerRef.current = null;
-                }
-                return;
-              case 'no-speech':
-                errorMessage = '未检测到语音输入';
-                break;
               case 'audio-capture':
                 errorMessage = '无法访问麦克风';
                 break;
@@ -202,13 +212,7 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}) {
             }
 
             onError?.(errorMessage);
-            busyRef.current = false;
-            setIsRecording(false);
-            setRecordingTime(0);
-            if (timerRef.current) {
-              clearInterval(timerRef.current);
-              timerRef.current = null;
-            }
+            clearRecordingState();
           };
 
           recognition.onend = () => {

@@ -11,7 +11,7 @@ import type { CleanupSource } from '@/lib/playback/auto-resume';
 import type { ThinkingConfig } from './provider';
 
 // Session Types
-export type SessionType = 'qa' | 'discussion' | 'lecture';
+export type SessionType = 'qa' | 'discussion' | 'lecture' | 'wingman_qa';
 export type SessionStatus =
   | 'idle'
   | 'active'
@@ -378,13 +378,15 @@ export interface StatelessChatRequest {
   /** Agent configuration */
   config: {
     agentIds: string[];
-    sessionType?: 'qa' | 'discussion';
+    sessionType?: 'qa' | 'discussion' | 'wingman_qa';
     /** Discussion topic (for agent-initiated discussions) */
     discussionTopic?: string;
     /** Discussion prompt (for agent-initiated discussions) */
     discussionPrompt?: string;
     /** Which agent should speak first in a discussion */
     triggerAgentId?: string;
+    /** Preferred responding agent (QA soft preference; Wingman QA hard target) */
+    defaultAgentId?: string;
     /** Full agent configs for generated (non-default) agents that aren't in the server-side registry */
     agentConfigs?: Array<{
       id: string;

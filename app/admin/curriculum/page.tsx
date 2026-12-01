@@ -82,6 +82,9 @@ interface PromptRow {
   ownerId: string;
   sceneId: string | null;
   promptText: string;
+  answerText?: string | null;
+  answeredAt?: string | null;
+  sessionType?: string | null;
   createdAt: string;
 }
 
@@ -969,9 +972,19 @@ export default function AdminCurriculumPage() {
                       <div className="line-clamp-3 text-sm leading-5 text-slate-600">
                         {prompt.promptText}
                       </div>
+                      {prompt.answerText ? (
+                        <div className="mt-2 line-clamp-4 rounded-md bg-slate-50 px-2.5 py-2 text-sm leading-5 text-slate-700">
+                          {prompt.answerText}
+                        </div>
+                      ) : null}
                       <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-400">
                         <Clock3 className="size-3" />
                         {new Date(prompt.createdAt).toLocaleString()}
+                        {prompt.sessionType ? (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                            {prompt.sessionType}
+                          </span>
+                        ) : null}
                       </div>
                     </li>
                   ))}

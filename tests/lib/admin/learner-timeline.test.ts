@@ -38,6 +38,10 @@ describe('mergeLearnerTimeline', () => {
           sceneId: 's1',
           chatSessionId: null,
           promptText: 'hello',
+          answerText: 'hi back',
+          answeredAt: new Date('2026-01-01T10:02:05Z'),
+          sessionType: 'wingman_qa',
+          respondingAgentId: 'gen-wingman',
           createdAt: new Date('2026-01-01T10:02:00Z'),
         },
       ],
@@ -45,6 +49,13 @@ describe('mergeLearnerTimeline', () => {
 
     expect(timeline.map((e) => e.kind)).toEqual(['quiz_score', 'prompt', 'visit']);
     expect(timeline[0]).toMatchObject({ kind: 'quiz_score', earned: 2, total: 3 });
+    expect(timeline[1]).toMatchObject({
+      kind: 'prompt',
+      promptText: 'hello',
+      answerText: 'hi back',
+      sessionType: 'wingman_qa',
+      respondingAgentId: 'gen-wingman',
+    });
   });
 });
 

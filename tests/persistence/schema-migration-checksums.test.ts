@@ -229,11 +229,25 @@ const SHIPPED: readonly (readonly [
     '7d3036a83a66a3bb86f9ec4f8302ad2b2d0f11a4c0cc25242da9a7ee578322ab',
   ],
   [
+    'curriculum',
+    2,
+    'assessment_level',
+    false,
+    '7f267827e98f791194d97d2973403bc2f8336a8f5030752e558769035ada1f82',
+  ],
+  [
     'classroom-prompts',
     1,
     'baseline',
     false,
     '558cc6c36be13218e6204b8dd53586b234bfb94335bcb62de0e03a709c0593b2',
+  ],
+  [
+    'classroom-prompts',
+    2,
+    'answer_audit',
+    false,
+    'ce848b9c0d1ff6d91088056382360e412ef2a1f3224980aa6df9fa89d4ef61a2',
   ],
   [
     'classroom-scene-visits',

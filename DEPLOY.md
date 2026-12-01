@@ -261,8 +261,10 @@ docker exec -i ground-school-postgres-1 psql -U ground_school ground_school < ba
 
 ### Google sign-in not working
 - Verify all four Google OAuth variables are set
-- Check redirect URI matches exactly in Google Console
-- Ensure `AUTH_PUBLIC_ORIGIN` matches your deployment URL
+- Check redirect URI matches exactly in Google Console (including `http` vs `https`, host, and port)
+- Ensure `AUTH_PUBLIC_ORIGIN` matches your deployment URL exactly (e.g. `http://YOUR_IP.nip.io:3000`)
+- On plain HTTP, set `COOKIE_SECURE=0` (or any `http://` `AUTH_PUBLIC_ORIGIN`). Otherwise the OAuth state cookie is marked `Secure`, the browser never sends it back, and login fails with `reason=invalid_state`
+- Do not paste/replay the Google callback URL — the `code` is single-use and needs the browser cookie from `/api/auth/google/start`
 
 ### Database connection errors
 - For bundled PostgreSQL: check `PERSISTENCE_POSTGRES_PASSWORD` uses only letters/digits

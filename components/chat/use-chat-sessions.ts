@@ -24,7 +24,7 @@ import { useStageStore } from '@/lib/store';
 import { useCanvasStore } from '@/lib/store/canvas';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useUserProfileStore } from '@/lib/store/user-profile';
-import { useAgentRegistry } from '@/lib/orchestration/registry/store';
+import { getWingmanCharacters, useAgentRegistry } from '@/lib/orchestration/registry/store';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { classroomChatUsable, loadModelCapabilities } from '@/lib/model-settings/capabilities';
 import { USER_AVATAR } from '@/lib/types/roundtable';
@@ -162,6 +162,9 @@ export type ChatRequestTemplate = {
 export interface ChatMessageSendOptions {
   elementReference?: ElementReference;
   onResponseAccepted?: (response: Response) => void;
+  /** Dedicated Ask Wingman mode — routes only to the companion assistant. */
+  sessionType?: 'qa' | 'wingman_qa';
+  wingmanAgentId?: string;
 }
 
 /**
@@ -280,7 +283,7 @@ export function normalizeStoredSessionsForRestore(sessions: ChatSession[]): Chat
 }
 
 function isLiveSessionType(session: Pick<ChatSession, 'type'>): boolean {
-  return session.type === 'qa' || session.type === 'discussion';
+  return session.type === 'qa' || session.type === 'discussion' || session.type === 'wingman_qa';
 }
 
 export function isOpenLiveSession(session: Pick<ChatSession, 'type' | 'status'>): boolean {
@@ -1299,21 +1302,24 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
    * Create a new chat session
    */
   const createSession = useCallback(
-    async (type: SessionType, title: string): Promise<string> => {
+    async (
+      type: SessionType,
+      title: string,
+      config: ChatSession['config'] = { agentIds: ['default-1'], defaultAgentId: 'default-1' },
+    ): Promise<string> => {
       const sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const now = Date.now();
 
-      if (type === 'qa' || type === 'discussion') registerFirstPiRequest(sessionId);
+      if (type === 'qa' || type === 'discussion' || type === 'wingman_qa') {
+        registerFirstPiRequest(sessionId);
+      }
       const newSession: ChatSession = {
         id: sessionId,
         type,
         title,
         status: 'active',
         messages: [],
-        config: {
-          agentIds: ['default-1'],
-          defaultAgentId: 'default-1',
-        },
+        config,
         toolCalls: [],
         pendingToolCalls: [],
         sceneId: currentSceneIdRef.current ?? undefined,
@@ -1343,7 +1349,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       livePausedRef.current = false;
 
       const session = sessionsRef.current.find((s) => s.id === sessionId);
-      const isLiveSession = session && (session.type === 'qa' || session.type === 'discussion');
+      const isLiveSession = session ? isLiveSessionType(session) : false;
       const wasStreaming = !!(
         abortControllerRef.current && streamingSessionIdRef.current === sessionId
       );
@@ -1498,7 +1504,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       livePausedRef.current = false;
       const session = sessionsRef.current.find((s) => s.id === sessionId);
       if (!session) return;
-      const isLiveSession = session.type === 'qa' || session.type === 'discussion';
+      const isLiveSession = isLiveSessionType(session);
       if (!isLiveSession || session.status !== 'active') return;
 
       const wasStreaming = !!(
@@ -1594,9 +1600,18 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
         const userProfileState = useUserProfileStore.getState();
 
-        const agentIds =
-          useSettingsStore.getState().selectedAgentIds?.length > 0
-            ? useSettingsStore.getState().selectedAgentIds
+        const selectedAgentIds = useSettingsStore.getState().selectedAgentIds;
+        const wingmanCharacters =
+          session.type === 'wingman_qa'
+            ? getWingmanCharacters(useAgentRegistry.getState().agents, selectedAgentIds)
+            : [];
+        const wingman =
+          wingmanCharacters.find((agent) => agent.id === session.config.defaultAgentId) ??
+          wingmanCharacters[0];
+        const agentIds = wingman
+          ? [wingman.id]
+          : selectedAgentIds.length > 0
+            ? selectedAgentIds
             : session.config.agentIds;
 
         await runAgentLoopFn(
@@ -1606,6 +1621,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             config: {
               agentIds,
               sessionType: session.type,
+              ...(wingman ? { defaultAgentId: wingman.id } : {}),
             },
             userProfile: {
               nickname: userProfileState.nickname || undefined,
@@ -1703,9 +1719,37 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       // Create a new session when there's no active QA session to append to.
       // A completed session should NOT be reused — start a fresh one instead.
+      // Ask Wingman uses its own session type and must not reuse Instructor QA.
+      const requestedSessionType: SessionType =
+        options.sessionType === 'wingman_qa' ? 'wingman_qa' : 'qa';
+      const selectedAgentIds = useSettingsStore.getState().selectedAgentIds;
+      const wingmanCharacters =
+        requestedSessionType === 'wingman_qa'
+          ? getWingmanCharacters(useAgentRegistry.getState().agents, selectedAgentIds)
+          : [];
+      const wingman =
+        wingmanCharacters.find((agent) => agent.id === options.wingmanAgentId) ??
+        wingmanCharacters[0];
+      const wingmanConfig = wingman
+        ? { agentIds: [wingman.id], defaultAgentId: wingman.id }
+        : undefined;
+      const agentIds =
+        wingmanConfig?.agentIds ?? (selectedAgentIds.length > 0 ? selectedAgentIds : ['default-1']);
+      const defaultAgentId = agentIds[0];
+      const nameKey = wingman && `settings.agentNames.${wingman.id}`;
+      const translatedName = nameKey && t(nameKey);
+      const sessionTitle = wingman
+        ? translatedName && translatedName !== nameKey
+          ? translatedName
+          : wingman.name
+        : 'Q&A';
       const activeSession = sessionsRef.current.find((s) => s.id === sessionId);
       const needNewSession =
-        !sessionId || activeSession?.type === 'lecture' || activeSession?.status === 'completed';
+        !sessionId ||
+        activeSession?.type === 'lecture' ||
+        activeSession?.status === 'completed' ||
+        (wingman != null && activeSession?.config.defaultAgentId !== wingman.id) ||
+        (activeSession != null && activeSession.type !== requestedSessionType);
 
       if (needNewSession) {
         // End all active QA/Discussion sessions before creating new one
@@ -1713,14 +1757,14 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         for (const session of activeQAOrDiscussion) {
           await endSession(session.id);
         }
-        sessionId = await createSession('qa', 'Q&A');
+        sessionId = await createSession(requestedSessionType, sessionTitle, wingmanConfig);
       } else if (sessionId && activeSession?.status === 'soft-closing') {
         if (claimSoftCloseRegistration(sessionId)) {
           softCloseLifecycleRef.current.set(sessionId, 'active');
         } else {
           const lifecycle = softCloseLifecycleRef.current.get(sessionId);
           if (lifecycle === 'completed') {
-            sessionId = await createSession('qa', 'Q&A');
+            sessionId = await createSession(requestedSessionType, sessionTitle, wingmanConfig);
           } else if (lifecycle !== 'active') {
             return;
           }
@@ -1734,11 +1778,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       const now = Date.now();
       const userMessageId = `user-${now}`;
-
-      // Read all selected agent IDs from settings store
-      const settingsState = useSettingsStore.getState();
-      const agentIds: string[] =
-        settingsState.selectedAgentIds?.length > 0 ? settingsState.selectedAgentIds : ['default-1'];
 
       const userMessage: UIMessage<ChatMessageMetadata> = {
         id: userMessageId,
@@ -1757,7 +1796,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       const sessionMessages: UIMessage<ChatMessageMetadata>[] = existingSession
         ? [...existingSession.messages, userMessage]
         : [userMessage];
-      const sessionType: SessionType = existingSession?.type || 'qa';
+      const sessionType: SessionType = existingSession?.type || requestedSessionType;
 
       // Pure updater — no side effects
       setSessions((prev) => {
@@ -1769,13 +1808,13 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         } else {
           const newSession: ChatSession = {
             id: sessionId!,
-            type: 'qa',
-            title: 'Q&A',
+            type: requestedSessionType,
+            title: sessionTitle,
             status: 'active',
             messages: [userMessage],
             config: {
               agentIds,
-              defaultAgentId: agentIds[0],
+              defaultAgentId,
             },
             toolCalls: [],
             pendingToolCalls: [],
@@ -1789,7 +1828,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       try {
         log.info(
-          `[ChatArea] Sending message: "${content.slice(0, 50)}..." agents: ${agentIds.join(', ')}`,
+          `[ChatArea] Sending message: "${content.slice(0, 50)}..." agents: ${agentIds.join(', ')} sessionType=${sessionType}`,
         );
 
         const userProfileState = useUserProfileStore.getState();
@@ -1801,6 +1840,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             config: {
               agentIds,
               sessionType,
+              defaultAgentId,
             },
             userProfile: {
               nickname: userProfileState.nickname || undefined,

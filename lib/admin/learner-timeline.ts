@@ -35,6 +35,10 @@ export type LearnerTimelineEvent =
       at: string;
       sceneId: string | null;
       promptText: string;
+      answerText?: string | null;
+      answeredAt?: string | null;
+      sessionType?: string | null;
+      respondingAgentId?: string | null;
     }
   | {
       kind: 'probe_evidence';
@@ -131,6 +135,10 @@ export function mergeLearnerTimeline(input: {
       at: prompt.createdAt.toISOString(),
       sceneId: prompt.sceneId,
       promptText: prompt.promptText,
+      answerText: prompt.answerText,
+      answeredAt: prompt.answeredAt?.toISOString() ?? null,
+      sessionType: prompt.sessionType,
+      respondingAgentId: prompt.respondingAgentId,
     });
   }
 

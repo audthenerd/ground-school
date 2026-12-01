@@ -131,7 +131,10 @@ function isLegacyRecord(record: unknown): record is ChatSessionRecord {
   const candidate = record as Partial<ChatSessionRecord>;
   return (
     typeof candidate.id === 'string' &&
-    (candidate.type === 'qa' || candidate.type === 'discussion' || candidate.type === 'lecture') &&
+    (candidate.type === 'qa' ||
+      candidate.type === 'discussion' ||
+      candidate.type === 'lecture' ||
+      candidate.type === 'wingman_qa') &&
     typeof candidate.title === 'string' &&
     (candidate.status === 'idle' ||
       candidate.status === 'active' ||
@@ -356,7 +359,10 @@ function isStatePayload(payload: unknown): payload is ChatSessionStatePayload {
     candidate?.kind === 'chat_session_state' &&
     candidate.payloadVersion === CHAT_PAYLOAD_VERSION &&
     typeof candidate.chatSessionId === 'string' &&
-    (candidate.type === 'qa' || candidate.type === 'discussion' || candidate.type === 'lecture') &&
+    (candidate.type === 'qa' ||
+      candidate.type === 'discussion' ||
+      candidate.type === 'lecture' ||
+      candidate.type === 'wingman_qa') &&
     typeof candidate.title === 'string' &&
     (candidate.status === 'idle' ||
       candidate.status === 'active' ||

@@ -281,8 +281,20 @@ export default function AdminLearnersPage() {
                               </div>
                             ) : null}
                             {event.kind === 'prompt' ? (
-                              <div className="whitespace-pre-wrap break-words">
-                                {event.promptText}
+                              <div className="space-y-2">
+                                <div className="whitespace-pre-wrap break-words">
+                                  {event.promptText}
+                                </div>
+                                {event.answerText ? (
+                                  <div className="whitespace-pre-wrap break-words rounded-md bg-slate-50 px-2.5 py-2 text-slate-700 dark:bg-slate-900/60 dark:text-slate-200">
+                                    {event.answerText}
+                                  </div>
+                                ) : null}
+                                {event.sessionType ? (
+                                  <div className="text-[10px] uppercase tracking-wide text-slate-400">
+                                    {event.sessionType}
+                                  </div>
+                                ) : null}
                               </div>
                             ) : null}
                             {event.kind === 'probe_evidence' ? (

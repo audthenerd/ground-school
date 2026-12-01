@@ -136,6 +136,44 @@ describe('Pi director prompt closure routing', () => {
     expect(prompt).toContain('Runtime automatically attaches the pending scene evidence');
   });
 
+  it('routes Ask Wingman sessions to the Wingman only with slide-grounded guidance', () => {
+    const body = makeBody({
+      config: {
+        agentIds: agents.map((agent) => agent.id),
+        agentConfigs: agents,
+        sessionType: 'wingman_qa',
+        defaultAgentId: 'assistant-1',
+      },
+    });
+
+    const director = buildDirectorPrompt(body, agents, 2);
+    expect(director).toContain('# Routing Rules (Ask Wingman)');
+    expect(director).toContain('Call ONLY the Wingman agent (id: "assistant-1")');
+    expect(director).not.toContain(
+      'The Instructor (role: teacher, highest priority) should usually speak first',
+    );
+    expect(director).toContain(
+      'For questions about the lesson, current slides, terms on screen, or slide content, call `read_scene`',
+    );
+
+    const child = buildChildPrompt(body, agents[1], [], [], []);
+    expect(child).toContain('peer companion answering Ask Wingman questions');
+    expect(child).toContain('Ground every claim in the supplied scene evidence');
+
+    const alternate = { ...agents[1], id: 'student-1', role: 'student' };
+    const roster = [...agents, alternate];
+    const switched = {
+      ...body,
+      config: { ...body.config, agentIds: [alternate.id], defaultAgentId: alternate.id },
+    };
+    expect(buildDirectorPrompt(switched, roster, 2)).toContain(
+      'Call ONLY the Wingman agent (id: "student-1")',
+    );
+    expect(buildChildPrompt(switched, alternate, [], [], [])).toContain(
+      'peer companion answering Ask Wingman questions',
+    );
+  });
+
   it('keeps scene-to-outline identity stable after scene orders are rebalanced', () => {
     const body = makeBody({
       storeState: {
