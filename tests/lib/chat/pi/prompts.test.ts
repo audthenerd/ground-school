@@ -159,6 +159,19 @@ describe('Pi director prompt closure routing', () => {
     const child = buildChildPrompt(body, agents[1], [], [], []);
     expect(child).toContain('peer companion answering Ask Wingman questions');
     expect(child).toContain('Ground every claim in the supplied scene evidence');
+
+    const alternate = { ...agents[1], id: 'student-1', role: 'student' };
+    const roster = [...agents, alternate];
+    const switched = {
+      ...body,
+      config: { ...body.config, agentIds: [alternate.id], defaultAgentId: alternate.id },
+    };
+    expect(buildDirectorPrompt(switched, roster, 2)).toContain(
+      'Call ONLY the Wingman agent (id: "student-1")',
+    );
+    expect(buildChildPrompt(switched, alternate, [], [], [])).toContain(
+      'peer companion answering Ask Wingman questions',
+    );
   });
 
   it('keeps scene-to-outline identity stable after scene orders are rebalanced', () => {

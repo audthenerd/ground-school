@@ -96,11 +96,9 @@ export function buildDirectorPrompt(
   const isWingmanQa = body.config.sessionType === 'wingman_qa';
   const triggerAgentId = body.config.triggerAgentId;
   const wingmanAgent =
+    agents.find((agent) => agent.id === body.config.defaultAgentId && agent.role !== 'teacher') ??
     agents.find((agent) => agent.role === 'assistant') ??
-    (body.config.defaultAgentId
-      ? agents.find((agent) => agent.id === body.config.defaultAgentId)
-      : undefined) ??
-    agents[0];
+    agents.find((agent) => agent.role !== 'teacher');
   const wingmanAgentId = wingmanAgent?.id;
 
   const routingRules = isWingmanQa
@@ -352,17 +350,17 @@ function buildRoleGuideline(role: string, sessionType?: string): string {
       '- Use visual actions to direct attention without announcing them.',
     ].join('\n');
   }
+  if (sessionType === 'wingman_qa') {
+    return [
+      'Your role in this lesson: WINGMAN (peer companion answering Ask Wingman questions).',
+      '- Help the Trainee understand the current lesson slides: clarify terms, point out what the slide is saying, and surface common confusions.',
+      '- Ground every claim in the supplied scene evidence. If evidence is missing, say so instead of inventing detail.',
+      '- Speak as a curious peer, not a second Instructor delivering a lecture.',
+      '- Never claim operational experience, anecdotes, or service history.',
+      '- Keep answers concrete and tied to what is on screen.',
+    ].join('\n');
+  }
   if (role === 'assistant') {
-    if (sessionType === 'wingman_qa') {
-      return [
-        'Your role in this lesson: WINGMAN (peer companion answering Ask Wingman questions).',
-        '- Help the Trainee understand the current lesson slides: clarify terms, point out what the slide is saying, and surface common confusions.',
-        '- Ground every claim in the supplied scene evidence. If evidence is missing, say so instead of inventing detail.',
-        '- Speak as a curious peer, not a second Instructor delivering a lecture.',
-        '- Never claim operational experience, anecdotes, or service history.',
-        '- Keep answers concrete and tied to what is on screen.',
-      ].join('\n');
-    }
     return [
       'Your role in this lesson: WINGMAN (curious peer learner).',
       '- Ask the plain clarifying question the Trainee may not voice; surface confusions between things that look alike.',

@@ -47,7 +47,10 @@ import type { AudioIndicatorState } from '@/components/roundtable/audio-indicato
 import type { Action, DiscussionAction, SpeechAction } from '@/lib/types/action';
 import { cn } from '@/lib/utils';
 import { ChatArea, type ChatAreaRef } from '@/components/chat/chat-area';
-import type { SessionCleanupPayload } from '@/components/chat/use-chat-sessions';
+import type {
+  ChatMessageSendOptions,
+  SessionCleanupPayload,
+} from '@/components/chat/use-chat-sessions';
 import { agentsToParticipants, useAgentRegistry } from '@/lib/orchestration/registry/store';
 import type { AgentConfig } from '@/lib/orchestration/registry/types';
 import {
@@ -176,7 +179,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const pendingInterruptElementReferenceRef = useRef<ElementReferenceSendSnapshot | undefined>(
       undefined,
     );
-    const pendingInterruptSessionTypeRef = useRef<'qa' | 'wingman_qa' | undefined>(undefined);
+    const pendingInterruptChatOptionsRef = useRef<ChatMessageSendOptions | undefined>(undefined);
     const interactivePickHandlerRef = useRef<(pick: PlaybackInteractiveComponentPick) => boolean>(
       () => false,
     );
@@ -278,11 +281,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional fingerprint dep
       [selectedAgentIds, selectedAgentsIdentity, t],
     );
-    const selectedAgents = useMemo(
-      () =>
-        selectedAgentIds.map((id) => agentsRecord[id]).filter((a): a is AgentConfig => a != null),
-      [agentsRecord, selectedAgentIds],
-    );
+    const agentRoster = useMemo(() => Object.values(agentsRecord), [agentsRecord]);
 
     // Discussion TTS: audio indicator state
     const [audioIndicatorState, setAudioIndicatorState] = useState<AudioIndicatorState>('idle');
@@ -290,7 +289,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     const discussionTTS = useDiscussionTTS({
       enabled: ttsEnabled && !ttsMuted,
-      agents: selectedAgents,
+      agents: agentRoster,
       onAudioStateChange: (agentId, state) => {
         setAudioAgentId(agentId);
         setAudioIndicatorState(state);
@@ -337,28 +336,25 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       (
         text: string,
         snapshot?: ElementReferenceSendSnapshot,
-        sessionType?: 'qa' | 'wingman_qa',
+        chatOptions?: ChatMessageSendOptions,
       ) => {
+        if (!snapshot) return chatAreaRef.current?.sendMessage(text, chatOptions);
+
         return chatAreaRef.current?.sendMessage(text, {
-          ...(sessionType ? { sessionType } : {}),
-          ...(snapshot
-            ? {
-                elementReference: snapshot.reference,
-                onResponseAccepted: (response: Response) => {
-                  const current = draftElementReferenceRef.current;
-                  if (
-                    !shouldClearDraftElementReference(
-                      response,
-                      snapshot.selectionVersion,
-                      current?.selectionVersion,
-                    )
-                  ) {
-                    return;
-                  }
-                  setDraftElementReference(null);
-                },
-              }
-            : {}),
+          ...chatOptions,
+          elementReference: snapshot.reference,
+          onResponseAccepted: (response: Response) => {
+            const current = draftElementReferenceRef.current;
+            if (
+              shouldClearDraftElementReference(
+                response,
+                snapshot.selectionVersion,
+                current?.selectionVersion,
+              )
+            ) {
+              setDraftElementReference(null);
+            }
+          },
         });
       },
       [setDraftElementReference],
@@ -924,10 +920,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           onUserInterrupt: (text) => {
             // User interrupted → start a discussion via chat
             const snapshot = pendingInterruptElementReferenceRef.current;
-            const interruptSessionType = pendingInterruptSessionTypeRef.current;
+            const interruptChatOptions = pendingInterruptChatOptionsRef.current;
             pendingInterruptElementReferenceRef.current = undefined;
-            pendingInterruptSessionTypeRef.current = undefined;
-            void sendMessageWithElementReference(text, snapshot, interruptSessionType);
+            pendingInterruptChatOptionsRef.current = undefined;
+            void sendMessageWithElementReference(text, snapshot, interruptChatOptions);
           },
           isAgentSelected: (agentId) => {
             const ids = useSettingsStore.getState().selectedAgentIds;
@@ -1917,18 +1913,18 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                     (engineMode === 'playing' || engineMode === 'live' || engineMode === 'paused')
                   ) {
                     pendingInterruptElementReferenceRef.current = elementReferenceSnapshot;
-                    pendingInterruptSessionTypeRef.current = nextSessionType;
+                    pendingInterruptChatOptionsRef.current = sendOptions;
                     try {
                       engineRef.current.handleUserInterrupt(msg);
                     } finally {
                       pendingInterruptElementReferenceRef.current = undefined;
-                      pendingInterruptSessionTypeRef.current = undefined;
+                      pendingInterruptChatOptionsRef.current = undefined;
                     }
                   } else {
                     void sendMessageWithElementReference(
                       msg,
                       elementReferenceSnapshot,
-                      nextSessionType,
+                      sendOptions,
                     );
                   }
                   // Auto-switch to chat tab when user sends a message.

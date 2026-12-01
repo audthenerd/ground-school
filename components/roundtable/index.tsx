@@ -31,7 +31,7 @@ import { ProactiveCard } from '@/components/chat/proactive-card';
 import { PresentationSpeechOverlay } from '@/components/roundtable/presentation-speech-overlay';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
-import { useAgentRegistry } from '@/lib/orchestration/registry/store';
+import { getWingmanCharacters, useAgentRegistry } from '@/lib/orchestration/registry/store';
 import { DEFAULT_TEACHER_AVATAR, DEFAULT_USER_AVATAR } from '@/components/roundtable/constants';
 import type { DiscussionAction } from '@/lib/types/action';
 import type { EngineMode, PlaybackView } from '@/lib/playback';
@@ -71,7 +71,7 @@ interface RoundtableProps {
   readonly canSendMessage?: () => boolean;
   readonly onMessageSend?: (
     message: string,
-    options?: { sessionType?: 'qa' | 'wingman_qa' },
+    options?: { sessionType?: 'qa' | 'wingman_qa'; wingmanAgentId?: string },
   ) => void;
   readonly onDiscussionStart?: (request: DiscussionAction) => void;
   readonly onDiscussionSkip?: () => void;
@@ -231,6 +231,12 @@ export function Roundtable({
   const [isPresentationWingmanOpen, setIsPresentationWingmanOpen] = useState(false);
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
   const [wingmanDraft, setWingmanDraft] = useState('');
+  const [chosenWingmanId, setChosenWingmanId] = useState<string>();
+  const classroomAgentIds = useSettingsStore((state) => state.selectedAgentIds);
+  const registeredAgents = useAgentRegistry((state) => state.agents);
+  const wingmanCharacters = getWingmanCharacters(registeredAgents, classroomAgentIds);
+  const wingman =
+    wingmanCharacters.find((agent) => agent.id === chosenWingmanId) ?? wingmanCharacters[0];
   const wingmanInputRef = useRef<HTMLTextAreaElement>(null);
   const wingmanReplyRef = useRef<HTMLParagraphElement>(null);
   const [userMessage, setUserMessage] = useState<string | null>(null);
@@ -419,7 +425,7 @@ export function Roundtable({
           return;
         }
         showLocalUserMessage(text);
-        onMessageSend?.(text, { sessionType: 'wingman_qa' });
+        onMessageSend?.(text, { sessionType: 'wingman_qa', wingmanAgentId: wingman?.id });
         setIsSendCooldown(true);
         isSendCooldownRef.current = true;
         setIsVoiceOpen(false);
@@ -430,6 +436,71 @@ export function Roundtable({
         setIsVoiceOpen(false);
       },
     });
+
+  const cycleWingman = (direction: -1 | 1) => {
+    if (!wingman || isRecording || isProcessing) return;
+
+    const currentIndex = wingmanCharacters.indexOf(wingman);
+    const nextIndex =
+      (currentIndex + direction + wingmanCharacters.length) % wingmanCharacters.length;
+    setChosenWingmanId(wingmanCharacters[nextIndex].id);
+  };
+
+  const wingmanNameKey = wingman && `settings.agentNames.${wingman.id}`;
+  const translatedWingmanName = wingmanNameKey && t(wingmanNameKey);
+  const wingmanName =
+    translatedWingmanName !== wingmanNameKey ? translatedWingmanName : wingman?.name;
+  const wingmanPicker = wingman && (
+    <div
+      role="group"
+      aria-label={t('roundtable.wingmanCharacter')}
+      onKeyDown={(event) => {
+        if (event.key === ' ' || event.key === 'Spacebar') event.stopPropagation();
+      }}
+      className="flex min-w-0 max-w-[65%] shrink-0 items-center gap-0.5 rounded-full border border-primary/25 bg-white p-0.5 dark:bg-gray-900"
+    >
+      {wingmanCharacters.length > 1 && (
+        <button
+          type="button"
+          aria-label={t('roundtable.previousWingman')}
+          onClick={() => cycleWingman(-1)}
+          disabled={isRecording || isProcessing}
+          className="grid size-6 shrink-0 place-items-center rounded-full text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"
+        >
+          <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+        </button>
+      )}
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className="flex min-w-0 items-center gap-1.5 px-0.5"
+      >
+        <span
+          aria-hidden="true"
+          className="size-6 shrink-0 overflow-hidden rounded-full bg-primary/10"
+        >
+          <AvatarDisplay src={wingman.avatar} />
+        </span>
+        <span
+          title={wingmanName}
+          className="truncate text-xs font-medium text-gray-700 dark:text-gray-200"
+        >
+          {wingmanName}
+        </span>
+      </div>
+      {wingmanCharacters.length > 1 && (
+        <button
+          type="button"
+          aria-label={t('roundtable.nextWingman')}
+          onClick={() => cycleWingman(1)}
+          disabled={isRecording || isProcessing}
+          className="grid size-6 shrink-0 place-items-center rounded-full text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"
+        >
+          <ChevronRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
 
   const handleSendWingman = () => {
     const message = wingmanDraft.trim();
@@ -442,7 +513,7 @@ export function Roundtable({
     setIsSendCooldown(true);
     setWingmanDraft('');
     showLocalUserMessage(message);
-    onMessageSend?.(message, { sessionType: 'wingman_qa' });
+    onMessageSend?.(message, { sessionType: 'wingman_qa', wingmanAgentId: wingman?.id });
   };
 
   const handleQuickReply = (label: string) => {
@@ -455,8 +526,11 @@ export function Roundtable({
     setIsPresentationWingmanOpen(false);
   };
 
-  const handleAskWingman = () => {
+  const handleAskWingman = (agentId?: string) => {
     if (isSendCooldown) return;
+    if (agentId && wingmanCharacters.some((agent) => agent.id === agentId)) {
+      setChosenWingmanId(agentId);
+    }
     if (isVoiceOpen || isProcessing) {
       cancelRecording();
       setIsVoiceOpen(false);
@@ -510,7 +584,12 @@ export function Roundtable({
 
       // Skip other shortcuts when user is typing in an input, textarea, or contentEditable
       const tag = (e.target as HTMLElement).tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable) {
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        (e.target as HTMLElement).isContentEditable
+      ) {
         return;
       }
 
@@ -577,7 +656,8 @@ export function Roundtable({
   // Determine active speaking state and bubble ownership
   // Check if current speaker is a student agent (not teacher)
   const speakingStudent = speakingAgentId
-    ? studentParticipants.find((s) => s.id === speakingAgentId)
+    ? (studentParticipants.find((s) => s.id === speakingAgentId) ??
+      wingmanCharacters.find((agent) => agent.id === speakingAgentId))
     : null;
 
   // Bubble loading: speakingAgentId is set (agent_start fired) but text hasn't arrived yet
@@ -919,6 +999,7 @@ export function Roundtable({
                 className="w-[min(480px,calc(100vw-3rem))] pointer-events-auto"
               >
                 <div className="flex items-center gap-3 bg-white/70 dark:bg-black/60 backdrop-blur-xl rounded-full px-4 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] border border-gray-200/60 dark:border-white/10">
+                  {wingmanPicker}
                   <div className="flex-1 min-w-0 flex items-center">
                     <textarea
                       value={wingmanDraft}
@@ -2010,7 +2091,8 @@ export function Roundtable({
             <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary @[48rem]:size-7">
               <MessagesSquare className="size-4" aria-hidden="true" />
             </span>
-            {t('roundtable.wingmanChat')}
+            <span className="min-w-0 flex-1 truncate">{t('roundtable.wingmanChat')}</span>
+            {wingmanPicker}
           </div>
           {sessionType === 'wingman_qa' && currentSpeech ? (
             <p
@@ -2018,6 +2100,7 @@ export function Roundtable({
               tabIndex={0}
               className="max-h-8 min-h-0 overflow-y-auto whitespace-pre-wrap break-words px-1 text-xs leading-relaxed text-gray-700 dark:text-gray-200 @[48rem]:max-h-none @[48rem]:flex-1"
             >
+              {speakingStudent && <strong>{speakingStudent.name} · </strong>}
               {currentSpeech}
             </p>
           ) : sessionType === 'wingman_qa' && (isStreaming || thinkingState) ? (
@@ -2146,7 +2229,7 @@ export function Roundtable({
                             aria-label={t('roundtable.askWingman', { name: student.name })}
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleAskWingman();
+                              handleAskWingman(student.id);
                             }}
                             className={cn(
                               'relative w-9 h-9 rounded-full transition-all duration-300 cursor-pointer bg-transparent border-none p-0',

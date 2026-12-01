@@ -257,6 +257,26 @@ export function resetAgentRegistryLoadForTests(): void {
   serverQueue = Promise.resolve();
 }
 
+export function getWingmanCharacters(
+  agents: Record<string, AgentConfig>,
+  selectedAgentIds: string[],
+): AgentConfig[] {
+  const roster = Object.values(agents).filter(
+    (agent) => agent.role !== 'teacher' && agent.role !== 'user',
+  );
+  const selected = selectedAgentIds
+    .map((id) => roster.find((agent) => agent.id === id))
+    .filter((agent): agent is AgentConfig => agent != null);
+  const preferred =
+    selected.find((agent) => agent.role === 'assistant') ??
+    selected[0] ??
+    roster.find((agent) => agent.role === 'assistant' && agent.isGenerated) ??
+    roster.find((agent) => agent.role === 'assistant') ??
+    roster[0];
+
+  return preferred ? [preferred, ...roster.filter((agent) => agent.id !== preferred.id)] : [];
+}
+
 /**
  * Convert agents to roundtable participants
  * Maps agent roles to participant roles for the UI
