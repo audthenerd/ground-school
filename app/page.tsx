@@ -31,6 +31,7 @@ import {
   Plane,
   Radio,
   Navigation,
+  Users,
 } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -640,6 +641,16 @@ function HomePage() {
               data-testid="admin-open-curriculum"
             >
               <Shield className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/admin/characters')}
+              className="p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all"
+              aria-label={t('admin.openCharacters')}
+              title={t('admin.openCharacters')}
+              data-testid="admin-open-characters"
+            >
+              <Users className="w-4 h-4" />
             </button>
           </>
         ) : null}

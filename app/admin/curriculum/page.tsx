@@ -23,10 +23,8 @@ import {
   Users,
 } from 'lucide-react';
 
-import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { invalidateWarmStageDocument } from '@/lib/store/stage';
 import { cn } from '@/lib/utils';
 
 type AssessmentLevel = 'L1' | 'L2' | 'L3';
@@ -88,21 +86,6 @@ interface PromptRow {
   createdAt: string;
 }
 
-interface RegeneratedAgentView {
-  id: string;
-  name: string;
-  role: string;
-  persona: string;
-  avatar: string;
-  color: string;
-}
-
-interface RegeneratedCastView {
-  candidateId: string;
-  stageId: string;
-  agents: RegeneratedAgentView[];
-}
-
 export default function AdminCurriculumPage() {
   const { t } = useI18n();
   const router = useRouter();
@@ -115,8 +98,6 @@ export default function AdminCurriculumPage() {
   const [generating, setGenerating] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
-  const [regeneratedCast, setRegeneratedCast] = useState<RegeneratedCastView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [selectedLevel, setSelectedLevel] = useState<AssessmentLevel>('L1');
@@ -261,48 +242,6 @@ export default function AdminCurriculumPage() {
     }
   };
 
-  const regenerateCharacters = async (candidateId: string, isLive: boolean) => {
-    const message = isLive
-      ? t('admin.regenerateCharactersLiveConfirm')
-      : t('admin.regenerateCharactersConfirm');
-    if (!window.confirm(message)) return;
-    setRegeneratingId(candidateId);
-    setError(null);
-    try {
-      const res = await fetch('/api/admin/curriculum/rsaf-commands/regenerate-agents', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ candidateId }),
-      });
-      if (res.status === 403) {
-        router.replace('/');
-        return;
-      }
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(body.message ?? t('admin.regenerateCharactersFailed'));
-      }
-      const body = (await res.json()) as {
-        stageId?: string;
-        agents?: RegeneratedAgentView[];
-      };
-      if (body.stageId && Array.isArray(body.agents)) {
-        invalidateWarmStageDocument(body.stageId);
-        setRegeneratedCast({
-          candidateId,
-          stageId: body.stageId,
-          agents: body.agents,
-        });
-      }
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('admin.regenerateCharactersFailed'));
-    } finally {
-      setRegeneratingId(null);
-    }
-  };
-
   const classroomPreviewHref = (stageId: string) =>
     `/classroom/${encodeURIComponent(stageId)}?fresh=1`;
 
@@ -368,6 +307,14 @@ export default function AdminCurriculumPage() {
           </div>
 
           <nav className="flex flex-wrap items-center gap-2" aria-label="Admin navigation">
+            <Link
+              href="/admin/characters"
+              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#172033]"
+              data-testid="admin-characters-link"
+            >
+              <UserRound className="size-4" />
+              {t('admin.manageCharacters')}
+            </Link>
             <Link
               href="/admin/learners"
               className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#172033]"
@@ -578,33 +525,19 @@ export default function AdminCurriculumPage() {
                       {t('admin.preview')}
                       <ExternalLink className="size-3.5" />
                     </Link>
-                    <button
-                      type="button"
+                    <Link
+                      href={`/admin/characters?candidateId=${encodeURIComponent(liveRelease.candidateId)}`}
                       data-testid="admin-regenerate-characters-live"
-                      onClick={() => void regenerateCharacters(liveRelease.candidateId, true)}
-                      disabled={
-                        regeneratingId === liveRelease.candidateId ||
-                        deletingId === liveRelease.candidateId
-                      }
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50 disabled:opacity-50"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50"
                     >
-                      {regeneratingId === liveRelease.candidateId ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <UserRound className="size-3.5" />
-                      )}
-                      {regeneratingId === liveRelease.candidateId
-                        ? t('admin.regeneratingCharacters')
-                        : t('admin.regenerateCharacters')}
-                    </button>
+                      <UserRound className="size-3.5" />
+                      {t('admin.manageCharacters')}
+                    </Link>
                     <button
                       type="button"
                       data-testid="admin-delete-live"
                       onClick={() => void removeCandidate(liveRelease.candidateId, true)}
-                      disabled={
-                        deletingId === liveRelease.candidateId ||
-                        regeneratingId === liveRelease.candidateId
-                      }
+                      disabled={deletingId === liveRelease.candidateId}
                       className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                       aria-label={t('admin.delete')}
                     >
@@ -616,53 +549,6 @@ export default function AdminCurriculumPage() {
                     </button>
                   </div>
                 </div>
-                {regeneratedCast &&
-                (regeneratedCast.candidateId === liveRelease.candidateId ||
-                  regeneratedCast.stageId === liveRelease.stageId) ? (
-                  <div
-                    data-testid="admin-regenerated-cast-live"
-                    className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3"
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-emerald-800">
-                        {t('admin.regeneratedCastTitle')}
-                      </p>
-                      <Link
-                        href={classroomPreviewHref(liveRelease.stageId)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563eb]"
-                      >
-                        {t('admin.previewRegeneratedCast')}
-                        <ExternalLink className="size-3" />
-                      </Link>
-                    </div>
-                    <div className="flex flex-wrap gap-3">
-                      {regeneratedCast.agents.map((agent) => (
-                        <div
-                          key={agent.id}
-                          className="flex min-w-[10rem] max-w-[16rem] items-start gap-2 rounded-lg bg-white/80 px-2.5 py-2"
-                        >
-                          <div
-                            className="size-10 shrink-0 overflow-hidden rounded-full border-2"
-                            style={{ borderColor: agent.color }}
-                          >
-                            <AvatarDisplay src={agent.avatar} alt={agent.name} />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-[#172033]">
-                              {agent.name}
-                            </p>
-                            <p className="truncate text-[11px] uppercase tracking-wide text-slate-400">
-                              {agent.role}
-                            </p>
-                            <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                              {agent.persona}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
                 </div>
               )}
             </section>
@@ -752,53 +638,6 @@ export default function AdminCurriculumPage() {
                               </div>
                             </div>
                           ) : null}
-                          {regeneratedCast?.candidateId === candidate.id ? (
-                            <div
-                              data-testid="admin-regenerated-cast"
-                              className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3"
-                            >
-                              <div className="mb-2 flex items-center justify-between gap-2">
-                                <p className="text-xs font-semibold text-emerald-800">
-                                  {t('admin.regeneratedCastTitle')}
-                                </p>
-                                {candidate.stageId ? (
-                                  <Link
-                                    href={classroomPreviewHref(candidate.stageId)}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563eb]"
-                                  >
-                                    {t('admin.previewRegeneratedCast')}
-                                    <ExternalLink className="size-3" />
-                                  </Link>
-                                ) : null}
-                              </div>
-                              <div className="flex flex-wrap gap-3">
-                                {regeneratedCast.agents.map((agent) => (
-                                  <div
-                                    key={agent.id}
-                                    className="flex min-w-[10rem] max-w-[16rem] items-start gap-2 rounded-lg bg-white/80 px-2.5 py-2"
-                                  >
-                                    <div
-                                      className="size-10 shrink-0 overflow-hidden rounded-full border-2"
-                                      style={{ borderColor: agent.color }}
-                                    >
-                                      <AvatarDisplay src={agent.avatar} alt={agent.name} />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <p className="truncate text-sm font-semibold text-[#172033]">
-                                        {agent.name}
-                                      </p>
-                                      <p className="truncate text-[11px] uppercase tracking-wide text-slate-400">
-                                        {agent.role}
-                                      </p>
-                                      <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                                        {agent.persona}
-                                      </p>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ) : null}
                         </div>
 
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -813,26 +652,14 @@ export default function AdminCurriculumPage() {
                           ) : null}
                           {candidate.stageId &&
                           (candidate.status === 'ready' || candidate.status === 'superseded') ? (
-                            <button
-                              type="button"
+                            <Link
+                              href={`/admin/characters?candidateId=${encodeURIComponent(candidate.id)}`}
                               data-testid={`admin-regenerate-characters-${candidate.id}`}
-                              onClick={() => void regenerateCharacters(candidate.id, isLive)}
-                              disabled={
-                                regeneratingId === candidate.id ||
-                                approvingId === candidate.id ||
-                                deletingId === candidate.id
-                              }
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e5] px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e5] px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50"
                             >
-                              {regeneratingId === candidate.id ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <UserRound className="size-3.5" />
-                              )}
-                              {regeneratingId === candidate.id
-                                ? t('admin.regeneratingCharacters')
-                                : t('admin.regenerateCharacters')}
-                            </button>
+                              <UserRound className="size-3.5" />
+                              {t('admin.manageCharacters')}
+                            </Link>
                           ) : null}
                           {candidate.status === 'ready' && !isLive ? (
                             <button
@@ -840,9 +667,7 @@ export default function AdminCurriculumPage() {
                               data-testid="admin-approve"
                               onClick={() => void approve(candidate.id)}
                               disabled={
-                                approvingId === candidate.id ||
-                                deletingId === candidate.id ||
-                                regeneratingId === candidate.id
+                                approvingId === candidate.id || deletingId === candidate.id
                               }
                               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#172033] px-3 text-xs font-semibold text-white transition hover:bg-[#25324a] disabled:opacity-50"
                             >
@@ -861,9 +686,7 @@ export default function AdminCurriculumPage() {
                             data-testid="admin-delete-candidate"
                             onClick={() => void removeCandidate(candidate.id, isLive)}
                             disabled={
-                              deletingId === candidate.id ||
-                              approvingId === candidate.id ||
-                              regeneratingId === candidate.id
+                              deletingId === candidate.id || approvingId === candidate.id
                             }
                             className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                             aria-label={t('admin.delete')}
