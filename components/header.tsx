@@ -56,11 +56,12 @@ export function Header({
             : (backControl ?? (
                 <button
                   onClick={() => exitClassroom(router, searchParams)}
-                  className="shrink-0 p-2 rounded-lg text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg p-2 text-xs font-medium text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
                   title={exitLabel}
                   aria-label={exitLabel}
                 >
-                  <ArrowLeft className="w-5 h-5" />
+                  <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden lg:inline">{exitLabel}</span>
                 </button>
               ))}
           {/* Title block — hidden when `mode === 'edit'`. Header lives

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   PanelLeftClose,
   PieChart,
@@ -22,6 +22,10 @@ import { useNearViewport } from '@/lib/hooks/use-near-viewport';
 import { useBrand } from '@/lib/brand/brand-context';
 import type { SceneType, SlideContent, InteractiveContent } from '@/lib/types/stage';
 import { PENDING_SCENE_ID } from '@/lib/store/stage';
+import { classroomSection, classroomSections } from '@/lib/classroom/sections';
+import { isAssessmentLevel } from '@/lib/ground-school/assessment-level';
+import { hasReadySortieClassroom } from '@/lib/ground-school/sortie-presence';
+import { classroomExitLabelKey, exitClassroom } from '@/lib/workbench/classroom-exit';
 
 interface SceneSidebarProps {
   readonly collapsed: boolean;
@@ -29,6 +33,8 @@ interface SceneSidebarProps {
   readonly onSceneSelect?: (sceneId: string) => void;
   readonly onRetryOutline?: (outlineId: string) => Promise<void>;
   readonly isCourseComplete?: boolean;
+  readonly flashcardsOpen?: boolean;
+  readonly onOpenFlashcards?: () => void;
 }
 
 const DEFAULT_WIDTH = 220;
@@ -41,12 +47,48 @@ export function SceneSidebar({
   onSceneSelect,
   onRetryOutline,
   isCourseComplete,
+  flashcardsOpen,
+  onOpenFlashcards,
 }: SceneSidebarProps) {
   const { t } = useI18n();
   const brand = useBrand();
   const router = useRouter();
-  const { scenes, currentSceneId, setCurrentSceneId, generatingOutlines, generationStatus } =
+  const searchParams = useSearchParams();
+  const { stage, scenes, currentSceneId, setCurrentSceneId, generatingOutlines, generationStatus } =
     useStageStore();
+  const fromCurriculum = searchParams.get('from') === 'curriculum';
+  const previewLevel = searchParams.get('level');
+  const pack = scenes.find((scene) => scene.content.type === 'probe_pack')?.content;
+  const level =
+    pack?.type === 'probe_pack'
+      ? pack.assessmentLevel
+      : fromCurriculum && isAssessmentLevel(previewLevel)
+        ? previewLevel
+        : scenes.some((scene) => scene.type === 'quiz' && /\bpractice\b/i.test(scene.title))
+          ? 'L2'
+          : 'L1';
+  const hasSections =
+    fromCurriculum || Boolean(pack) || (stage && hasReadySortieClassroom([stage]));
+  const currentScene = scenes.find((scene) => scene.id === currentSceneId);
+  const sections = hasSections ? classroomSections(scenes, level) : [];
+  const activeSection = flashcardsOpen
+    ? 'flashcards'
+    : hasSections && currentScene
+      ? classroomSection(currentScene, level)
+      : null;
+  const contentSections = sections.filter(
+    ({ section }) => section === 'slides' || section === 'activities',
+  );
+  const navigationSections =
+    onOpenFlashcards && hasSections
+      ? [
+          ...contentSections,
+          { section: 'flashcards' as const, firstSceneId: null },
+          ...sections.filter(({ section }) => section !== 'slides' && section !== 'activities'),
+        ]
+      : sections;
+  const selectScene = onSceneSelect ?? setCurrentSceneId;
+  const exitLabel = t(classroomExitLabelKey(searchParams));
   const failedOutlines = useStageStore.use.failedOutlines();
   const generationInterrupted = useStageStore.use.generationInterrupted();
   const viewportSize = useCanvasStore.use.viewportSize();
@@ -131,9 +173,9 @@ export function SceneSidebar({
         {/* Logo Header */}
         <div className="h-10 flex items-center justify-between shrink-0 relative mt-3 mb-1 px-3">
           <button
-            onClick={() => router.push('/')}
+            onClick={() => exitClassroom(router, searchParams)}
             className="flex items-center gap-2 cursor-pointer rounded-lg px-1.5 -mx-1.5 py-1 -my-1 hover:bg-gray-100/80 dark:hover:bg-gray-800/60 active:scale-[0.97] transition-all duration-150"
-            title={t('generation.backToHome')}
+            title={exitLabel}
           >
             <span className="flex items-center gap-1.5">
               <img
@@ -149,11 +191,43 @@ export function SceneSidebar({
           </button>
           <button
             onClick={() => onCollapseChange(true)}
+            aria-label={t('stage.hideCourseSections')}
+            title={t('stage.hideCourseSections')}
             className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center bg-gray-100/80 dark:bg-gray-800/80 text-gray-500 dark:text-gray-400 ring-1 ring-black/[0.04] dark:ring-white/[0.06] hover:bg-gray-200/90 dark:hover:bg-gray-700/90 hover:text-gray-700 dark:hover:text-gray-200 active:scale-90 transition-all duration-200"
           >
             <PanelLeftClose className="w-4 h-4" />
           </button>
         </div>
+
+        {navigationSections.length > 0 && (
+          <nav aria-label={t('stage.courseSections')} className="border-b border-border px-3 py-3">
+            <p className="mb-2 text-xs font-semibold text-muted-foreground">
+              {t('stage.courseSections')}
+            </p>
+            <div className="grid gap-1">
+              {navigationSections.map(({ section, firstSceneId }) => (
+                <button
+                  key={section}
+                  type="button"
+                  aria-current={section === activeSection ? 'true' : undefined}
+                  onClick={() => {
+                    if (section === activeSection) return;
+                    if (firstSceneId === null) onOpenFlashcards?.();
+                    else selectScene(firstSceneId);
+                  }}
+                  className={cn(
+                    'rounded-md px-2.5 py-1.5 text-left text-sm font-medium transition-colors',
+                    section === activeSection
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {t(`stage.sections.${section}`)}
+                </button>
+              ))}
+            </div>
+          </nav>
+        )}
 
         {/* Scenes List */}
         <div
@@ -161,6 +235,7 @@ export function SceneSidebar({
           className="flex-1 overflow-y-auto overflow-x-hidden p-2 space-y-2 scrollbar-hide pt-1"
         >
           {scenes.map((scene, index) => {
+            if (activeSection && classroomSection(scene, level) !== activeSection) return null;
             const isActive = currentSceneId === scene.id;
             const Icon = getSceneTypeIcon(scene.type);
             const isSlide = scene.type === 'slide';
@@ -172,11 +247,14 @@ export function SceneSidebar({
               <div
                 key={scene.id}
                 data-testid="scene-item"
-                onClick={() => {
-                  if (onSceneSelect) {
-                    onSceneSelect(scene.id);
-                  } else {
-                    setCurrentSceneId(scene.id);
+                role="button"
+                tabIndex={0}
+                aria-current={isActive ? 'true' : undefined}
+                onClick={() => selectScene(scene.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    selectScene(scene.id);
                   }
                 }}
                 className={cn(
@@ -190,6 +268,7 @@ export function SceneSidebar({
                 <div className="flex justify-between items-center px-2 pt-0.5">
                   <div className="flex items-center gap-2 max-w-full">
                     <span
+                      aria-hidden="true"
                       className={cn(
                         'text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center shrink-0',
                         isActive
@@ -352,7 +431,8 @@ export function SceneSidebar({
           })}
 
           {/* Single placeholder for the next generating page (clickable) */}
-          {generatingOutlines.length > 0 &&
+          {!flashcardsOpen &&
+            generatingOutlines.length > 0 &&
             (() => {
               const outline = generatingOutlines[0];
               const isFailed =
@@ -477,7 +557,8 @@ export function SceneSidebar({
             })()}
 
           {/* Course-complete placeholder (shown when outline is exhausted) */}
-          {isCourseComplete &&
+          {!flashcardsOpen &&
+            isCourseComplete &&
             generatingOutlines.length === 0 &&
             (() => {
               const isActive = currentSceneId === PENDING_SCENE_ID;

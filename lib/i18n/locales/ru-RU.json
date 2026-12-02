@@ -124,7 +124,8 @@
     "materialUnavailable": "Этот материал больше недоступен. Удалите его и прикрепите файл снова."
   },
   "export": {
-    "pptx": "Экспорт PPTX",
+    "pptx": "Скачать PowerPoint",
+    "downloads": "Скачивание",
     "resourcePack": "Экспорт ресурсного пакета",
     "resourcePackDesc": "PPTX + интерактивные страницы",
     "withPlaceholders": "Со слайдами-заглушками (рекомендуется)",
@@ -386,7 +387,24 @@
     "stopListening": "Остановить запись"
   },
   "stage": {
-    "currentScene": "Текущая сцена",
+    "currentScene": "Текущая страница",
+    "backToCourses": "Назад к курсам",
+    "backToCandidateReview": "Назад к проверке черновиков",
+    "courseSections": "Разделы курса",
+    "hideCourseSections": "Скрыть навигацию по курсу",
+    "toggleCourseNavigation": "Показать или скрыть навигацию по курсу",
+    "previousClassroomPage": "Предыдущая страница курса",
+    "nextClassroomPage": "Следующая страница курса",
+    "previousSlide": "Предыдущий слайд",
+    "nextSlide": "Следующий слайд",
+    "sections": {
+      "slides": "Слайды",
+      "activities": "Карта и задания",
+      "flashcards": "Карточки",
+      "practice": "Практика",
+      "assessment": "Оценивание",
+      "assessorPack": "Материалы для экзаменатора"
+    },
     "generating": "Генерация...",
     "paused": "Пауза",
     "generationFailed": "Ошибка генерации",
@@ -878,6 +896,9 @@
     "retry": "Повторить"
   },
   "roundtable": {
+    "classroomPanel": "Панель курса",
+    "hidePanel": "Скрыть панель курса",
+    "showPanel": "Показать панель курса",
     "teacher": "УЧИТЕЛЬ",
     "you": "ВЫ",
     "inputPlaceholder": "Введите сообщение...",

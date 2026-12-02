@@ -149,6 +149,56 @@ test.describe('#619 interactive iframe keep-alive', () => {
     expect(restored!.y).toBeCloseTo(moved!.y, 0);
   });
 
+  test('iframe keeps activity state across fullscreen transitions', async ({ page }) => {
+    // Exercise the browser's fullscreen state changes without requiring OS
+    // fullscreen support from the headless runner.
+    await page.addInitScript(() => {
+      if (window !== window.top) return;
+      let fullscreenElement: Element | null = null;
+      Object.defineProperty(document, 'fullscreenElement', { get: () => fullscreenElement });
+      const setFullscreenElement = (element: Element | null) => {
+        fullscreenElement = element;
+        document.dispatchEvent(new Event('fullscreenchange'));
+      };
+      Element.prototype.requestFullscreen = async function () {
+        setFullscreenElement(this);
+      };
+      document.exitFullscreen = async () => {
+        setFullscreenElement(null);
+      };
+    });
+    const stageId = await seedDatabase(page);
+    const classroom = new ClassroomPage(page);
+    await classroom.goto(stageId);
+    await classroom.waitForLoaded();
+
+    const selector = `iframe[title="${IFRAME_TITLE}"]`;
+    const iframe = page.locator(selector);
+    const frame = page.frameLocator(selector);
+    const count = frame.locator('#count');
+    const advance = frame.getByRole('button', { name: '+1', exact: true });
+    await expect(iframe).toBeVisible();
+    await expect(count).toHaveText('0');
+    await advance.press('Enter');
+    await expect(count).toHaveText('1');
+
+    await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+    await expect
+      .poll(() => iframe.evaluate((frame) => document.fullscreenElement?.contains(frame) ?? false))
+      .toBe(true);
+    await expect(page.getByRole('button', { name: 'Exit Fullscreen', exact: true })).toBeVisible();
+    await expect(count).toHaveText('1');
+    await advance.press('Enter');
+    await expect(count).toHaveText('2');
+
+    await page.getByRole('button', { name: 'Exit Fullscreen', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+    await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible();
+    await expect(count).toHaveText('2');
+    await advance.press('Enter');
+    await expect(count).toHaveText('3');
+  });
+
   test('iframe survives Pro-mode toggle and scene switch without reloading', async ({ page }) => {
     // Record add/remove of the keep-alive iframe (by title) in the top document.
     await page.addInitScript((title) => {
@@ -181,9 +231,11 @@ test.describe('#619 interactive iframe keep-alive', () => {
     // Initial render. Build in-iframe state that only survives a true keep-alive.
     await expect(iframeEl).toBeVisible({ timeout: 15_000 });
     await expect(count).toHaveText('0');
-    await frame.locator('#inc').click();
-    await frame.locator('#inc').click();
-    await frame.locator('#inc').click();
+    // Activate the button from the keyboard because frame locator mouse clicks
+    // use unscaled coordinates for this CSS-scaled iframe in Chrome.
+    await frame.locator('#inc').press('Enter');
+    await frame.locator('#inc').press('Enter');
+    await frame.locator('#inc').press('Enter');
     await expect(count).toHaveText('3');
     await page.screenshot({ path: `${SHOTS}/01-interactive-counter-3.png`, fullPage: true });
 

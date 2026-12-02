@@ -124,7 +124,8 @@
     "materialUnavailable": "该素材已不可用，请移除后重新添加文件。"
   },
   "export": {
-    "pptx": "导出 PPTX",
+    "pptx": "下载 PowerPoint",
+    "downloads": "下载",
     "resourcePack": "导出教学资源包",
     "resourcePackDesc": "PPTX + 交互式页面",
     "withPlaceholders": "含占位页（推荐）",
@@ -386,7 +387,24 @@
     "stopListening": "停止录音"
   },
   "stage": {
-    "currentScene": "当前场景",
+    "currentScene": "当前页面",
+    "backToCourses": "返回课程",
+    "backToCandidateReview": "返回草稿审核",
+    "courseSections": "课程分区",
+    "hideCourseSections": "隐藏课程导航",
+    "toggleCourseNavigation": "切换课程导航",
+    "previousClassroomPage": "上一课堂页面",
+    "nextClassroomPage": "下一课堂页面",
+    "previousSlide": "上一张幻灯片",
+    "nextSlide": "下一张幻灯片",
+    "sections": {
+      "slides": "课件",
+      "activities": "导图与活动",
+      "flashcards": "学习卡片",
+      "practice": "练习",
+      "assessment": "测评",
+      "assessorPack": "考评员资料"
+    },
     "generating": "生成中...",
     "paused": "已暂停",
     "generationFailed": "生成失败",
@@ -878,6 +896,9 @@
     "retry": "重新答题"
   },
   "roundtable": {
+    "classroomPanel": "课堂面板",
+    "hidePanel": "隐藏课堂面板",
+    "showPanel": "显示课堂面板",
     "teacher": "教师",
     "you": "你",
     "inputPlaceholder": "输入你的消息...",

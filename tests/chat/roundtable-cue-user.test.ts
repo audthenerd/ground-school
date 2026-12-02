@@ -64,6 +64,48 @@ describe('Roundtable suggested replies', () => {
     );
   };
 
+  it('collapses only the panel body and reopens the same composer with the Wingman shortcut', async () => {
+    await render({ isCueUser: false });
+    const toggle = container.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+    const panel = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    const composer = panel.querySelector('textarea');
+
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.classList.contains('hidden')).toBe(true);
+    expect(panel.contains(composer)).toBe(true);
+
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 't' })));
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(panel.classList.contains('hidden')).toBe(false);
+    expect(document.activeElement).toBe(composer);
+  });
+
+  it('keeps the chosen panel state when the presentation layout exits', async () => {
+    await render({ isCueUser: false });
+    const toggle = container.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+    act(() => toggle.click());
+
+    await render({ isCueUser: false, isPresenting: true });
+    expect(container.querySelector('[data-testid="roundtable-region"]')).toBeNull();
+
+    await render({ isCueUser: false, isPresenting: false });
+    expect(container.querySelector('button[aria-controls]')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  it('shows a new cue when the classroom panel was collapsed', async () => {
+    await render({ isCueUser: false });
+    const toggle = container.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    await render({ isCueUser: true, cueUserOptions: ['Show an example'] });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('[data-testid="cue-user-options"]')).not.toBeNull();
+  });
+
   it.each([
     { isPresenting: false, cueUserOptions: undefined },
     { isPresenting: true, cueUserOptions: undefined },

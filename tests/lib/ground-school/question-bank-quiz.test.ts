@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   bankItemToQuizQuestion,
@@ -6,6 +7,7 @@ import {
   sampleQuizQuestionsFromBank,
 } from '@/lib/ground-school/question-bank-quiz';
 import {
+  clearQuestionBankCache,
   filterQuestionBank,
   parseQuestionBankCsv,
   type QuestionBankItem,
@@ -56,6 +58,41 @@ describe('bankItemToQuizQuestion', () => {
 });
 
 describe('sampleQuizQuestionsFromBank', () => {
+  it('samples a level-scoped quiz with older questions missing Bloom classifications', () => {
+    const question: Omit<QuestionBankItem, 'bloomsLevel'> = {
+      id: 'synthetic',
+      question: 'Which value matches the example?',
+      fieldType: 'Radio',
+      options: ['A', 'B'],
+      correctAnswer: 'A',
+      explanation: 'Synthetic example.',
+      topic: 'Synthetic topic',
+      subtopic: '',
+      difficulty: '1.0',
+      status: 'Draft',
+      source: 'Synthetic fixture',
+    };
+    const bank = [
+      { ...question, id: 'legacy' },
+      { ...question, id: 'unrecognized', bloomsLevel: 'unknown' },
+      { ...question, id: 'eligible', bloomsLevel: 'evaluate' },
+    ];
+    clearQuestionBankCache();
+    const read = vi.spyOn(fs, 'readFileSync').mockReturnValue(JSON.stringify(bank));
+    try {
+      const sampled = sampleQuizQuestionsFromBank({
+        topics: [question.topic],
+        seed: 'synthetic-level-3',
+        bloomsDistribution: { evaluate: 50, create: 50 },
+        allowOverflow: false,
+      });
+      expect(sampled.map((item) => item.id)).toEqual(['eligible']);
+    } finally {
+      read.mockRestore();
+      clearQuestionBankCache();
+    }
+  });
+
   it('samples a deterministic set of 20 RSAF Commands items', () => {
     const a = sampleQuizQuestionsFromBank({ seed: 'run-1', count: 20 });
     const b = sampleQuizQuestionsFromBank({ seed: 'run-1', count: 20 });

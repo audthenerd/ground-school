@@ -124,7 +124,8 @@
     "materialUnavailable": "此素材已無法使用，請移除後重新加入檔案。"
   },
   "export": {
-    "pptx": "匯出 PPTX",
+    "pptx": "下載 PowerPoint",
+    "downloads": "下載",
     "resourcePack": "匯出教學資源包",
     "resourcePackDesc": "PPTX + 互動式頁面",
     "withPlaceholders": "含佔位頁（推薦）",
@@ -386,7 +387,24 @@
     "stopListening": "停止錄音"
   },
   "stage": {
-    "currentScene": "目前場景",
+    "currentScene": "目前頁面",
+    "backToCourses": "返回課程",
+    "backToCandidateReview": "返回草稿審核",
+    "courseSections": "課程分區",
+    "hideCourseSections": "隱藏課程導覽",
+    "toggleCourseNavigation": "切換課程導覽",
+    "previousClassroomPage": "上一個教室頁面",
+    "nextClassroomPage": "下一個教室頁面",
+    "previousSlide": "上一張投影片",
+    "nextSlide": "下一張投影片",
+    "sections": {
+      "slides": "投影片",
+      "activities": "心智圖與活動",
+      "flashcards": "學習卡片",
+      "practice": "練習",
+      "assessment": "評量",
+      "assessorPack": "評量人員資料"
+    },
     "generating": "生成中...",
     "paused": "已暫停",
     "generationFailed": "生成失敗",
@@ -863,6 +881,9 @@
     "retry": "重新答題"
   },
   "roundtable": {
+    "classroomPanel": "教室面板",
+    "hidePanel": "隱藏教室面板",
+    "showPanel": "顯示教室面板",
     "teacher": "教師",
     "you": "你",
     "inputPlaceholder": "輸入你的訊息...",

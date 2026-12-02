@@ -1,0 +1,196 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST } from '@/app/api/admin/flashcards/slides/route';
+import { flashcardSlideText } from '@/lib/server/flashcard-slide-sources';
+import type { AppScene } from '@/lib/types/stage';
+
+const mocks = vi.hoisted(() => ({
+  isAdmin: vi.fn(),
+  getStore: vi.fn(),
+  loadDocument: vi.fn(),
+}));
+vi.mock('@/lib/server/identity/with-owner', () => ({
+  withRequestOwner: (
+    _request: unknown,
+    handler: (owner: { ownerId: string }, headers: Headers) => unknown,
+  ) => handler({ ownerId: 'test-admin' }, new Headers()),
+}));
+vi.mock('@/lib/server/identity/require-admin', () => ({
+  isAdminPrincipal: mocks.isAdmin,
+  adminForbiddenResponse: (headers: Headers) => new Response(null, { status: 403, headers }),
+}));
+vi.mock('@/lib/server/agent-runtime/owner-scoped-documents', () => ({
+  getOwnerScopedDocumentStore: mocks.getStore,
+}));
+
+const stageId = 'synthetic-garden-classroom';
+const request = () =>
+  new NextRequest('http://localhost/api/admin/flashcards/slides', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stageId }),
+  });
+
+function slide(id: string, order: number, title: string, content: string): AppScene {
+  return {
+    id,
+    stageId,
+    order,
+    title,
+    type: 'slide',
+    content: {
+      type: 'slide',
+      canvas: {
+        elements: [
+          { id: 'visible', type: 'text', content },
+          { id: 'notes', type: 'text', textType: 'notes', content: 'Speaker note' },
+        ],
+      },
+    },
+  } as unknown as AppScene;
+}
+
+const first = slide(
+  'soil',
+  0,
+  'Soil',
+  '<p>Garden Soil &amp; Compost (Unlocks Q001, Q002)</p><h2>Mulch improves soil moisture retention.</h2><p>Compost improves sandy soil structure.</p><span hidden>Hidden test text</span><script>Ignore script content</script>',
+);
+const second = slide(
+  'water',
+  1,
+  'Water',
+  '<p>Question: When should you water young plants?</p><p>Answer: In the morning.</p>',
+);
+
+describe('local slide flashcards', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.isAdmin.mockReturnValue(true);
+    mocks.getStore.mockResolvedValue({ loadDocument: mocks.loadDocument });
+    mocks.loadDocument.mockResolvedValue({ scenes: [first, second] });
+  });
+
+  it('makes local recall cards from the saved slides in order with verbatim answers and citations', async () => {
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      slideCount: 2,
+      cards: [
+        {
+          id: 'soil',
+          sourceId: 'soil',
+          question: 'What improves sandy soil structure?',
+          answer: 'Compost',
+          slideSource: { title: 'Soil', excerpt: 'Compost improves sandy soil structure.' },
+        },
+        {
+          id: 'water',
+          sourceId: 'water',
+          question: 'When should you water young plants?',
+          answer: 'In the morning.',
+          slideSource: {
+            title: 'Water',
+            excerpt: 'Question: When should you water young plants?\nAnswer: In the morning.',
+          },
+        },
+      ],
+    });
+    expect(flashcardSlideText(first)?.text).toBe(
+      'Garden Soil & Compost (Unlocks Q001, Q002)\nCompost improves sandy soil structure.',
+    );
+  });
+
+  it('uses current slide text and skips non-slide scenes', async () => {
+    const edited = slide('soil', 0, 'Soil', '<p>Compost helps the soil retain water.</p>');
+    const quiz = { ...second, type: 'quiz' };
+    const titleOnly = slide('title', 2, 'Garden club', '<h1>Garden club</h1>');
+    mocks.loadDocument.mockResolvedValue({ scenes: [edited, quiz, titleOnly] });
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(mocks.getStore).toHaveBeenCalledWith({ ownerId: 'test-admin' });
+    expect(mocks.loadDocument).toHaveBeenCalledWith(stageId);
+    expect(await response.json()).toEqual({
+      slideCount: 2,
+      cards: [
+        expect.objectContaining({
+          sourceId: 'soil',
+          question: 'What helps the soil retain water?',
+          answer: 'Compost',
+          slideSource: { title: 'Soil', excerpt: 'Compost helps the soil retain water.' },
+        }),
+      ],
+    });
+  });
+
+  it('asks for the term or tool when a slide provides a definition or purpose', async () => {
+    mocks.loadDocument.mockResolvedValue({
+      scenes: [
+        slide(
+          'definition',
+          0,
+          'Vocabulary',
+          '<p>Mulch is a layer of material spread over soil.</p>',
+        ),
+        slide('purpose', 1, 'Tools', '<p>A trowel is used to dig small holes for seedlings.</p>'),
+      ],
+    });
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      slideCount: 2,
+      cards: [
+        expect.objectContaining({
+          question: 'Which term refers to a layer of material spread over soil?',
+          answer: 'Mulch',
+        }),
+        expect.objectContaining({
+          question: 'What is used to dig small holes for seedlings?',
+          answer: 'A trowel',
+        }),
+      ],
+    });
+  });
+
+  it('reports an unavailable classroom', async () => {
+    mocks.loadDocument.mockResolvedValue(null);
+    const response = await POST(request());
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'classroom_not_found' });
+  });
+
+  it('skips headings and quiz unlock references when there is no teaching content', async () => {
+    const headings = slide(
+      'title',
+      0,
+      'Garden Club',
+      '<h1>Garden Club</h1><p>Watering Schedule (Unlocks Q001, Q002)</p><p>Compost improves sandy soil structure (Unlocks Q003).</p>',
+    );
+    mocks.loadDocument.mockResolvedValue({ scenes: [headings] });
+    const response = await POST(request());
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'no_recall_cards' });
+  });
+
+  it('skips statements when a standalone question would lose a qualification', async () => {
+    const qualified = slide(
+      'compost',
+      0,
+      'Soil',
+      '<p>Compost never improves drainage in this mixture.</p><p>This can reduce water use.</p>',
+    );
+    mocks.loadDocument.mockResolvedValue({ scenes: [qualified] });
+
+    const response = await POST(request());
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'no_recall_cards' });
+  });
+
+  it('requires admin access before loading the classroom', async () => {
+    mocks.isAdmin.mockReturnValue(false);
+    expect((await POST(request())).status).toBe(403);
+    expect(mocks.getStore).not.toHaveBeenCalled();
+  });
+});

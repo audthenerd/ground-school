@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AICallFn } from '@openmaic/generation';
 
+import { validateAppScene } from '@/lib/document-store/validators';
 import { generateSceneActions } from '@/lib/server/generation/steps/scene-actions';
 import type { SceneOutline } from '@/lib/types/generation';
 
@@ -67,6 +68,28 @@ describe('scene actions step', () => {
     });
     expect(result.scene).toMatchObject({ stageId: 'stage-1', type: 'slide', title: 'Second' });
     expect(result.previousSpeeches).toEqual(['Now the second part.', 'Let us look closer.']);
+  });
+
+  it('assembles an assessor probe pack that can be saved without generating actions', async () => {
+    const result = await generateSceneActions(
+      {
+        ...body,
+        outline: { ...body.outline, type: 'probe_pack' },
+        content: {
+          type: 'probe_pack',
+          assessmentLevel: 'L3',
+          banner: 'Synthetic assessor exercise',
+          probes: [],
+        },
+        model,
+      },
+      { log: testLogger() },
+    );
+
+    expect(validateAppScene(result.scene)).toEqual({ valid: true });
+    expect(result.scene.actions).toEqual([]);
+    expect(mocks.generateSceneActions).not.toHaveBeenCalled();
+    expect(mocks.callLLM).not.toHaveBeenCalled();
   });
 
   it('includes attachment labels only for images that survive preparation', async () => {

@@ -124,7 +124,8 @@
     "materialUnavailable": "لم تعد هذه المادة متاحة. أزلها ثم أرفق الملف مرة أخرى."
   },
   "export": {
-    "pptx": "تصدير PPTX",
+    "pptx": "تنزيل PowerPoint",
+    "downloads": "التنزيلات",
     "resourcePack": "تصدير حزمة الموارد",
     "resourcePackDesc": "PPTX + صفحات تفاعلية",
     "withPlaceholders": "مع شرائح بديلة (موصى به)",
@@ -386,7 +387,24 @@
     "stopListening": "إيقاف التسجيل"
   },
   "stage": {
-    "currentScene": "المشهد الحالي",
+    "currentScene": "الصفحة الحالية",
+    "backToCourses": "العودة إلى الدورات",
+    "backToCandidateReview": "العودة إلى مراجعة المسودات",
+    "courseSections": "أقسام الدورة",
+    "hideCourseSections": "إخفاء التنقل في الدورة",
+    "toggleCourseNavigation": "تبديل عرض التنقل في الدورة",
+    "previousClassroomPage": "صفحة الفصل السابقة",
+    "nextClassroomPage": "صفحة الفصل التالية",
+    "previousSlide": "الشريحة السابقة",
+    "nextSlide": "الشريحة التالية",
+    "sections": {
+      "slides": "الشرائح",
+      "activities": "الخريطة والأنشطة",
+      "flashcards": "بطاقات تعليمية",
+      "practice": "التدريب",
+      "assessment": "التقييم",
+      "assessorPack": "حزمة المُقيِّم"
+    },
     "generating": "جارٍ التوليد...",
     "paused": "متوقف مؤقتًا",
     "generationFailed": "فشل التوليد",
@@ -878,6 +896,9 @@
     "retry": "إعادة المحاولة"
   },
   "roundtable": {
+    "classroomPanel": "لوحة الفصل",
+    "hidePanel": "إخفاء لوحة الفصل",
+    "showPanel": "عرض لوحة الفصل",
     "teacher": "المعلم",
     "you": "أنت",
     "inputPlaceholder": "اكتب رسالتك...",

@@ -129,7 +129,15 @@ export function CanvasToolbar({
   const remainingSoftCloseSeconds = useSoftCloseCountdown(softCloseDeadline);
   const canGoPrev = currentSceneIndex > 0;
   const canGoNext = currentSceneIndex < scenesCount - 1;
-  const showPlayPause = !isLiveSession;
+  const currentSceneType = useStageStore((state) => state.getCurrentScene()?.type);
+  const prevIsSlide = useStageStore(
+    (state) => state.scenes[currentSceneIndex - 1]?.type === 'slide',
+  );
+  const nextIsSlide = useStageStore(
+    (state) => state.scenes[currentSceneIndex + 1]?.type === 'slide',
+  );
+  const showNarrationControls = currentSceneType !== 'quiz' && currentSceneType !== 'probe_pack';
+  const showPlayPause = !isLiveSession && showNarrationControls;
 
   const whiteboardElementCount = useStageStore(
     (s) => s.stage?.whiteboard?.[0]?.elements?.length || 0,
@@ -170,7 +178,8 @@ export function CanvasToolbar({
                 ? 'text-gray-400 dark:text-gray-500'
                 : 'text-gray-600 dark:text-gray-300',
             )}
-            aria-label="Toggle sidebar"
+            aria-label={t('stage.toggleCourseNavigation')}
+            title={t('stage.toggleCourseNavigation')}
           >
             <LayoutList className="w-3.5 h-3.5" />
           </button>
@@ -195,7 +204,7 @@ export function CanvasToolbar({
           )}
         >
           {/* Volume with vertical popover slider */}
-          {onToggleMute && (
+          {showNarrationControls && onToggleMute && (
             <div
               ref={volumeContainerRef}
               className="relative flex items-center"
@@ -262,7 +271,7 @@ export function CanvasToolbar({
           )}
 
           {/* Speed */}
-          {onCycleSpeed && (
+          {showNarrationControls && onCycleSpeed && (
             <TooltipProvider delayDuration={0}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -301,6 +310,11 @@ export function CanvasToolbar({
                 'w-6 h-6 text-gray-500 dark:text-gray-400 disabled:opacity-20 disabled:pointer-events-none',
               )}
               aria-label="Previous scene"
+              title={t(
+                currentSceneType === 'slide' && prevIsSlide
+                  ? 'stage.previousSlide'
+                  : 'stage.previousClassroomPage',
+              )}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -373,6 +387,11 @@ export function CanvasToolbar({
                 'w-6 h-6 text-gray-500 dark:text-gray-400 disabled:opacity-20 disabled:pointer-events-none',
               )}
               aria-label="Next scene"
+              title={t(
+                currentSceneType === 'slide' && nextIsSlide
+                  ? 'stage.nextSlide'
+                  : 'stage.nextClassroomPage',
+              )}
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -381,7 +400,7 @@ export function CanvasToolbar({
           <CtrlDivider />
 
           {/* Auto-play */}
-          {onToggleAutoPlay && (
+          {showNarrationControls && onToggleAutoPlay && (
             <TooltipProvider delayDuration={0}>
               <Tooltip>
                 <TooltipTrigger asChild>

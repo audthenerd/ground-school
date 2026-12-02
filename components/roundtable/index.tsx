@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Mic,
@@ -11,6 +11,8 @@ import {
   Play,
   ChevronLeft,
   ChevronRight,
+  PanelBottomClose,
+  PanelBottomOpen,
   Repeat,
   BookOpen,
   Loader2,
@@ -44,6 +46,7 @@ export interface DiscussionRequest {
 }
 
 interface RoundtableProps {
+  readonly shortcutsDisabled?: boolean;
   readonly mode?: 'playback' | 'autonomous';
   readonly initialParticipants?: Participant[];
   readonly playbackView?: PlaybackView; // Centralised derived state from Stage
@@ -212,8 +215,16 @@ export function Roundtable({
   onToggleElementPick,
   elementReferencePill,
   onClearElementReference,
+  shortcutsDisabled,
 }: RoundtableProps) {
   const { t } = useI18n();
+  const [panelExpanded, setPanelExpanded] = useState(true);
+  const panelBodyId = useId();
+  const focusWingmanOnExpand = useRef(false);
+  const discussionPromptId = discussionRequest?.id;
+  useEffect(() => {
+    if (!isPresenting && (isCueUser || discussionPromptId)) setPanelExpanded(true);
+  }, [discussionPromptId, isCueUser, isPresenting]);
   const ttsMuted = useSettingsStore((s) => s.ttsMuted);
   const setTTSMuted = useSettingsStore((s) => s.setTTSMuted);
   // The workspace's tts and asr slots decide whether narration and speech
@@ -231,6 +242,7 @@ export function Roundtable({
   const [isPresentationWingmanOpen, setIsPresentationWingmanOpen] = useState(false);
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
   const [wingmanDraft, setWingmanDraft] = useState('');
+  const [wingmanFocused, setWingmanFocused] = useState(false);
   const [chosenWingmanId, setChosenWingmanId] = useState<string>();
   const classroomAgentIds = useSettingsStore((state) => state.selectedAgentIds);
   const registeredAgents = useAgentRegistry((state) => state.agents);
@@ -238,6 +250,12 @@ export function Roundtable({
   const wingman =
     wingmanCharacters.find((agent) => agent.id === chosenWingmanId) ?? wingmanCharacters[0];
   const wingmanInputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (panelExpanded && !isPresenting && focusWingmanOnExpand.current) {
+      focusWingmanOnExpand.current = false;
+      wingmanInputRef.current?.focus();
+    }
+  }, [isPresenting, panelExpanded]);
   const wingmanReplyRef = useRef<HTMLParagraphElement>(null);
   const [userMessage, setUserMessage] = useState<string | null>(null);
   // Fade the last visible row of suggested replies while more are scrolled below.
@@ -536,7 +554,12 @@ export function Roundtable({
       setIsVoiceOpen(false);
     }
     if (!isPresenting) {
-      wingmanInputRef.current?.focus();
+      if (panelExpanded) {
+        wingmanInputRef.current?.focus();
+      } else {
+        focusWingmanOnExpand.current = true;
+        setPanelExpanded(true);
+      }
       return;
     }
     onInputActivate?.();
@@ -551,6 +574,7 @@ export function Roundtable({
       setIsVoiceOpen(false);
     } else {
       if (isSendCooldown || isProcessing) return;
+      if (!isPresenting) setPanelExpanded(true);
       onInputActivate?.();
       onUserInputActivity?.('recording_start');
       setIsVoiceOpen(true);
@@ -569,6 +593,7 @@ export function Roundtable({
   // T = Ask Wingman, V = toggle voice input, Escape = dismiss panels,
   // Space = discussion pause/resume (during live flow)
   useEffect(() => {
+    if (shortcutsDisabled) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       // Escape should always work, even when typing in an input
       if (e.key === 'Escape') {
@@ -634,6 +659,9 @@ export function Roundtable({
     onDiscussionPause,
     onDiscussionResume,
     asrEnabled,
+    isPresenting,
+    panelExpanded,
+    shortcutsDisabled,
     isPresentationWingmanOpen,
     isVoiceOpen,
     isRecording,
@@ -790,7 +818,10 @@ export function Roundtable({
     isProcessing;
   const toolbar = (
     <CanvasToolbar
-      className="shrink-0 h-8 px-3 border-b border-gray-100/40 dark:border-gray-700/30"
+      className={cn(
+        'h-8 px-3',
+        isPresenting && 'border-b border-gray-100/40 dark:border-gray-700/30',
+      )}
       currentSceneIndex={currentSceneIndex}
       scenesCount={scenesCount}
       engineState={
@@ -863,6 +894,7 @@ export function Roundtable({
     !bubbleRole &&
     !thinkingState &&
     !isPresentationWingmanOpen &&
+    (isPresenting || !wingmanFocused) &&
     !isVoiceOpen;
   // Suggested replies render as a "draft" user bubble: same slot, radius and
   // avatar placement as the real user bubble, but outlined instead of filled
@@ -1350,26 +1382,49 @@ export function Roundtable({
     );
   }
 
+  const panelToggleLabel = t(panelExpanded ? 'roundtable.hidePanel' : 'roundtable.showPanel');
+
   return (
     <div
       data-testid="roundtable-region"
       className={cn(
-        '@container h-[192px] w-full flex flex-col relative z-10 transition-all duration-300',
-        isPresenting && !controlsVisible
-          ? 'border-t border-transparent bg-transparent backdrop-blur-none'
-          : 'border-t border-gray-100 dark:border-gray-800 bg-white/60 dark:bg-gray-800/60 backdrop-blur-md',
+        '@container relative z-10 flex w-full flex-col border-t border-border bg-background/95 transition-[height] duration-200 ease-out motion-reduce:transition-none',
+        panelExpanded ? 'h-[192px]' : 'h-9',
       )}
     >
-      {/* ── Toolbar strip — merged from CanvasArea ── */}
+      <div className="flex shrink-0 items-center border-b border-border pr-1 sm:pr-2">
+        <div className="min-w-0 flex-1">{toolbar}</div>
+        <button
+          type="button"
+          aria-controls={panelBodyId}
+          aria-expanded={panelExpanded}
+          aria-label={panelToggleLabel}
+          title={panelToggleLabel}
+          disabled={isVoiceOpen || isRecording || isProcessing}
+          onClick={() => {
+            setWingmanFocused(false);
+            setPanelExpanded((expanded) => !expanded);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === ' ') event.stopPropagation();
+          }}
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 sm:px-2"
+        >
+          {panelExpanded ? (
+            <PanelBottomClose className="size-4" aria-hidden="true" />
+          ) : (
+            <PanelBottomOpen className="size-4" aria-hidden="true" />
+          )}
+          <span className="hidden sm:inline">{t('roundtable.classroomPanel')}</span>
+        </button>
+      </div>
       <div
+        id={panelBodyId}
         className={cn(
-          'transition-opacity duration-300',
-          isPresenting && !controlsVisible && 'opacity-0 pointer-events-none',
+          'min-h-0 flex-1 grid-cols-[54px_minmax(0,1fr)_72px] grid-rows-[minmax(0,1fr)_auto] gap-x-2 gap-y-1.5 bg-gray-50/70 dark:bg-gray-950/30 @[48rem]:grid-cols-[92px_minmax(0,1fr)_minmax(16rem,28%)_124px] @[48rem]:grid-rows-1 @[48rem]:gap-x-3',
+          panelExpanded ? 'grid' : 'hidden',
         )}
       >
-        {toolbar}
-      </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[54px_minmax(0,1fr)_72px] grid-rows-[minmax(0,1fr)_auto] gap-x-2 gap-y-1.5 bg-gray-50/70 dark:bg-gray-950/30 @[48rem]:grid-cols-[92px_minmax(0,1fr)_minmax(16rem,28%)_124px] @[48rem]:grid-rows-1 @[48rem]:gap-x-3">
         {/* Left: Teacher identity */}
         <div
           className={cn(
@@ -1478,20 +1533,22 @@ export function Roundtable({
 
               {/* ProactiveCard from teacher avatar */}
               <AnimatePresence>
-                {discussionRequest && discussionRequest.agentId === teacherParticipant?.id && (
-                  <ProactiveCard
-                    action={discussionRequest}
-                    mode={engineMode === 'paused' ? 'paused' : 'playback'}
-                    anchorRef={teacherAvatarRef}
-                    align="left"
-                    agentName={teacherName}
-                    agentAvatar={teacherAvatar}
-                    agentColor={getAgentConfig(teacherParticipant?.id || '')?.color}
-                    onSkip={() => onDiscussionSkip?.()}
-                    onListen={() => onDiscussionStart?.(discussionRequest)}
-                    onTogglePause={() => onPlayPause?.()}
-                  />
-                )}
+                {panelExpanded &&
+                  discussionRequest &&
+                  discussionRequest.agentId === teacherParticipant?.id && (
+                    <ProactiveCard
+                      action={discussionRequest}
+                      mode={engineMode === 'paused' ? 'paused' : 'playback'}
+                      anchorRef={teacherAvatarRef}
+                      align="left"
+                      agentName={teacherName}
+                      agentAvatar={teacherAvatar}
+                      agentColor={getAgentConfig(teacherParticipant?.id || '')?.color}
+                      onSkip={() => onDiscussionSkip?.()}
+                      onListen={() => onDiscussionStart?.(discussionRequest)}
+                      onTogglePause={() => onPlayPause?.()}
+                    />
+                  )}
               </AnimatePresence>
             </div>
           </div>
@@ -2115,6 +2172,8 @@ export function Roundtable({
           <div className="mt-auto flex shrink-0 items-center gap-1 rounded-lg border border-primary/30 bg-white p-1 focus-within:ring-2 focus-within:ring-primary/30 dark:bg-gray-900">
             <textarea
               ref={wingmanInputRef}
+              onFocus={() => setWingmanFocused(true)}
+              onBlur={() => setWingmanFocused(false)}
               aria-label={t('roundtable.wingmanInputPlaceholder')}
               placeholder={t('roundtable.wingmanInputPlaceholder')}
               value={wingmanDraft}
@@ -2324,7 +2383,8 @@ export function Roundtable({
 
             {/* ProactiveCard for student/non-teacher agents — rendered via portal */}
             <AnimatePresence>
-              {discussionRequest &&
+              {panelExpanded &&
+                discussionRequest &&
                 discussionRequest.agentId !== teacherParticipant?.id &&
                 (() => {
                   const matchedStudent = studentParticipants.find(

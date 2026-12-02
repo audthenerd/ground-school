@@ -71,13 +71,13 @@ async function openClassroom(page: Page) {
   const classroom = new ClassroomPage(page);
   await classroom.goto(stageId);
   await classroom.waitForLoaded();
-  await expect(page.getByRole('button', { name: 'Export PPTX' })).toBeEnabled({
+  await expect(page.getByRole('button', { name: 'Downloads' })).toBeEnabled({
     timeout: 15_000,
   });
 }
 
 async function openExportMenu(page: Page) {
-  await page.getByRole('button', { name: 'Export PPTX' }).click();
+  await page.getByRole('button', { name: 'Downloads' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
 }
 
@@ -99,7 +99,7 @@ test.describe('Export menu: PPTX and Resource Pack submenus', () => {
     await openClassroom(page);
 
     await openExportMenu(page);
-    await subTrigger(page, /^Export PPTX/).hover();
+    await subTrigger(page, /^Download PowerPoint/).hover();
     const slidesOnly = page.getByRole('menuitem', { name: /^Slides only/ });
     await expect(slidesOnly).toBeVisible();
     const plain = await download(page, slidesOnly);
@@ -107,7 +107,7 @@ test.describe('Export menu: PPTX and Resource Pack submenus', () => {
     expect(await slideCount(plain.bytes)).toBe(1);
 
     await openExportMenu(page);
-    await subTrigger(page, /^Export PPTX/).hover();
+    await subTrigger(page, /^Download PowerPoint/).hover();
     const withPlaceholders = page.getByRole('menuitem', { name: /^With placeholder slides/ });
     await expect(withPlaceholders).toBeVisible();
     const full = await download(page, withPlaceholders);
@@ -117,12 +117,12 @@ test.describe('Export menu: PPTX and Resource Pack submenus', () => {
 
   test('PPTX submenu works from the keyboard', async ({ page }) => {
     await openClassroom(page);
-    const exportButton = page.getByRole('button', { name: 'Export PPTX' });
+    const exportButton = page.getByRole('button', { name: 'Downloads' });
     await exportButton.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menu')).toBeVisible();
 
-    const trigger = subTrigger(page, /^Export PPTX/);
+    const trigger = subTrigger(page, /^Download PowerPoint/);
     await expect(trigger).toBeFocused();
     await page.keyboard.press('ArrowRight');
     const withPlaceholders = page.getByRole('menuitem', { name: /^With placeholder slides/ });

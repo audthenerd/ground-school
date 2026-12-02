@@ -124,7 +124,8 @@
     "materialUnavailable": "This material is no longer available. Remove it and attach the file again."
   },
   "export": {
-    "pptx": "Export PPTX",
+    "pptx": "Download PowerPoint",
+    "downloads": "Downloads",
     "resourcePack": "Export Resource Pack",
     "resourcePackDesc": "PPTX + interactive pages",
     "withPlaceholders": "With placeholder slides (recommended)",
@@ -386,7 +387,24 @@
     "stopListening": "Stop recording"
   },
   "stage": {
-    "currentScene": "Current Scene",
+    "currentScene": "Current page",
+    "backToCourses": "Back to courses",
+    "backToCandidateReview": "Back to candidate review",
+    "courseSections": "Course sections",
+    "hideCourseSections": "Hide course navigation",
+    "toggleCourseNavigation": "Toggle course navigation",
+    "previousClassroomPage": "Previous classroom page",
+    "nextClassroomPage": "Next classroom page",
+    "previousSlide": "Previous slide",
+    "nextSlide": "Next slide",
+    "sections": {
+      "slides": "Slides",
+      "activities": "Map & activities",
+      "flashcards": "Flashcards",
+      "practice": "Practice",
+      "assessment": "Assessment",
+      "assessorPack": "Assessor pack"
+    },
     "generating": "Generating...",
     "paused": "Paused",
     "generationFailed": "Generation failed",
@@ -878,6 +896,9 @@
     "retry": "Retry"
   },
   "roundtable": {
+    "classroomPanel": "Classroom panel",
+    "hidePanel": "Hide classroom panel",
+    "showPanel": "Show classroom panel",
     "teacher": "TEACHER",
     "you": "YOU",
     "inputPlaceholder": "Type your message...",
