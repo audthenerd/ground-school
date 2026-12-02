@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   classroomEntryHref,
   classroomExitLabelKey,
+  curriculumPreviewHref,
   exitClassroom,
   resolveClassroomExit,
 } from '@/lib/workbench/classroom-exit';
@@ -69,6 +70,24 @@ describe('classroom navigation metadata', () => {
     expect(classroomExitLabelKey(params('from=workspace'))).toBe(
       'workbench.common.backToWorkspace',
     );
-    expect(classroomExitLabelKey(params())).toBe('generation.backToHome');
+    expect(classroomExitLabelKey(params())).toBe('stage.backToCourses');
+  });
+});
+
+describe('candidate preview return', () => {
+  it('carries the assessment level and returns to candidate review', () => {
+    const preview = new URL(curriculumPreviewHref('stage l3', 'L3'), 'http://localhost');
+    expect(preview.pathname).toBe('/classroom/stage%20l3');
+    expect(preview.searchParams.get('fresh')).toBe('1');
+    expect(classroomExitLabelKey(preview.searchParams)).toBe('stage.backToCandidateReview');
+    expect(resolveClassroomExit({ searchParams: preview.searchParams }).href).toBe(
+      '/admin/curriculum?level=L3#candidate-review',
+    );
+  });
+
+  it('uses an allowed level when preview parameters are invalid', () => {
+    expect(
+      resolveClassroomExit({ searchParams: params('from=curriculum&level=unknown') }).href,
+    ).toBe('/admin/curriculum?level=L1#candidate-review');
   });
 });

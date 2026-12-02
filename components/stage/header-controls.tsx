@@ -151,7 +151,7 @@ export function HeaderControls({
   // stays unavailable until all media tasks have completed or failed.
   const canExport = isScriptExportReady({ scenes, generatingOutlines, failedOutlines }, mediaTasks);
   const anyExporting = isExporting || isExportingZip || isExportingHtml || isExportingScript;
-  const exportLabel = canExport ? t('export.pptx') : t('share.notReady');
+  const exportLabel = canExport ? t('export.downloads') : t('share.notReady');
   // Only read while the menu is open: the scan walks every scene's actions.
   const htmlHasPlaybackMedia = exportMenuOpen && classroomHasPlaybackMedia(scenes);
 
@@ -313,7 +313,7 @@ export function HeaderControls({
             disabled={!canExport || anyExporting}
             title={anyExporting ? t('export.exporting') : exportLabel}
             className={cn(
-              'shrink-0 p-2 rounded-full transition-all',
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full p-2 transition-all',
               canExport && !anyExporting
                 ? 'text-gray-400 dark:text-gray-500 hover:bg-white dark:hover:bg-gray-700 hover:text-gray-800 dark:hover:text-gray-200 hover:shadow-sm'
                 : 'text-gray-300 dark:text-gray-600 cursor-not-allowed opacity-50',
@@ -327,7 +327,10 @@ export function HeaderControls({
               // visible on the button whether or not the menu is open.
               <CircularProgress value={videoRenderPercent} size={20} className="text-primary" />
             ) : (
-              <Download className="w-4 h-4" />
+              <Download className="w-4 h-4" aria-hidden="true" />
+            )}
+            {!compact && (
+              <span className="hidden text-xs font-medium xl:inline">{t('export.downloads')}</span>
             )}
           </button>
         </DropdownMenuTrigger>

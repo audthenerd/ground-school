@@ -212,6 +212,7 @@ export function Stage({
     editorLoadFailed: editorPreloadState === 'failed',
   });
 
+  const fullscreenContainerRef = useRef<HTMLDivElement>(null);
   const playbackRef = useRef<PlaybackChromeRootHandle>(null);
   const [playbackInteractivePicker, setPlaybackInteractivePicker] =
     useState<PlaybackInteractivePickerState | null>(null);
@@ -363,6 +364,7 @@ export function Stage({
         >
           <PlaybackChromeRoot
             ref={playbackRef}
+            fullscreenContainerRef={fullscreenContainerRef}
             onInteractivePickerChange={setPlaybackInteractivePicker}
             onRetryOutline={onRetryOutline}
             generationFailureMessage={generationFailureMessage}
@@ -390,7 +392,7 @@ export function Stage({
   );
 
   return (
-    <div className="relative flex flex-1 overflow-hidden">
+    <div ref={fullscreenContainerRef} className="relative flex flex-1 overflow-hidden">
       {/* The edit-mode guard has been removed (#1961 decision change 2026-08-23): a
           new agent version directly replaces the canvas; the user's typed data is
           protected by the write-path veto/retry channel (see lib/store/stage.ts),

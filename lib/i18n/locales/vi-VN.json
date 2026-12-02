@@ -124,7 +124,8 @@
     "materialUnavailable": "Tài liệu này không còn khả dụng. Hãy xóa và đính kèm lại tệp."
   },
   "export": {
-    "pptx": "Xuất PPTX",
+    "pptx": "Tải xuống PowerPoint",
+    "downloads": "Tải xuống",
     "resourcePack": "Xuất gói tài nguyên",
     "resourcePackDesc": "PPTX + các trang tương tác",
     "withPlaceholders": "Kèm slide giữ chỗ (khuyên dùng)",
@@ -386,7 +387,24 @@
     "stopListening": "Dừng ghi âm"
   },
   "stage": {
-    "currentScene": "Cảnh hiện tại",
+    "currentScene": "Trang hiện tại",
+    "backToCourses": "Quay lại danh sách khóa học",
+    "backToCandidateReview": "Quay lại phần duyệt bản nháp",
+    "courseSections": "Các phần của khóa học",
+    "hideCourseSections": "Ẩn điều hướng khóa học",
+    "toggleCourseNavigation": "Bật hoặc tắt điều hướng khóa học",
+    "previousClassroomPage": "Trang lớp học trước",
+    "nextClassroomPage": "Trang lớp học tiếp theo",
+    "previousSlide": "Trang chiếu trước",
+    "nextSlide": "Trang chiếu tiếp theo",
+    "sections": {
+      "slides": "Trang chiếu",
+      "activities": "Sơ đồ và hoạt động",
+      "flashcards": "Thẻ ôn tập",
+      "practice": "Luyện tập",
+      "assessment": "Đánh giá",
+      "assessorPack": "Tài liệu dành cho người đánh giá"
+    },
     "generating": "Đang tạo…",
     "paused": "Đã tạm dừng",
     "generationFailed": "Tạo không thành công",
@@ -878,6 +896,9 @@
     "retry": "Làm lại"
   },
   "roundtable": {
+    "classroomPanel": "Bảng lớp học",
+    "hidePanel": "Ẩn bảng lớp học",
+    "showPanel": "Hiện bảng lớp học",
     "teacher": "GIẢNG VIÊN",
     "you": "BẠN",
     "inputPlaceholder": "Nhập tin nhắn…",

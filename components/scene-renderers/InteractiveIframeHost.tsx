@@ -7,7 +7,6 @@ import {
   MEDIA_CONTROL,
 } from '@/lib/interactive/media-bridge';
 import { createObservationSession } from '@/lib/interactive/observation-bridge';
-import { createPortal } from 'react-dom';
 import { useWidgetIframeStore } from '@/lib/store/widget-iframe';
 import {
   useInteractiveIframePool,
@@ -129,12 +128,11 @@ export function handleInteractivePickerMessage(
  * unmounts and remounts — so the iframe elements it renders survive Pro mode
  * toggles, scene switches, and any PlaybackChromeRoot remount. The in-tree
  * `InteractiveRenderer` is only a placeholder that registers content and reports
- * the on-screen rect; the actual iframes live here, portaled into a stable host
- * node and positioned over each scene's rect via `position: fixed`.
+ * the on-screen rect; the actual iframes live here and are positioned over
+ * each scene's rect via `position: fixed`.
  *
- * Portal target follows `document.fullscreenElement` so the iframe stays inside
- * the fullscreen subtree during presentation mode (which calls requestFullscreen
- * on the playback stage, not on body); otherwise it lives on `document.body`.
+ * Playback fullscreens the enclosing Stage, so the iframes are already in the
+ * fullscreen subtree and can keep their documents through the transition.
  * A low z-index keeps it under Radix dialogs (e.g. the scene-switch confirm)
  * while still covering the canvas box during interactive playback AND Pro-mode
  * editing — the editor agent fixes interactive HTML, so the teacher must see the
@@ -158,17 +156,6 @@ export function InteractiveIframeHost({
   const reset = useInteractiveIframePool((s) => s.reset);
   const setActiveScene = useWidgetIframeStore((s) => s.setActiveScene);
 
-  // Portal into the fullscreen element when one is active (presentation mode
-  // fullscreens the stage, and a body-portaled iframe would not be part of that
-  // subtree, so it would vanish). Falls back to body otherwise.
-  const [portalTarget, setPortalTarget] = useState<Element | null>(null);
-  useEffect(() => {
-    const sync = () => setPortalTarget(document.fullscreenElement ?? document.body);
-    sync();
-    document.addEventListener('fullscreenchange', sync);
-    return () => document.removeEventListener('fullscreenchange', sync);
-  }, []);
-
   // Keep the messaging store's active scene in lock-step (its legacy fallback
   // path resolves the current widget by active scene when no id is passed).
   useEffect(() => {
@@ -180,9 +167,7 @@ export function InteractiveIframeHost({
   // render the previous one's stale iframes.
   useEffect(() => reset, [reset]);
 
-  if (!portalTarget) return null;
-
-  return createPortal(
+  return (
     <>
       {Object.entries(entries).map(([sceneId, entry]) => (
         <PooledIframe
@@ -199,8 +184,7 @@ export function InteractiveIframeHost({
           onPlaybackCancel={onPlaybackCancel}
         />
       ))}
-    </>,
-    portalTarget,
+    </>
   );
 }
 
