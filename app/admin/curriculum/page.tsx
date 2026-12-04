@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -23,13 +23,25 @@ import {
   Users,
 } from 'lucide-react';
 
-import { AvatarDisplay } from '@/components/ui/avatar-display';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  candidateCurrentScene,
+  candidateProgressPercent,
+  candidateProgressPhase,
+  estimateGenerationRemainingMs,
+  formatRemainingDuration,
+} from '@/lib/ground-school/candidate-progress';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { invalidateWarmStageDocument } from '@/lib/store/stage';
 import { cn } from '@/lib/utils';
 import { isAssessmentLevel, type AssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { curriculumPreviewHref } from '@/lib/workbench/classroom-exit';
+
+interface CandidateActivityLine {
+  ts: string;
+  type: string;
+  summary: string;
+}
 
 interface CandidateView {
   id: string;
@@ -39,10 +51,14 @@ interface CandidateView {
   status: 'generating' | 'ready' | 'failed' | 'superseded';
   assessmentLevel?: AssessmentLevel;
   runState: string | null;
+  step?: string | null;
   scenesCompleted: number | null;
   scenesTotal: number | null;
   outlineTitle: string | null;
+  errorMessage?: string | null;
   createdAt: string;
+  runUpdatedAt?: string | null;
+  activity?: CandidateActivityLine[];
 }
 
 interface ModelOption {
@@ -88,21 +104,6 @@ interface PromptRow {
   createdAt: string;
 }
 
-interface RegeneratedAgentView {
-  id: string;
-  name: string;
-  role: string;
-  persona: string;
-  avatar: string;
-  color: string;
-}
-
-interface RegeneratedCastView {
-  candidateId: string;
-  stageId: string;
-  agents: RegeneratedAgentView[];
-}
-
 export default function AdminCurriculumPage() {
   const { t } = useI18n();
   const router = useRouter();
@@ -115,50 +116,66 @@ export default function AdminCurriculumPage() {
   const [generating, setGenerating] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
-  const [regeneratedCast, setRegeneratedCast] = useState<RegeneratedCastView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [selectedLevel, setSelectedLevel] = useState<AssessmentLevel>('L1');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  /** Explicit open/closed; failed candidates default open until the admin toggles. */
+  const [activityExpandedById, setActivityExpandedById] = useState<Record<string, boolean>>({});
+
+  const hasGenerating =
+    overview?.candidates.some((candidate) => candidate.status === 'generating') ?? false;
 
   useEffect(() => {
     const level = new URLSearchParams(window.location.search).get('level');
     if (isAssessmentLevel(level)) setSelectedLevel(level);
   }, []);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [overviewRes, promptsRes] = await Promise.all([
-        fetch('/api/admin/curriculum/rsaf-commands', { credentials: 'same-origin' }),
-        fetch('/api/admin/curriculum/rsaf-commands/prompts?limit=50', {
+  const load = useCallback(
+    async (options?: { includePrompts?: boolean }) => {
+      const includePrompts = options?.includePrompts ?? true;
+      setError(null);
+      try {
+        const overviewPromise = fetch('/api/admin/curriculum/rsaf-commands', {
           credentials: 'same-origin',
-        }),
-      ]);
-      if (overviewRes.status === 403 || promptsRes.status === 403) {
-        router.replace('/');
-        return;
+        });
+        const promptsPromise = includePrompts
+          ? fetch('/api/admin/curriculum/rsaf-commands/prompts?limit=50', {
+              credentials: 'same-origin',
+            })
+          : null;
+
+        const [overviewRes, promptsRes] = await Promise.all([overviewPromise, promptsPromise]);
+        if (overviewRes.status === 403 || promptsRes?.status === 403) {
+          router.replace('/');
+          return;
+        }
+        if (!overviewRes.ok) throw new Error('Failed to load curriculum');
+        const overviewBody = (await overviewRes.json()) as Overview;
+        setOverview(overviewBody);
+        setSelectedModel((prev) => {
+          if (prev) return prev;
+          const current = overviewBody.currentModel ?? '';
+          const models = overviewBody.models ?? [];
+          if (current && models.some((m) => m.id === current)) return current;
+          return models[0]?.id ?? '';
+        });
+        if (promptsRes?.ok) {
+          const promptsBody = (await promptsRes.json()) as { prompts?: PromptRow[] };
+          setPrompts(promptsBody.prompts ?? []);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load');
+      } finally {
+        setLoading(false);
       }
-      if (!overviewRes.ok) throw new Error('Failed to load curriculum');
-      const overviewBody = (await overviewRes.json()) as Overview;
-      setOverview(overviewBody);
-      setSelectedModel((prev) => {
-        if (prev) return prev;
-        const current = overviewBody.currentModel ?? '';
-        const models = overviewBody.models ?? [];
-        if (current && models.some((m) => m.id === current)) return current;
-        return models[0]?.id ?? '';
-      });
-      if (promptsRes.ok) {
-        const promptsBody = (await promptsRes.json()) as { prompts?: PromptRow[] };
-        setPrompts(promptsBody.prompts ?? []);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load');
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+    },
+    [router],
+  );
+
+  // Keep a stable ref so the poll interval does not restart on every overview update.
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     if (authStatus === 'loading') return;
@@ -169,14 +186,58 @@ export default function AdminCurriculumPage() {
     void load();
   }, [authStatus, isAdmin, load, router]);
 
-  // Poll while any candidate is still generating.
+  // Poll overview only while a candidate is generating (prompts are static during that).
   useEffect(() => {
-    if (!overview?.candidates.some((c) => c.status === 'generating')) return;
+    if (!hasGenerating) return;
     const timer = setInterval(() => {
-      void load();
+      void loadRef.current({ includePrompts: false });
     }, 4000);
     return () => clearInterval(timer);
-  }, [overview, load]);
+  }, [hasGenerating]);
+
+  // Tick the clock so "time left" counts down between polls.
+  useEffect(() => {
+    if (!hasGenerating) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [hasGenerating]);
+
+  const isActivityExpanded = (candidate: CandidateView) =>
+    activityExpandedById[candidate.id] ?? candidate.status === 'failed';
+
+  const toggleActivity = (candidate: CandidateView) => {
+    const next = !isActivityExpanded(candidate);
+    setActivityExpandedById((prev) => ({ ...prev, [candidate.id]: next }));
+  };
+
+  const progressPhaseLabel = (candidate: CandidateView) => {
+    const phase = candidateProgressPhase({
+      runState: candidate.runState,
+      step: candidate.step ?? null,
+      scenesTotal: candidate.scenesTotal,
+    });
+    switch (phase) {
+      case 'preparing':
+        return t('admin.progressPreparing');
+      case 'outlining':
+        return t('admin.progressOutlining');
+      case 'agents':
+        return t('admin.progressAgents');
+      case 'scenes': {
+        const scene = candidateCurrentScene({
+          step: candidate.step ?? null,
+          scenesCompleted: candidate.scenesCompleted,
+          scenesTotal: candidate.scenesTotal,
+        });
+        return scene
+          ? t('admin.progressScene', { current: scene.current, total: scene.total })
+          : t('admin.progressGenerating');
+      }
+      default:
+        return t('admin.progressGenerating');
+    }
+  };
 
   const generateCandidates = async () => {
     setGenerating(true);
@@ -187,7 +248,7 @@ export default function AdminCurriculumPage() {
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          count: 3,
+          count: 2,
           level: selectedLevel,
           ...(selectedModel ? { model: selectedModel } : {}),
         }),
@@ -266,48 +327,6 @@ export default function AdminCurriculumPage() {
     }
   };
 
-  const regenerateCharacters = async (candidateId: string, isLive: boolean) => {
-    const message = isLive
-      ? t('admin.regenerateCharactersLiveConfirm')
-      : t('admin.regenerateCharactersConfirm');
-    if (!window.confirm(message)) return;
-    setRegeneratingId(candidateId);
-    setError(null);
-    try {
-      const res = await fetch('/api/admin/curriculum/rsaf-commands/regenerate-agents', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ candidateId }),
-      });
-      if (res.status === 403) {
-        router.replace('/');
-        return;
-      }
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(body.message ?? t('admin.regenerateCharactersFailed'));
-      }
-      const body = (await res.json()) as {
-        stageId?: string;
-        agents?: RegeneratedAgentView[];
-      };
-      if (body.stageId && Array.isArray(body.agents)) {
-        invalidateWarmStageDocument(body.stageId);
-        setRegeneratedCast({
-          candidateId,
-          stageId: body.stageId,
-          agents: body.agents,
-        });
-      }
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('admin.regenerateCharactersFailed'));
-    } finally {
-      setRegeneratingId(null);
-    }
-  };
-
   const classroomPreviewHref = (stageId: string) => curriculumPreviewHref(stageId, selectedLevel);
 
   if (authStatus === 'loading' || (authStatus === 'ready' && !isAdmin && loading)) {
@@ -372,6 +391,14 @@ export default function AdminCurriculumPage() {
           </div>
 
           <nav className="flex flex-wrap items-center gap-2" aria-label="Admin navigation">
+            <Link
+              href="/admin/characters"
+              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#172033]"
+              data-testid="admin-characters-link"
+            >
+              <UserRound className="size-4" />
+              {t('admin.manageCharacters')}
+            </Link>
             <Link
               href="/admin/learners"
               className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#172033]"
@@ -582,33 +609,19 @@ export default function AdminCurriculumPage() {
                       {t('admin.preview')}
                       <ExternalLink className="size-3.5" />
                     </Link>
-                    <button
-                      type="button"
+                    <Link
+                      href={`/admin/characters?candidateId=${encodeURIComponent(liveRelease.candidateId)}`}
                       data-testid="admin-regenerate-characters-live"
-                      onClick={() => void regenerateCharacters(liveRelease.candidateId, true)}
-                      disabled={
-                        regeneratingId === liveRelease.candidateId ||
-                        deletingId === liveRelease.candidateId
-                      }
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50 disabled:opacity-50"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50"
                     >
-                      {regeneratingId === liveRelease.candidateId ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <UserRound className="size-3.5" />
-                      )}
-                      {regeneratingId === liveRelease.candidateId
-                        ? t('admin.regeneratingCharacters')
-                        : t('admin.regenerateCharacters')}
-                    </button>
+                      <UserRound className="size-3.5" />
+                      {t('admin.manageCharacters')}
+                    </Link>
                     <button
                       type="button"
                       data-testid="admin-delete-live"
                       onClick={() => void removeCandidate(liveRelease.candidateId, true)}
-                      disabled={
-                        deletingId === liveRelease.candidateId ||
-                        regeneratingId === liveRelease.candidateId
-                      }
+                      disabled={deletingId === liveRelease.candidateId}
                       className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                       aria-label={t('admin.delete')}
                     >
@@ -620,53 +633,6 @@ export default function AdminCurriculumPage() {
                     </button>
                   </div>
                 </div>
-                {regeneratedCast &&
-                (regeneratedCast.candidateId === liveRelease.candidateId ||
-                  regeneratedCast.stageId === liveRelease.stageId) ? (
-                  <div
-                    data-testid="admin-regenerated-cast-live"
-                    className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3"
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-emerald-800">
-                        {t('admin.regeneratedCastTitle')}
-                      </p>
-                      <Link
-                        href={classroomPreviewHref(liveRelease.stageId)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563eb]"
-                      >
-                        {t('admin.previewRegeneratedCast')}
-                        <ExternalLink className="size-3" />
-                      </Link>
-                    </div>
-                    <div className="flex flex-wrap gap-3">
-                      {regeneratedCast.agents.map((agent) => (
-                        <div
-                          key={agent.id}
-                          className="flex min-w-[10rem] max-w-[16rem] items-start gap-2 rounded-lg bg-white/80 px-2.5 py-2"
-                        >
-                          <div
-                            className="size-10 shrink-0 overflow-hidden rounded-full border-2"
-                            style={{ borderColor: agent.color }}
-                          >
-                            <AvatarDisplay src={agent.avatar} alt={agent.name} />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-[#172033]">
-                              {agent.name}
-                            </p>
-                            <p className="truncate text-[11px] uppercase tracking-wide text-slate-400">
-                              {agent.role}
-                            </p>
-                            <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                              {agent.persona}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
                 </div>
               )}
             </section>
@@ -696,14 +662,44 @@ export default function AdminCurriculumPage() {
 
                 {selectedCandidates.map((candidate, index) => {
                   const isLive = liveRelease?.candidateId === candidate.id;
-                  const progress = candidate.scenesTotal
-                    ? Math.min(
-                        100,
-                        Math.round(
-                          ((candidate.scenesCompleted ?? 0) / candidate.scenesTotal) * 100,
-                        ),
-                      )
+                  const isGenerating = candidate.status === 'generating';
+                  const progress = isGenerating
+                    ? candidateProgressPercent({
+                        scenesCompleted: candidate.scenesCompleted,
+                        scenesTotal: candidate.scenesTotal,
+                      })
                     : null;
+                  const remainingMs = isGenerating
+                    ? estimateGenerationRemainingMs({
+                        createdAt: candidate.createdAt,
+                        scenesCompleted: candidate.scenesCompleted,
+                        scenesTotal: candidate.scenesTotal,
+                        nowMs,
+                      })
+                    : null;
+                  const sceneRatio =
+                    isGenerating && (candidate.scenesTotal ?? 0) > 0
+                      ? `${candidate.scenesCompleted ?? 0}/${candidate.scenesTotal}`
+                      : null;
+                  const activity = candidate.activity ?? [];
+                  const showDiagnostics =
+                    isGenerating ||
+                    candidate.status === 'failed' ||
+                    candidate.status === 'ready' ||
+                    activity.length > 0;
+                  const activityExpanded = isActivityExpanded(candidate);
+                  const startedAt = Date.parse(candidate.createdAt);
+                  const elapsedMs =
+                    Number.isFinite(startedAt) && (isGenerating || candidate.status === 'failed')
+                      ? Math.max(0, nowMs - startedAt)
+                      : null;
+                  const lastUpdatedAt = candidate.runUpdatedAt
+                    ? Date.parse(candidate.runUpdatedAt)
+                    : NaN;
+                  const staleMs =
+                    isGenerating && Number.isFinite(lastUpdatedAt)
+                      ? Math.max(0, nowMs - lastUpdatedAt)
+                      : null;
                   return (
                     <article
                       key={candidate.id}
@@ -716,17 +712,37 @@ export default function AdminCurriculumPage() {
                             <span className="font-mono text-xs font-semibold text-slate-400">
                               CANDIDATE {String(index + 1).padStart(2, '0')}
                             </span>
-                            <span
-                              className={cn(
-                                'rounded-md px-2 py-1 text-[11px] font-semibold',
-                                candidate.status === 'ready' && 'bg-emerald-50 text-emerald-700',
-                                candidate.status === 'generating' && 'bg-amber-50 text-amber-700',
-                                candidate.status === 'failed' && 'bg-red-50 text-red-700',
-                                candidate.status === 'superseded' && 'bg-slate-100 text-slate-500',
-                              )}
-                            >
-                              {statusLabel(candidate.status)}
-                            </span>
+                            {candidate.status === 'failed' && candidate.errorMessage ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span
+                                    tabIndex={0}
+                                    className="cursor-help rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700"
+                                  >
+                                    {statusLabel(candidate.status)}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent
+                                  side="bottom"
+                                  sideOffset={6}
+                                  className="max-w-sm break-words text-left"
+                                >
+                                  {candidate.errorMessage}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <span
+                                className={cn(
+                                  'rounded-md px-2 py-1 text-[11px] font-semibold',
+                                  candidate.status === 'ready' && 'bg-emerald-50 text-emerald-700',
+                                  candidate.status === 'generating' && 'bg-amber-50 text-amber-700',
+                                  candidate.status === 'failed' && 'bg-red-50 text-red-700',
+                                  candidate.status === 'superseded' && 'bg-slate-100 text-slate-500',
+                                )}
+                              >
+                                {statusLabel(candidate.status)}
+                              </span>
+                            )}
                             {isLive ? (
                               <span className="rounded-md bg-[#2563eb] px-2 py-1 text-[11px] font-semibold text-white">
                                 LIVE
@@ -739,71 +755,105 @@ export default function AdminCurriculumPage() {
                           {candidate.outlineTitle ? (
                             <p className="mt-1 text-sm text-slate-500">{candidate.outlineTitle}</p>
                           ) : null}
-                          {progress !== null ? (
-                            <div className="mt-4 max-w-sm">
-                              <div className="mb-1.5 flex justify-between text-[11px] font-medium text-slate-400">
-                                <span>
-                                  {candidate.runState
-                                    ? `Run ${candidate.runState}`
-                                    : 'Scene generation'}
+                          {isGenerating ? (
+                            <div
+                              className="mt-4 max-w-sm"
+                              data-testid={`admin-candidate-progress-${candidate.id}`}
+                            >
+                              <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px] font-medium text-slate-500">
+                                <span className="min-w-0 truncate">
+                                  {progressPhaseLabel(candidate)}
                                 </span>
-                                <span>
-                                  {candidate.scenesCompleted ?? 0}/{candidate.scenesTotal}
+                                <span className="shrink-0 tabular-nums text-slate-400">
+                                  {remainingMs !== null
+                                    ? t('admin.progressTimeLeft', {
+                                        time: formatRemainingDuration(remainingMs),
+                                      })
+                                    : sceneRatio
+                                      ? t('admin.progressScenesDone', { ratio: sceneRatio })
+                                      : t('admin.progressWaitingOutline')}
                                 </span>
                               </div>
                               <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-[#2563eb]"
-                                  style={{ width: `${progress}%` }}
-                                />
+                                {progress !== null ? (
+                                  <div
+                                    className="h-full rounded-full bg-[#2563eb] transition-[width] duration-500 ease-out"
+                                    style={{ width: `${progress}%` }}
+                                  />
+                                ) : (
+                                  <div
+                                    aria-hidden
+                                    className="h-full w-1/3 rounded-full bg-[#2563eb]/50 motion-safe:animate-[candidate-progress-indeterminate_1.4s_ease-in-out_infinite]"
+                                  />
+                                )}
                               </div>
+                              {remainingMs !== null && sceneRatio ? (
+                                <p className="mt-1.5 text-[11px] tabular-nums text-slate-400">
+                                  {t('admin.progressScenesDone', { ratio: sceneRatio })}
+                                </p>
+                              ) : null}
+                              {elapsedMs !== null ? (
+                                <p className="mt-1.5 text-[11px] tabular-nums text-slate-400">
+                                  {t('admin.progressElapsed', {
+                                    time: formatRemainingDuration(elapsedMs),
+                                  })}
+                                  {staleMs !== null && staleMs > 60_000
+                                    ? ` · ${t('admin.progressStale', {
+                                        time: formatRemainingDuration(staleMs),
+                                      })}`
+                                    : null}
+                                </p>
+                              ) : null}
                             </div>
                           ) : null}
-                          {regeneratedCast?.candidateId === candidate.id ? (
-                            <div
-                              data-testid="admin-regenerated-cast"
-                              className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3"
-                            >
-                              <div className="mb-2 flex items-center justify-between gap-2">
-                                <p className="text-xs font-semibold text-emerald-800">
-                                  {t('admin.regeneratedCastTitle')}
-                                </p>
-                                {candidate.stageId ? (
-                                  <Link
-                                    href={classroomPreviewHref(candidate.stageId)}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563eb]"
-                                  >
-                                    {t('admin.previewRegeneratedCast')}
-                                    <ExternalLink className="size-3" />
-                                  </Link>
-                                ) : null}
-                              </div>
-                              <div className="flex flex-wrap gap-3">
-                                {regeneratedCast.agents.map((agent) => (
-                                  <div
-                                    key={agent.id}
-                                    className="flex min-w-[10rem] max-w-[16rem] items-start gap-2 rounded-lg bg-white/80 px-2.5 py-2"
-                                  >
-                                    <div
-                                      className="size-10 shrink-0 overflow-hidden rounded-full border-2"
-                                      style={{ borderColor: agent.color }}
-                                    >
-                                      <AvatarDisplay src={agent.avatar} alt={agent.name} />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <p className="truncate text-sm font-semibold text-[#172033]">
-                                        {agent.name}
-                                      </p>
-                                      <p className="truncate text-[11px] uppercase tracking-wide text-slate-400">
-                                        {agent.role}
-                                      </p>
-                                      <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                                        {agent.persona}
-                                      </p>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
+                          {showDiagnostics ? (
+                            <div className="mt-3 max-w-lg">
+                              <button
+                                type="button"
+                                onClick={() => toggleActivity(candidate)}
+                                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-500 transition hover:text-slate-700"
+                                data-testid={`admin-candidate-activity-toggle-${candidate.id}`}
+                              >
+                                <ChevronRight
+                                  className={cn(
+                                    'size-3.5 transition-transform',
+                                    activityExpanded && 'rotate-90',
+                                  )}
+                                />
+                                {t('admin.progressActivity')}
+                                {activity.length > 0 ? ` (${activity.length})` : ''}
+                              </button>
+                              {activityExpanded ? (
+                                <div
+                                  className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-[#e8edf3] bg-slate-50 px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600"
+                                  data-testid={`admin-candidate-activity-${candidate.id}`}
+                                >
+                                  {candidate.errorMessage ? (
+                                    <p className="mb-2 whitespace-pre-wrap break-words text-red-700">
+                                      {candidate.errorMessage}
+                                    </p>
+                                  ) : null}
+                                  {activity.length > 0 ? (
+                                    <ul className="space-y-1">
+                                      {activity.map((line, lineIndex) => (
+                                        <li
+                                          key={`${line.ts}-${line.type}-${lineIndex}`}
+                                          className="flex gap-2"
+                                        >
+                                          <span className="shrink-0 tabular-nums text-slate-400">
+                                            {new Date(line.ts).toLocaleTimeString()}
+                                          </span>
+                                          <span className="min-w-0 break-words">{line.summary}</span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : (
+                                    <p className="text-slate-400">
+                                      {t('admin.progressActivityEmpty')}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : null}
                             </div>
                           ) : null}
                         </div>
@@ -820,26 +870,14 @@ export default function AdminCurriculumPage() {
                           ) : null}
                           {candidate.stageId &&
                           (candidate.status === 'ready' || candidate.status === 'superseded') ? (
-                            <button
-                              type="button"
+                            <Link
+                              href={`/admin/characters?candidateId=${encodeURIComponent(candidate.id)}`}
                               data-testid={`admin-regenerate-characters-${candidate.id}`}
-                              onClick={() => void regenerateCharacters(candidate.id, isLive)}
-                              disabled={
-                                regeneratingId === candidate.id ||
-                                approvingId === candidate.id ||
-                                deletingId === candidate.id
-                              }
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e5] px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e5] px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50"
                             >
-                              {regeneratingId === candidate.id ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <UserRound className="size-3.5" />
-                              )}
-                              {regeneratingId === candidate.id
-                                ? t('admin.regeneratingCharacters')
-                                : t('admin.regenerateCharacters')}
-                            </button>
+                              <UserRound className="size-3.5" />
+                              {t('admin.manageCharacters')}
+                            </Link>
                           ) : null}
                           {candidate.status === 'ready' && !isLive ? (
                             <button
@@ -847,9 +885,7 @@ export default function AdminCurriculumPage() {
                               data-testid="admin-approve"
                               onClick={() => void approve(candidate.id)}
                               disabled={
-                                approvingId === candidate.id ||
-                                deletingId === candidate.id ||
-                                regeneratingId === candidate.id
+                                approvingId === candidate.id || deletingId === candidate.id
                               }
                               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#172033] px-3 text-xs font-semibold text-white transition hover:bg-[#25324a] disabled:opacity-50"
                             >
@@ -868,9 +904,7 @@ export default function AdminCurriculumPage() {
                             data-testid="admin-delete-candidate"
                             onClick={() => void removeCandidate(candidate.id, isLive)}
                             disabled={
-                              deletingId === candidate.id ||
-                              approvingId === candidate.id ||
-                              regeneratingId === candidate.id
+                              deletingId === candidate.id || approvingId === candidate.id
                             }
                             className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                             aria-label={t('admin.delete')}

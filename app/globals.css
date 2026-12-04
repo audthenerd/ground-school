@@ -722,6 +722,16 @@ body[data-maic-editor='true'] .editable-element-text li,
   }
 }
 
+/* Indeterminate candidate generation bar (outline / pre-scene phase) */
+@keyframes candidate-progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
 /* Breathing animation for interactive mode button */
 @keyframes interactive-mode-breathe {
   0%,

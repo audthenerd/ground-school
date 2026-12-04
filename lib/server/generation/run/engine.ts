@@ -48,6 +48,7 @@ import { pickNarratorAgent, resolveServerAgentVoiceOptions } from '@/lib/audio/a
 import { voiceBindingKey } from '@/lib/audio/unavailable-voice-bindings';
 import type { ResolvedVoice } from '@/lib/audio/voice-resolver';
 
+import { isPermanentTtsFailure } from '@/lib/audio/tts-failure';
 import { splitLongSpeechActions } from '@/lib/audio/tts-utils';
 import { validateAppScene } from '@/lib/document-store/validators';
 import { sceneCarriesMediaReference } from '@/lib/media/generated-media-references';
@@ -1061,9 +1062,14 @@ async function executeClaimedRun(
                 { log, signal: callSignal },
               ),
             ),
-          retryOptions(stepId, sceneIndex, 400),
+          {
+            ...retryOptions(stepId, sceneIndex, 400),
+            // Billing/auth refusals will not recover on retry — skip the sleep.
+            rethrow: (error) => isPermanentTtsFailure(error),
+          },
         );
       } catch (error) {
+        if (isAbortError(error) || signal.aborted) throw error;
         // The bound voice's clone is gone: one retry with a different voice.
         if (
           errorCode(error) === 'QWEN_VC_VOICE_NOT_FOUND' &&
@@ -1081,7 +1087,14 @@ async function executeClaimedRun(
           });
           if (retryVoice) return narrate(action, retryVoice, hops + 1);
         }
-        throw error;
+        // Keep generating: leave the line silent. Playback uses browser TTS
+        // or reading-time pacing when there is no server clip.
+        log.warn(
+          `run ${run.id}: leaving speech ${action.id} unvoiced after TTS failure: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        return null;
       }
     };
     const narrateOne = async (action: SpeechAction) => {

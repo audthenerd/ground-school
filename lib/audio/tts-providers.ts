@@ -1340,7 +1340,10 @@ async function generateElevenLabsTTS(
   if (!response.ok) {
     throwIfTtsRateLimited('ElevenLabs', response.status, response.headers?.get('retry-after'));
     const errorText = await response.text().catch(() => response.statusText);
-    throw new Error(`ElevenLabs TTS API error: ${errorText || response.statusText}`);
+    throw Object.assign(
+      new Error(`ElevenLabs TTS API error: ${errorText || response.statusText}`),
+      { statusCode: response.status },
+    );
   }
 
   return await validateTTSAudioResponse(response, 'ElevenLabs', requestedFormat);
