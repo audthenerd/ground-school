@@ -206,6 +206,7 @@ export class MockApi {
         scenesCompleted?: number | null;
         scenesTotal?: number | null;
         outlineTitle?: string | null;
+        errorMessage?: string | null;
         createdAt?: string;
       }>;
       prompts?: Array<{
@@ -243,6 +244,7 @@ export class MockApi {
         scenesCompleted: c.scenesCompleted ?? null,
         scenesTotal: c.scenesTotal ?? null,
         outlineTitle: c.outlineTitle ?? null,
+        errorMessage: c.errorMessage ?? null,
         createdAt: c.createdAt ?? new Date(0).toISOString(),
       })),
       models: [

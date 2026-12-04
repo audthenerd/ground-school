@@ -308,6 +308,12 @@ const THINKING_CAPABILITIES: Record<string, ThinkingCapability> = {
   [getModelMetadataKey('anthropic', 'claude-sonnet-4-5')]: anthropicManualEffort,
   [getModelMetadataKey('anthropic', 'claude-haiku-4-5')]: anthropicBudget,
 
+  // gemini-4-hydrogen: thinking always on; levels low|medium|high|xhigh upstream,
+  // default high. The app's ThinkingLevel exposes low|medium|high.
+  [getModelMetadataKey('google', 'gemini-4-hydrogen')]: levelCapability(
+    ['low', 'medium', 'high'],
+    'high',
+  ),
   // gemini-3.8/3.7-flash: thinking always on; levels low|medium|high, default medium
   // ("minimal is not supported and returns an error" — docs, 12.09.2026).
   [getModelMetadataKey('google', 'gemini-3.8-flash')]: levelCapability(

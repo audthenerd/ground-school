@@ -63,6 +63,8 @@ export interface CurriculumCandidateView {
   scenesCompleted: number | null;
   scenesTotal: number | null;
   outlineTitle: string | null;
+  /** Why a failed/paused run stopped, when the generation run recorded one. */
+  errorMessage: string | null;
 }
 
 export interface CurriculumReleaseView {
@@ -116,6 +118,7 @@ async function syncCandidateFromRun(
       scenesCompleted: null,
       scenesTotal: null,
       outlineTitle: null,
+      errorMessage: null,
     };
   }
 
@@ -152,6 +155,7 @@ async function syncCandidateFromRun(
     scenesCompleted: run?.progress.scenesCompleted ?? null,
     scenesTotal: run?.progress.scenesTotal ?? null,
     outlineTitle: run?.outline?.courseTitle ?? run?.outline?.outlines?.[0]?.title ?? null,
+    errorMessage: run?.error?.message?.trim() ? run.error.message.trim() : null,
   };
 }
 
@@ -188,7 +192,7 @@ export async function createCurriculumCandidates(input: {
   model?: string;
   assessmentLevel?: AssessmentLevel;
 }): Promise<{ candidates: CurriculumCandidateView[]; model: string | null; level: AssessmentLevel }> {
-  const count = Math.min(Math.max(input.count ?? 3, 1), 5);
+  const count = Math.min(Math.max(input.count ?? 2, 1), 5);
   const level = parseAssessmentLevel(input.assessmentLevel, 'L1');
   const { ownerId } = input.principal;
 

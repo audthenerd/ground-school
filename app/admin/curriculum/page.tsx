@@ -23,6 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
@@ -40,6 +41,7 @@ interface CandidateView {
   scenesCompleted: number | null;
   scenesTotal: number | null;
   outlineTitle: string | null;
+  errorMessage?: string | null;
   createdAt: string;
 }
 
@@ -163,7 +165,7 @@ export default function AdminCurriculumPage() {
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          count: 3,
+          count: 2,
           level: selectedLevel,
           ...(selectedModel ? { model: selectedModel } : {}),
         }),
@@ -595,17 +597,37 @@ export default function AdminCurriculumPage() {
                             <span className="font-mono text-xs font-semibold text-slate-400">
                               CANDIDATE {String(index + 1).padStart(2, '0')}
                             </span>
-                            <span
-                              className={cn(
-                                'rounded-md px-2 py-1 text-[11px] font-semibold',
-                                candidate.status === 'ready' && 'bg-emerald-50 text-emerald-700',
-                                candidate.status === 'generating' && 'bg-amber-50 text-amber-700',
-                                candidate.status === 'failed' && 'bg-red-50 text-red-700',
-                                candidate.status === 'superseded' && 'bg-slate-100 text-slate-500',
-                              )}
-                            >
-                              {statusLabel(candidate.status)}
-                            </span>
+                            {candidate.status === 'failed' && candidate.errorMessage ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span
+                                    tabIndex={0}
+                                    className="cursor-help rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700"
+                                  >
+                                    {statusLabel(candidate.status)}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent
+                                  side="bottom"
+                                  sideOffset={6}
+                                  className="max-w-sm break-words text-left"
+                                >
+                                  {candidate.errorMessage}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <span
+                                className={cn(
+                                  'rounded-md px-2 py-1 text-[11px] font-semibold',
+                                  candidate.status === 'ready' && 'bg-emerald-50 text-emerald-700',
+                                  candidate.status === 'generating' && 'bg-amber-50 text-amber-700',
+                                  candidate.status === 'failed' && 'bg-red-50 text-red-700',
+                                  candidate.status === 'superseded' && 'bg-slate-100 text-slate-500',
+                                )}
+                              >
+                                {statusLabel(candidate.status)}
+                              </span>
+                            )}
                             {isLive ? (
                               <span className="rounded-md bg-[#2563eb] px-2 py-1 text-[11px] font-semibold text-white">
                                 LIVE
