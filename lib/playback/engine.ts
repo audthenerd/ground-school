@@ -666,14 +666,11 @@ export class PlaybackEngine {
           .then((audioStarted) => {
             if (!this.isCurrentGeneration(generation)) return;
             if (!audioStarted) {
-              // No pre-generated audio — try browser-native TTS only when it is
-              // the selected provider AND actually enabled (opt-in, #665).
-              if (
-                hasText &&
-                ttsSelection()?.providerId === 'browser-native-tts' &&
-                typeof window !== 'undefined' &&
-                window.speechSynthesis
-              ) {
+              // No server clip (TTS off, storage refusal, or provider failure
+              // left the line unvoiced during generation). Prefer Web Speech
+              // when available so ElevenLabs-primary classrooms still speak
+              // at playback; otherwise dwell on reading time.
+              if (hasText && typeof window !== 'undefined' && window.speechSynthesis) {
                 this.playBrowserTTS(speechAction, generation);
               } else {
                 scheduleReadingTimer();

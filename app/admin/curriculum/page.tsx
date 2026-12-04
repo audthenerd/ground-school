@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -24,11 +24,24 @@ import {
 } from 'lucide-react';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  candidateCurrentScene,
+  candidateProgressPercent,
+  candidateProgressPhase,
+  estimateGenerationRemainingMs,
+  formatRemainingDuration,
+} from '@/lib/ground-school/candidate-progress';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
 
 type AssessmentLevel = 'L1' | 'L2' | 'L3';
+
+interface CandidateActivityLine {
+  ts: string;
+  type: string;
+  summary: string;
+}
 
 interface CandidateView {
   id: string;
@@ -38,11 +51,14 @@ interface CandidateView {
   status: 'generating' | 'ready' | 'failed' | 'superseded';
   assessmentLevel?: AssessmentLevel;
   runState: string | null;
+  step?: string | null;
   scenesCompleted: number | null;
   scenesTotal: number | null;
   outlineTitle: string | null;
   errorMessage?: string | null;
   createdAt: string;
+  runUpdatedAt?: string | null;
+  activity?: CandidateActivityLine[];
 }
 
 interface ModelOption {
@@ -103,40 +119,58 @@ export default function AdminCurriculumPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [selectedLevel, setSelectedLevel] = useState<AssessmentLevel>('L1');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  /** Explicit open/closed; failed candidates default open until the admin toggles. */
+  const [activityExpandedById, setActivityExpandedById] = useState<Record<string, boolean>>({});
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [overviewRes, promptsRes] = await Promise.all([
-        fetch('/api/admin/curriculum/rsaf-commands', { credentials: 'same-origin' }),
-        fetch('/api/admin/curriculum/rsaf-commands/prompts?limit=50', {
+  const hasGenerating =
+    overview?.candidates.some((candidate) => candidate.status === 'generating') ?? false;
+
+  const load = useCallback(
+    async (options?: { includePrompts?: boolean }) => {
+      const includePrompts = options?.includePrompts ?? true;
+      setError(null);
+      try {
+        const overviewPromise = fetch('/api/admin/curriculum/rsaf-commands', {
           credentials: 'same-origin',
-        }),
-      ]);
-      if (overviewRes.status === 403 || promptsRes.status === 403) {
-        router.replace('/');
-        return;
+        });
+        const promptsPromise = includePrompts
+          ? fetch('/api/admin/curriculum/rsaf-commands/prompts?limit=50', {
+              credentials: 'same-origin',
+            })
+          : null;
+
+        const [overviewRes, promptsRes] = await Promise.all([overviewPromise, promptsPromise]);
+        if (overviewRes.status === 403 || promptsRes?.status === 403) {
+          router.replace('/');
+          return;
+        }
+        if (!overviewRes.ok) throw new Error('Failed to load curriculum');
+        const overviewBody = (await overviewRes.json()) as Overview;
+        setOverview(overviewBody);
+        setSelectedModel((prev) => {
+          if (prev) return prev;
+          const current = overviewBody.currentModel ?? '';
+          const models = overviewBody.models ?? [];
+          if (current && models.some((m) => m.id === current)) return current;
+          return models[0]?.id ?? '';
+        });
+        if (promptsRes?.ok) {
+          const promptsBody = (await promptsRes.json()) as { prompts?: PromptRow[] };
+          setPrompts(promptsBody.prompts ?? []);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load');
+      } finally {
+        setLoading(false);
       }
-      if (!overviewRes.ok) throw new Error('Failed to load curriculum');
-      const overviewBody = (await overviewRes.json()) as Overview;
-      setOverview(overviewBody);
-      setSelectedModel((prev) => {
-        if (prev) return prev;
-        const current = overviewBody.currentModel ?? '';
-        const models = overviewBody.models ?? [];
-        if (current && models.some((m) => m.id === current)) return current;
-        return models[0]?.id ?? '';
-      });
-      if (promptsRes.ok) {
-        const promptsBody = (await promptsRes.json()) as { prompts?: PromptRow[] };
-        setPrompts(promptsBody.prompts ?? []);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load');
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+    },
+    [router],
+  );
+
+  // Keep a stable ref so the poll interval does not restart on every overview update.
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     if (authStatus === 'loading') return;
@@ -147,14 +181,58 @@ export default function AdminCurriculumPage() {
     void load();
   }, [authStatus, isAdmin, load, router]);
 
-  // Poll while any candidate is still generating.
+  // Poll overview only while a candidate is generating (prompts are static during that).
   useEffect(() => {
-    if (!overview?.candidates.some((c) => c.status === 'generating')) return;
+    if (!hasGenerating) return;
     const timer = setInterval(() => {
-      void load();
+      void loadRef.current({ includePrompts: false });
     }, 4000);
     return () => clearInterval(timer);
-  }, [overview, load]);
+  }, [hasGenerating]);
+
+  // Tick the clock so "time left" counts down between polls.
+  useEffect(() => {
+    if (!hasGenerating) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [hasGenerating]);
+
+  const isActivityExpanded = (candidate: CandidateView) =>
+    activityExpandedById[candidate.id] ?? candidate.status === 'failed';
+
+  const toggleActivity = (candidate: CandidateView) => {
+    const next = !isActivityExpanded(candidate);
+    setActivityExpandedById((prev) => ({ ...prev, [candidate.id]: next }));
+  };
+
+  const progressPhaseLabel = (candidate: CandidateView) => {
+    const phase = candidateProgressPhase({
+      runState: candidate.runState,
+      step: candidate.step ?? null,
+      scenesTotal: candidate.scenesTotal,
+    });
+    switch (phase) {
+      case 'preparing':
+        return t('admin.progressPreparing');
+      case 'outlining':
+        return t('admin.progressOutlining');
+      case 'agents':
+        return t('admin.progressAgents');
+      case 'scenes': {
+        const scene = candidateCurrentScene({
+          step: candidate.step ?? null,
+          scenesCompleted: candidate.scenesCompleted,
+          scenesTotal: candidate.scenesTotal,
+        });
+        return scene
+          ? t('admin.progressScene', { current: scene.current, total: scene.total })
+          : t('admin.progressGenerating');
+      }
+      default:
+        return t('admin.progressGenerating');
+    }
+  };
 
   const generateCandidates = async () => {
     setGenerating(true);
@@ -577,14 +655,44 @@ export default function AdminCurriculumPage() {
 
                 {selectedCandidates.map((candidate, index) => {
                   const isLive = liveRelease?.candidateId === candidate.id;
-                  const progress = candidate.scenesTotal
-                    ? Math.min(
-                        100,
-                        Math.round(
-                          ((candidate.scenesCompleted ?? 0) / candidate.scenesTotal) * 100,
-                        ),
-                      )
+                  const isGenerating = candidate.status === 'generating';
+                  const progress = isGenerating
+                    ? candidateProgressPercent({
+                        scenesCompleted: candidate.scenesCompleted,
+                        scenesTotal: candidate.scenesTotal,
+                      })
                     : null;
+                  const remainingMs = isGenerating
+                    ? estimateGenerationRemainingMs({
+                        createdAt: candidate.createdAt,
+                        scenesCompleted: candidate.scenesCompleted,
+                        scenesTotal: candidate.scenesTotal,
+                        nowMs,
+                      })
+                    : null;
+                  const sceneRatio =
+                    isGenerating && (candidate.scenesTotal ?? 0) > 0
+                      ? `${candidate.scenesCompleted ?? 0}/${candidate.scenesTotal}`
+                      : null;
+                  const activity = candidate.activity ?? [];
+                  const showDiagnostics =
+                    isGenerating ||
+                    candidate.status === 'failed' ||
+                    candidate.status === 'ready' ||
+                    activity.length > 0;
+                  const activityExpanded = isActivityExpanded(candidate);
+                  const startedAt = Date.parse(candidate.createdAt);
+                  const elapsedMs =
+                    Number.isFinite(startedAt) && (isGenerating || candidate.status === 'failed')
+                      ? Math.max(0, nowMs - startedAt)
+                      : null;
+                  const lastUpdatedAt = candidate.runUpdatedAt
+                    ? Date.parse(candidate.runUpdatedAt)
+                    : NaN;
+                  const staleMs =
+                    isGenerating && Number.isFinite(lastUpdatedAt)
+                      ? Math.max(0, nowMs - lastUpdatedAt)
+                      : null;
                   return (
                     <article
                       key={candidate.id}
@@ -640,24 +748,105 @@ export default function AdminCurriculumPage() {
                           {candidate.outlineTitle ? (
                             <p className="mt-1 text-sm text-slate-500">{candidate.outlineTitle}</p>
                           ) : null}
-                          {progress !== null ? (
-                            <div className="mt-4 max-w-sm">
-                              <div className="mb-1.5 flex justify-between text-[11px] font-medium text-slate-400">
-                                <span>
-                                  {candidate.runState
-                                    ? `Run ${candidate.runState}`
-                                    : 'Scene generation'}
+                          {isGenerating ? (
+                            <div
+                              className="mt-4 max-w-sm"
+                              data-testid={`admin-candidate-progress-${candidate.id}`}
+                            >
+                              <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px] font-medium text-slate-500">
+                                <span className="min-w-0 truncate">
+                                  {progressPhaseLabel(candidate)}
                                 </span>
-                                <span>
-                                  {candidate.scenesCompleted ?? 0}/{candidate.scenesTotal}
+                                <span className="shrink-0 tabular-nums text-slate-400">
+                                  {remainingMs !== null
+                                    ? t('admin.progressTimeLeft', {
+                                        time: formatRemainingDuration(remainingMs),
+                                      })
+                                    : sceneRatio
+                                      ? t('admin.progressScenesDone', { ratio: sceneRatio })
+                                      : t('admin.progressWaitingOutline')}
                                 </span>
                               </div>
                               <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-[#2563eb]"
-                                  style={{ width: `${progress}%` }}
-                                />
+                                {progress !== null ? (
+                                  <div
+                                    className="h-full rounded-full bg-[#2563eb] transition-[width] duration-500 ease-out"
+                                    style={{ width: `${progress}%` }}
+                                  />
+                                ) : (
+                                  <div
+                                    aria-hidden
+                                    className="h-full w-1/3 rounded-full bg-[#2563eb]/50 motion-safe:animate-[candidate-progress-indeterminate_1.4s_ease-in-out_infinite]"
+                                  />
+                                )}
                               </div>
+                              {remainingMs !== null && sceneRatio ? (
+                                <p className="mt-1.5 text-[11px] tabular-nums text-slate-400">
+                                  {t('admin.progressScenesDone', { ratio: sceneRatio })}
+                                </p>
+                              ) : null}
+                              {elapsedMs !== null ? (
+                                <p className="mt-1.5 text-[11px] tabular-nums text-slate-400">
+                                  {t('admin.progressElapsed', {
+                                    time: formatRemainingDuration(elapsedMs),
+                                  })}
+                                  {staleMs !== null && staleMs > 60_000
+                                    ? ` · ${t('admin.progressStale', {
+                                        time: formatRemainingDuration(staleMs),
+                                      })}`
+                                    : null}
+                                </p>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          {showDiagnostics ? (
+                            <div className="mt-3 max-w-lg">
+                              <button
+                                type="button"
+                                onClick={() => toggleActivity(candidate)}
+                                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-500 transition hover:text-slate-700"
+                                data-testid={`admin-candidate-activity-toggle-${candidate.id}`}
+                              >
+                                <ChevronRight
+                                  className={cn(
+                                    'size-3.5 transition-transform',
+                                    activityExpanded && 'rotate-90',
+                                  )}
+                                />
+                                {t('admin.progressActivity')}
+                                {activity.length > 0 ? ` (${activity.length})` : ''}
+                              </button>
+                              {activityExpanded ? (
+                                <div
+                                  className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-[#e8edf3] bg-slate-50 px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600"
+                                  data-testid={`admin-candidate-activity-${candidate.id}`}
+                                >
+                                  {candidate.errorMessage ? (
+                                    <p className="mb-2 whitespace-pre-wrap break-words text-red-700">
+                                      {candidate.errorMessage}
+                                    </p>
+                                  ) : null}
+                                  {activity.length > 0 ? (
+                                    <ul className="space-y-1">
+                                      {activity.map((line, lineIndex) => (
+                                        <li
+                                          key={`${line.ts}-${line.type}-${lineIndex}`}
+                                          className="flex gap-2"
+                                        >
+                                          <span className="shrink-0 tabular-nums text-slate-400">
+                                            {new Date(line.ts).toLocaleTimeString()}
+                                          </span>
+                                          <span className="min-w-0 break-words">{line.summary}</span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : (
+                                    <p className="text-slate-400">
+                                      {t('admin.progressActivityEmpty')}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : null}
                             </div>
                           ) : null}
                         </div>

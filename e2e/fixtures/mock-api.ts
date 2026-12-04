@@ -203,11 +203,14 @@ export class MockApi {
         label?: string | null;
         status: 'generating' | 'ready' | 'failed' | 'superseded';
         runState?: string | null;
+        step?: string | null;
         scenesCompleted?: number | null;
         scenesTotal?: number | null;
         outlineTitle?: string | null;
         errorMessage?: string | null;
         createdAt?: string;
+        runUpdatedAt?: string | null;
+        activity?: Array<{ ts: string; type: string; summary: string }>;
       }>;
       prompts?: Array<{
         id: string;
@@ -241,11 +244,14 @@ export class MockApi {
         label: c.label ?? null,
         status: c.status,
         runState: c.runState ?? null,
+        step: c.step ?? null,
         scenesCompleted: c.scenesCompleted ?? null,
         scenesTotal: c.scenesTotal ?? null,
         outlineTitle: c.outlineTitle ?? null,
         errorMessage: c.errorMessage ?? null,
         createdAt: c.createdAt ?? new Date(0).toISOString(),
+        runUpdatedAt: c.runUpdatedAt ?? c.createdAt ?? new Date(0).toISOString(),
+        activity: c.activity ?? [],
       })),
       models: [
         {
