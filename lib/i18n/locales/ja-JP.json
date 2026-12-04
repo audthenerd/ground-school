@@ -141,7 +141,8 @@
     "materialUnavailable": "この資料は利用できなくなりました。削除してからファイルを追加し直してください。"
   },
   "export": {
-    "pptx": "PPTXエクスポート",
+    "pptx": "PowerPoint をダウンロード",
+    "downloads": "ダウンロード",
     "resourcePack": "リソースパックをエクスポート",
     "resourcePackDesc": "PPTX＋インタラクティブページ",
     "withPlaceholders": "プレースホルダー付き（推奨）",
@@ -403,7 +404,24 @@
     "stopListening": "録音を停止"
   },
   "stage": {
-    "currentScene": "現在のシーン",
+    "currentScene": "現在のページ",
+    "backToCourses": "コース一覧に戻る",
+    "backToCandidateReview": "下書きのレビューに戻る",
+    "courseSections": "コースのセクション",
+    "hideCourseSections": "コースナビゲーションを非表示",
+    "toggleCourseNavigation": "コースナビゲーションの表示を切り替え",
+    "previousClassroomPage": "前の教室ページ",
+    "nextClassroomPage": "次の教室ページ",
+    "previousSlide": "前のスライド",
+    "nextSlide": "次のスライド",
+    "sections": {
+      "slides": "スライド",
+      "activities": "マップとアクティビティ",
+      "flashcards": "フラッシュカード",
+      "practice": "練習",
+      "assessment": "評価",
+      "assessorPack": "評価者用資料"
+    },
     "generating": "生成中...",
     "paused": "一時停止中",
     "generationFailed": "生成に失敗しました",
@@ -895,6 +913,9 @@
     "retry": "やり直す"
   },
   "roundtable": {
+    "classroomPanel": "教室パネル",
+    "hidePanel": "教室パネルを非表示",
+    "showPanel": "教室パネルを表示",
     "teacher": "教師",
     "you": "あなた",
     "inputPlaceholder": "メッセージを入力...",

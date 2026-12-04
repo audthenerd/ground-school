@@ -141,7 +141,8 @@
     "materialUnavailable": "Este material não está mais disponível. Remova-o e anexe o arquivo novamente."
   },
   "export": {
-    "pptx": "Exportar PPTX",
+    "pptx": "Baixar PowerPoint",
+    "downloads": "Downloads",
     "resourcePack": "Exportar Pacote de Recursos",
     "resourcePackDesc": "PPTX + páginas interativas",
     "withPlaceholders": "Com slides de marcação (recomendado)",
@@ -817,7 +818,24 @@
     }
   },
   "stage": {
-    "currentScene": "Cena Atual",
+    "currentScene": "Página atual",
+    "backToCourses": "Voltar aos cursos",
+    "backToCandidateReview": "Voltar à revisão de rascunhos",
+    "courseSections": "Seções do curso",
+    "hideCourseSections": "Ocultar navegação do curso",
+    "toggleCourseNavigation": "Alternar navegação do curso",
+    "previousClassroomPage": "Página anterior da sala",
+    "nextClassroomPage": "Próxima página da sala",
+    "previousSlide": "Slide anterior",
+    "nextSlide": "Próximo slide",
+    "sections": {
+      "slides": "Slides",
+      "activities": "Mapa e atividades",
+      "flashcards": "Cartões de estudo",
+      "practice": "Prática",
+      "assessment": "Avaliação",
+      "assessorPack": "Material do avaliador"
+    },
     "generating": "Gerando...",
     "paused": "Pausado",
     "generationFailed": "Falha na geração",
@@ -895,6 +913,9 @@
     "retry": "Tentar novamente"
   },
   "roundtable": {
+    "classroomPanel": "Painel da sala",
+    "hidePanel": "Ocultar painel da sala",
+    "showPanel": "Mostrar painel da sala",
     "teacher": "PROFESSOR",
     "you": "VOCÊ",
     "inputPlaceholder": "Digite sua mensagem...",

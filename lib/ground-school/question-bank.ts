@@ -67,9 +67,11 @@ export function clearQuestionBankCache(): void {
 
 export function loadQuestionBank(): QuestionBankItem[] {
   if (cached) return cached;
-  const raw = JSON.parse(fs.readFileSync(bankPath(), 'utf-8')) as QuestionBankItem[];
-  cached = raw;
-  return raw;
+  const raw = JSON.parse(fs.readFileSync(bankPath(), 'utf-8')) as Array<
+    Omit<QuestionBankItem, 'bloomsLevel'> & { bloomsLevel?: unknown }
+  >;
+  cached = raw.map((item) => ({ ...item, bloomsLevel: parseBloomsLevel(item.bloomsLevel) }));
+  return cached;
 }
 
 export function saveQuestionBank(items: QuestionBankItem[]): void {
@@ -214,7 +216,8 @@ function headerIndex(headers: string[], name: string): number {
   return headers.findIndex((h) => h.trim().toLowerCase() === lower);
 }
 
-function parseBloomsLevel(value: string): BloomsLevel | null {
+function parseBloomsLevel(value: unknown): BloomsLevel | null {
+  if (typeof value !== 'string') return null;
   const normalized = value.trim().toLowerCase();
   if (!normalized) return null;
   if (BLOOMS_LEVELS.includes(normalized as BloomsLevel)) {

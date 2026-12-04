@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { useStageStore } from '@/lib/store';
 import { PENDING_SCENE_ID } from '@/lib/store/stage';
@@ -21,6 +22,7 @@ import { useSettingsStore } from '@/lib/store/settings';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { SceneSidebar } from '@/components/stage/scene-sidebar';
 import { Header } from '@/components/header';
+import { FlashcardsSection } from '@/components/classroom/flashcards-section';
 import { CanvasArea } from '@/components/canvas/canvas-area';
 import { Roundtable } from '@/components/roundtable';
 import { PlaybackEngine, computePlaybackView, shouldAutoResumeLecture } from '@/lib/playback';
@@ -88,6 +90,8 @@ type DraftElementReference = {
   displaySummary: string;
 };
 
+const FLASHCARDS_DESTINATION = Symbol('flashcards');
+
 type ElementReferenceSendSnapshot = Pick<DraftElementReference, 'reference' | 'selectionVersion'>;
 
 /**
@@ -108,6 +112,8 @@ export interface PlaybackChromeRootHandle {
 }
 
 interface PlaybackChromeRootProps {
+  /** The enclosing Stage also contains the persistent interactive iframe host. */
+  readonly fullscreenContainerRef?: RefObject<HTMLDivElement | null>;
   readonly onRetryOutline?: (outlineId: string) => Promise<void>;
   readonly generationFailureMessage?: string;
   /** Whether the Pro Switch in Header should be enabled. */
@@ -133,6 +139,7 @@ interface PlaybackChromeRootProps {
 export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackChromeRootProps>(
   function PlaybackChromeRoot(
     {
+      fullscreenContainerRef,
       onRetryOutline,
       generationFailureMessage,
       canEnterProMode,
@@ -240,7 +247,18 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const [activeBubbleId, setActiveBubbleId] = useState<string | null>(null);
 
     // Scene switch confirmation dialog state
-    const [pendingSceneId, setPendingSceneId] = useState<string | null>(null);
+    const [pendingSceneId, setPendingSceneId] = useState<
+      string | typeof FLASHCARDS_DESTINATION | null
+    >(null);
+    const [flashcardsView, setFlashcardsView] = useState<{ stageId: string; open: boolean } | null>(
+      null,
+    );
+    const hasOpenedFlashcards = flashcardsView !== null && flashcardsView.stageId === stage?.id;
+    const flashcardsOpen = hasOpenedFlashcards && flashcardsView.open;
+    const flashcardsOpenRef = useRef(false);
+    useEffect(() => {
+      flashcardsOpenRef.current = flashcardsOpen;
+    }, [flashcardsOpen]);
     const sceneSwitchRequestRef = useRef(0);
     const sceneSwitchConfirmingRef = useRef(false);
     const [isPresenting, setIsPresenting] = useState(false);
@@ -329,6 +347,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const cursorSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pendingCursorRef = useRef<{ stageId: string; cursor: PlaybackCursor } | null>(null);
     const stageRef = useRef<HTMLDivElement>(null);
+    const fullscreenRef = fullscreenContainerRef ?? stageRef;
     // Guard to prevent double flash when manual stop triggers onDiscussionEnd
     const manualStopRef = useRef(false);
 
@@ -634,7 +653,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     }, [clearPresentationIdleTimer, isPresenting, isPresentationInteractionActive]);
 
     const togglePresentation = useCallback(async () => {
-      const stageElement = stageRef.current;
+      const stageElement = fullscreenRef.current;
       if (!stageElement) return;
 
       try {
@@ -658,11 +677,11 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         // Firefox may deny fullscreen from certain keyboard events (e.g. F11)
         console.warn('[Presentation] Fullscreen request denied — browser policy');
       }
-    }, [setChatAreaCollapsed, setSidebarCollapsed]);
+    }, [fullscreenRef, setChatAreaCollapsed, setSidebarCollapsed]);
 
     useEffect(() => {
       const onFullscreenChange = () => {
-        const active = document.fullscreenElement === stageRef.current;
+        const active = document.fullscreenElement === fullscreenRef.current;
         setIsPresenting(active);
 
         if (!active) {
@@ -676,7 +695,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
       document.addEventListener('fullscreenchange', onFullscreenChange);
       return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
-    }, [clearPresentationIdleTimer]);
+    }, [clearPresentationIdleTimer, fullscreenRef]);
 
     useEffect(() => {
       if (!isPresenting) {
@@ -948,7 +967,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             if (autoPlayLecture) {
               setTimeout(() => {
                 const stageState = useStageStore.getState();
-                if (!useSettingsStore.getState().autoPlayLecture) return;
+                if (flashcardsOpenRef.current || !useSettingsStore.getState().autoPlayLecture)
+                  return;
                 const allScenes = stageState.scenes;
                 const curId = stageState.currentSceneId;
                 const idx = allScenes.findIndex((s) => s.id === curId);
@@ -1147,6 +1167,32 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     const isTopicActive = playbackView.isTopicActive;
 
+    const showFlashcards = useCallback(() => {
+      if (!stage?.id) return;
+      const engine = engineRef.current;
+      if (engine?.getMode() === 'playing') {
+        saveSceneResumePosition(currentSceneId ?? undefined, currentPlaybackActionIndexRef.current);
+        engine.pause();
+        if (lectureSessionIdRef.current) {
+          chatAreaRef.current?.pauseBuffer(lectureSessionIdRef.current);
+        }
+      }
+      setElementPickActive(false);
+      flashcardsOpenRef.current = true;
+      setFlashcardsView({ stageId: stage.id, open: true });
+    }, [currentSceneId, saveSceneResumePosition, setElementPickActive, stage?.id]);
+
+    const closeFlashcards = useCallback(() => {
+      flashcardsOpenRef.current = false;
+      setFlashcardsView((view) => (view ? { ...view, open: false } : null));
+    }, []);
+
+    const openFlashcards = () => {
+      sceneSwitchRequestRef.current += 1;
+      if (isTopicActive) setPendingSceneId(FLASHCARDS_DESTINATION);
+      else showFlashcards();
+    };
+
     /**
      * Gated scene switch — if a topic is active, show AlertDialog before switching.
      * Returns true if the switch was immediate, false if gated (dialog shown).
@@ -1181,11 +1227,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         await chatAreaRef.current?.endActiveSession({ source: 'scene_switch' });
         if (requestId !== sceneSwitchRequestRef.current) return;
         doSessionCleanup();
-        setCurrentSceneId(targetSceneId);
+        if (targetSceneId === FLASHCARDS_DESTINATION) showFlashcards();
+        else setCurrentSceneId(targetSceneId);
       } finally {
         sceneSwitchConfirmingRef.current = false;
       }
-    }, [pendingSceneId, setCurrentSceneId, doSessionCleanup]);
+    }, [pendingSceneId, setCurrentSceneId, doSessionCleanup, showFlashcards]);
 
     /** User cancelled scene switch via AlertDialog */
     const cancelSceneSwitch = useCallback(() => {
@@ -1587,6 +1634,14 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           return;
         }
 
+        if (flashcardsOpen) {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeFlashcards();
+          }
+          return;
+        }
+
         switch (event.key) {
           case 'ArrowLeft':
             if (!isPresenting) return;
@@ -1656,6 +1711,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     }, [
       chatSessionType,
       chatAreaCollapsed,
+      closeFlashcards,
+      flashcardsOpen,
       handleNextScene,
       handlePlayPause,
       handlePreviousScene,
@@ -1711,16 +1768,6 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         }
       : null;
 
-    // Scene viewer height — header is 80px when visible, roundtable is
-    // 192px in playback mode (autonomous hides it). Mode is guaranteed
-    // non-'edit' here since the parent Stage unmounts this component
-    // when entering Pro mode.
-    const sceneViewerHeight = (() => {
-      const headerHeight = isPresenting || hideHeader ? 0 : 80;
-      const roundtableHeight = mode === 'playback' && !isPresenting ? 192 : 0;
-      return `calc(100% - ${headerHeight + roundtableHeight}px)`;
-    })();
-
     return (
       <div
         ref={stageRef}
@@ -1732,7 +1779,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         <SceneSidebar
           collapsed={sidebarCollapsed}
           onCollapseChange={setSidebarCollapsed}
-          onSceneSelect={gatedSceneSwitch}
+          onSceneSelect={(sceneId) => {
+            if (flashcardsOpen) closeFlashcards();
+            void gatedSceneSwitch(sceneId);
+          }}
+          onOpenFlashcards={mode === 'playback' && stage ? openFlashcards : undefined}
+          flashcardsOpen={flashcardsOpen}
           onRetryOutline={onRetryOutline}
           isCourseComplete={isCourseComplete}
         />
@@ -1745,13 +1797,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           {!isPresenting && !hideHeader && (
             <Header
               currentSceneTitle={
-                currentScene?.title ||
-                (isCourseComplete && isPendingScene ? t('stage.courseComplete') : '')
+                flashcardsOpen
+                  ? t('stage.sections.flashcards')
+                  : currentScene?.title ||
+                    (isCourseComplete && isPendingScene ? t('stage.courseComplete') : '')
               }
               mode={mode}
               proModeActive={proModeActive}
               canEdit={!!canEnterProMode}
-              onToggleEditMode={onEnterProMode}
+              onToggleEditMode={flashcardsOpen ? undefined : onEnterProMode}
               backControl={headerBackControl}
               hideBackControl={hideHeaderBackControl}
               hideGlobalControls={hideHeaderGlobalControls}
@@ -1762,76 +1816,88 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           {/* Canvas Area — playback-only renderer. The parent Stage swaps
             this whole PlaybackChromeRoot out when entering edit mode, so
             no inline branching is needed here. */}
-          <div
-            className="overflow-hidden relative flex-1 min-h-0 isolate"
-            style={{
-              height: sceneViewerHeight,
-            }}
-            suppressHydrationWarning
-          >
-            <CanvasArea
-              currentScene={currentScene}
-              currentSceneIndex={currentSceneIndex}
-              scenesCount={totalScenesCount}
-              mode={mode}
-              engineState={canvasEngineState}
-              isLiveSession={
-                chatIsStreaming ||
-                chatIsSoftClosing ||
-                isTopicPending ||
-                engineMode === 'live' ||
-                !!chatSessionType
-              }
-              isSoftClosing={chatIsSoftClosing}
-              softCloseDeadline={softCloseDeadline}
-              whiteboardOpen={whiteboardOpen}
-              sidebarCollapsed={sidebarCollapsed}
-              chatCollapsed={chatAreaCollapsed}
-              onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
-              onToggleChat={() => setChatAreaCollapsed(!chatAreaCollapsed)}
-              onPrevSlide={handlePreviousScene}
-              onNextSlide={handleNextScene}
-              onPlayPause={handlePlayPause}
-              onWhiteboardClose={handleWhiteboardToggle}
-              isPresenting={isPresenting}
-              onTogglePresentation={togglePresentation}
-              showStopDiscussion={
-                engineMode === 'live' ||
-                ((chatIsStreaming || chatIsSoftClosing) &&
-                  (chatSessionType === 'qa' ||
-                    chatSessionType === 'discussion' ||
-                    chatSessionType === 'wingman_qa'))
-              }
-              onStopDiscussion={handleStopDiscussion}
-              onContinueDiscussion={handleContinueDiscussion}
-              showElementReference={showElementReference}
-              canPickSlideElement={canPickElement}
-              elementPickActive={elementPickActive}
-              onToggleElementPick={handleToggleElementPick}
-              onPickElement={handlePickElement}
-              whiteboardElementReference={
-                showElementReference &&
-                draftElementReference?.reference.kind === 'whiteboard_element'
-                  ? draftElementReference.reference
-                  : undefined
-              }
-              onPickWhiteboardElement={handlePickWhiteboardElement}
-              onCancelElementPick={() => setElementPickActive(false)}
-              hideToolbar={mode === 'playback' || (isPresenting && !controlsVisible)}
-              isPendingScene={isPendingScene}
-              isCourseComplete={isCourseComplete}
-              isGenerationFailed={
-                isPendingScene && failedOutlines.some((f) => f.id === generatingOutlines[0]?.id)
-              }
-              isGenerationInterrupted={isPendingScene && generationInterrupted}
-              generationFailureMessage={generationFailureMessage}
-              onRetryGeneration={
-                onRetryOutline && generatingOutlines[0]
-                  ? () => onRetryOutline(generatingOutlines[0].id)
-                  : undefined
-              }
-            />
-          </div>
+          {hasOpenedFlashcards && (
+            <div className={cn('min-h-0 flex-1', !flashcardsOpen && 'hidden')}>
+              <FlashcardsSection
+                key={stage?.id}
+                open={flashcardsOpen}
+                stageId={stage?.id}
+                onBackToLesson={closeFlashcards}
+                onOpenSourceSlide={(sceneId) => {
+                  if (!scenes.some((scene) => scene.id === sceneId && scene.type === 'slide'))
+                    return;
+                  closeFlashcards();
+                  void gatedSceneSwitch(sceneId);
+                }}
+              />
+            </div>
+          )}
+          {!flashcardsOpen && (
+            <div className="overflow-hidden relative flex-1 min-h-0 isolate">
+              <CanvasArea
+                currentScene={currentScene}
+                currentSceneIndex={currentSceneIndex}
+                scenesCount={totalScenesCount}
+                mode={mode}
+                engineState={canvasEngineState}
+                isLiveSession={
+                  chatIsStreaming ||
+                  chatIsSoftClosing ||
+                  isTopicPending ||
+                  engineMode === 'live' ||
+                  !!chatSessionType
+                }
+                isSoftClosing={chatIsSoftClosing}
+                softCloseDeadline={softCloseDeadline}
+                whiteboardOpen={whiteboardOpen}
+                sidebarCollapsed={sidebarCollapsed}
+                chatCollapsed={chatAreaCollapsed}
+                onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+                onToggleChat={() => setChatAreaCollapsed(!chatAreaCollapsed)}
+                onPrevSlide={handlePreviousScene}
+                onNextSlide={handleNextScene}
+                onPlayPause={handlePlayPause}
+                onWhiteboardClose={handleWhiteboardToggle}
+                isPresenting={isPresenting}
+                onTogglePresentation={togglePresentation}
+                showStopDiscussion={
+                  engineMode === 'live' ||
+                  ((chatIsStreaming || chatIsSoftClosing) &&
+                    (chatSessionType === 'qa' ||
+                      chatSessionType === 'discussion' ||
+                      chatSessionType === 'wingman_qa'))
+                }
+                onStopDiscussion={handleStopDiscussion}
+                onContinueDiscussion={handleContinueDiscussion}
+                showElementReference={showElementReference}
+                canPickSlideElement={canPickElement}
+                elementPickActive={elementPickActive}
+                onToggleElementPick={handleToggleElementPick}
+                onPickElement={handlePickElement}
+                whiteboardElementReference={
+                  showElementReference &&
+                  draftElementReference?.reference.kind === 'whiteboard_element'
+                    ? draftElementReference.reference
+                    : undefined
+                }
+                onPickWhiteboardElement={handlePickWhiteboardElement}
+                onCancelElementPick={() => setElementPickActive(false)}
+                hideToolbar={mode === 'playback' || (isPresenting && !controlsVisible)}
+                isPendingScene={isPendingScene}
+                isCourseComplete={isCourseComplete}
+                isGenerationFailed={
+                  isPendingScene && failedOutlines.some((f) => f.id === generatingOutlines[0]?.id)
+                }
+                isGenerationInterrupted={isPendingScene && generationInterrupted}
+                generationFailureMessage={generationFailureMessage}
+                onRetryGeneration={
+                  onRetryOutline && generatingOutlines[0]
+                    ? () => onRetryOutline(generatingOutlines[0].id)
+                    : undefined
+                }
+              />
+            </div>
+          )}
 
           {/* Roundtable Area */}
           {mode === 'playback' && (
@@ -1839,10 +1905,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               className={cn(
                 'transition-opacity duration-300',
                 !isPresenting && 'shrink-0',
+                flashcardsOpen && 'hidden',
                 isPresenting && 'absolute inset-x-0 bottom-0 z-20',
               )}
             >
               <Roundtable
+                shortcutsDisabled={flashcardsOpen}
                 mode={mode}
                 initialParticipants={participants}
                 playbackView={playbackView}
@@ -2009,7 +2077,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 controlsVisible={controlsVisible}
                 onTogglePresentation={togglePresentation}
                 onPresentationInteractionChange={setIsPresentationInteractionActive}
-                fullscreenContainerRef={stageRef}
+                fullscreenContainerRef={fullscreenRef}
                 showElementReference={showElementReference}
                 canPickSlideElement={canPickElement}
                 elementPickActive={elementPickActive}
@@ -2040,7 +2108,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         {/* Chat Area — playback / autonomous always renders it here; Pro
           (edit) mode unmounts this whole PlaybackChromeRoot, so the
           edit branch has no chat. */}
-        <div className="flex shrink-0">
+        <div className={cn('shrink-0', flashcardsOpen ? 'hidden' : 'flex')}>
           <ChatArea
             ref={chatAreaRef}
             width={chatAreaWidth}
@@ -2121,7 +2189,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           }}
         >
           <AlertDialogContent
-            container={isPresenting ? stageRef.current : undefined}
+            container={isPresenting ? fullscreenRef.current : undefined}
             className="max-w-sm rounded-2xl p-0 overflow-hidden border-0 shadow-[0_25px_60px_-12px_rgba(0,0,0,0.15)] dark:shadow-[0_25px_60px_-12px_rgba(0,0,0,0.5)]"
           >
             <VisuallyHidden.Root>

@@ -141,7 +141,8 @@
     "materialUnavailable": "Este material ya no está disponible. Quítalo y vuelve a adjuntar el archivo."
   },
   "export": {
-    "pptx": "Exportar PPTX",
+    "pptx": "Descargar PowerPoint",
+    "downloads": "Descargas",
     "resourcePack": "Exportar paquete de recursos",
     "resourcePackDesc": "PPTX + páginas interactivas",
     "withPlaceholders": "Con diapositivas de marcador (recomendado)",
@@ -403,7 +404,24 @@
     "stopListening": "Detener grabación"
   },
   "stage": {
-    "currentScene": "Escena actual",
+    "currentScene": "Página actual",
+    "backToCourses": "Volver a los cursos",
+    "backToCandidateReview": "Volver a la revisión de borradores",
+    "courseSections": "Secciones del curso",
+    "hideCourseSections": "Ocultar la navegación del curso",
+    "toggleCourseNavigation": "Mostrar u ocultar la navegación del curso",
+    "previousClassroomPage": "Página anterior del aula",
+    "nextClassroomPage": "Siguiente página del aula",
+    "previousSlide": "Diapositiva anterior",
+    "nextSlide": "Siguiente diapositiva",
+    "sections": {
+      "slides": "Diapositivas",
+      "activities": "Mapa y actividades",
+      "flashcards": "Tarjetas de estudio",
+      "practice": "Práctica",
+      "assessment": "Evaluación",
+      "assessorPack": "Material para evaluadores"
+    },
     "generating": "Generando...",
     "paused": "En pausa",
     "generationFailed": "Falló la generación",
@@ -895,6 +913,9 @@
     "retry": "Reintentar"
   },
   "roundtable": {
+    "classroomPanel": "Panel del aula",
+    "hidePanel": "Ocultar panel del aula",
+    "showPanel": "Mostrar panel del aula",
     "teacher": "DOCENTE",
     "you": "TÚ",
     "inputPlaceholder": "Escribe tu mensaje...",

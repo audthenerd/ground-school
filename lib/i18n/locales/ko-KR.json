@@ -141,7 +141,8 @@
     "materialUnavailable": "이 자료는 더 이상 사용할 수 없습니다. 제거한 뒤 파일을 다시 첨부하세요."
   },
   "export": {
-    "pptx": "PPTX 내보내기",
+    "pptx": "PowerPoint 다운로드",
+    "downloads": "다운로드",
     "resourcePack": "리소스 팩 내보내기",
     "resourcePackDesc": "PPTX + 인터랙티브 페이지",
     "withPlaceholders": "자리표시 슬라이드 포함 (권장)",
@@ -403,7 +404,24 @@
     "stopListening": "녹음 중단"
   },
   "stage": {
-    "currentScene": "현재 장면",
+    "currentScene": "현재 페이지",
+    "backToCourses": "과정 목록으로 돌아가기",
+    "backToCandidateReview": "초안 검토로 돌아가기",
+    "courseSections": "과정 섹션",
+    "hideCourseSections": "과정 탐색 숨기기",
+    "toggleCourseNavigation": "과정 탐색 표시 전환",
+    "previousClassroomPage": "이전 강의실 페이지",
+    "nextClassroomPage": "다음 강의실 페이지",
+    "previousSlide": "이전 슬라이드",
+    "nextSlide": "다음 슬라이드",
+    "sections": {
+      "slides": "슬라이드",
+      "activities": "지도 및 활동",
+      "flashcards": "플래시카드",
+      "practice": "연습",
+      "assessment": "평가",
+      "assessorPack": "평가자 자료"
+    },
     "generating": "생성 중...",
     "paused": "일시정지됨",
     "generationFailed": "생성 실패",
@@ -895,6 +913,9 @@
     "retry": "다시 풀기"
   },
   "roundtable": {
+    "classroomPanel": "강의실 패널",
+    "hidePanel": "강의실 패널 숨기기",
+    "showPanel": "강의실 패널 표시",
     "teacher": "선생님",
     "you": "나",
     "inputPlaceholder": "메시지를 입력하세요...",

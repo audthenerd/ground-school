@@ -34,8 +34,8 @@ import {
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
-
-type AssessmentLevel = 'L1' | 'L2' | 'L3';
+import { isAssessmentLevel, type AssessmentLevel } from '@/lib/ground-school/assessment-level';
+import { curriculumPreviewHref } from '@/lib/workbench/classroom-exit';
 
 interface CandidateActivityLine {
   ts: string;
@@ -125,6 +125,11 @@ export default function AdminCurriculumPage() {
 
   const hasGenerating =
     overview?.candidates.some((candidate) => candidate.status === 'generating') ?? false;
+
+  useEffect(() => {
+    const level = new URLSearchParams(window.location.search).get('level');
+    if (isAssessmentLevel(level)) setSelectedLevel(level);
+  }, []);
 
   const load = useCallback(
     async (options?: { includePrompts?: boolean }) => {
@@ -322,8 +327,7 @@ export default function AdminCurriculumPage() {
     }
   };
 
-  const classroomPreviewHref = (stageId: string) =>
-    `/classroom/${encodeURIComponent(stageId)}?fresh=1`;
+  const classroomPreviewHref = (stageId: string) => curriculumPreviewHref(stageId, selectedLevel);
 
   if (authStatus === 'loading' || (authStatus === 'ready' && !isAdmin && loading)) {
     return (
@@ -633,7 +637,10 @@ export default function AdminCurriculumPage() {
               )}
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-[#dce3ec] bg-white">
+            <section
+              id="candidate-review"
+              className="overflow-hidden rounded-2xl border border-[#dce3ec] bg-white"
+            >
               <div className="flex items-center justify-between border-b border-[#e5eaf0] px-5 py-4 md:px-6">
                 <div>
                   <h3 className="text-base font-semibold">Candidate review</h3>

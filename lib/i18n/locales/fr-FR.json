@@ -141,7 +141,8 @@
     "materialUnavailable": "Ce support n'est plus disponible. Retirez-le et joignez à nouveau le fichier."
   },
   "export": {
-    "pptx": "Exporter en PPTX",
+    "pptx": "Télécharger PowerPoint",
+    "downloads": "Téléchargements",
     "resourcePack": "Exporter le pack de ressources",
     "resourcePackDesc": "PPTX + pages interactives",
     "withPlaceholders": "Avec diapositives de remplacement (recommandé)",
@@ -403,7 +404,24 @@
     "stopListening": "Arrêter l’enregistrement"
   },
   "stage": {
-    "currentScene": "Scène actuelle",
+    "currentScene": "Page actuelle",
+    "backToCourses": "Retour aux cours",
+    "backToCandidateReview": "Retour à la révision des brouillons",
+    "courseSections": "Sections du cours",
+    "hideCourseSections": "Masquer la navigation du cours",
+    "toggleCourseNavigation": "Afficher ou masquer la navigation du cours",
+    "previousClassroomPage": "Page précédente du cours",
+    "nextClassroomPage": "Page suivante du cours",
+    "previousSlide": "Diapositive précédente",
+    "nextSlide": "Diapositive suivante",
+    "sections": {
+      "slides": "Diapositives",
+      "activities": "Carte et activités",
+      "flashcards": "Cartes mémoire",
+      "practice": "Entraînement",
+      "assessment": "Évaluation",
+      "assessorPack": "Dossier de l’évaluateur"
+    },
     "generating": "Génération…",
     "paused": "En pause",
     "generationFailed": "Échec de la génération",
@@ -895,6 +913,9 @@
     "retry": "Recommencer"
   },
   "roundtable": {
+    "classroomPanel": "Panneau de classe",
+    "hidePanel": "Masquer le panneau de classe",
+    "showPanel": "Afficher le panneau de classe",
     "teacher": "PROFESSEUR",
     "you": "VOUS",
     "inputPlaceholder": "Saisissez votre message…",

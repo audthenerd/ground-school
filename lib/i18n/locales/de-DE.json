@@ -141,7 +141,8 @@
     "materialUnavailable": "Dieses Material ist nicht mehr verfügbar. Entferne es und hänge die Datei erneut an."
   },
   "export": {
-    "pptx": "PPTX exportieren",
+    "pptx": "PowerPoint herunterladen",
+    "downloads": "Downloads",
     "resourcePack": "Ressourcenpaket exportieren",
     "resourcePackDesc": "PPTX + interaktive Seiten",
     "withPlaceholders": "Mit Platzhalterfolien (empfohlen)",
@@ -403,7 +404,24 @@
     "stopListening": "Aufnahme beenden"
   },
   "stage": {
-    "currentScene": "Aktuelle Szene",
+    "currentScene": "Aktuelle Seite",
+    "backToCourses": "Zurück zu den Kursen",
+    "backToCandidateReview": "Zurück zur Entwurfsprüfung",
+    "courseSections": "Kursabschnitte",
+    "hideCourseSections": "Kursnavigation ausblenden",
+    "toggleCourseNavigation": "Kursnavigation umschalten",
+    "previousClassroomPage": "Vorherige Kursseite",
+    "nextClassroomPage": "Nächste Kursseite",
+    "previousSlide": "Vorherige Folie",
+    "nextSlide": "Nächste Folie",
+    "sections": {
+      "slides": "Folien",
+      "activities": "Karte und Aktivitäten",
+      "flashcards": "Lernkarten",
+      "practice": "Übung",
+      "assessment": "Bewertung",
+      "assessorPack": "Unterlagen für Prüfende"
+    },
     "generating": "Wird generiert...",
     "paused": "Pausiert",
     "generationFailed": "Generierung fehlgeschlagen",
@@ -895,6 +913,9 @@
     "retry": "Erneut versuchen"
   },
   "roundtable": {
+    "classroomPanel": "Kursbereich",
+    "hidePanel": "Kursbereich ausblenden",
+    "showPanel": "Kursbereich anzeigen",
     "teacher": "LEHRKRAFT",
     "you": "DU",
     "inputPlaceholder": "Gib deine Nachricht ein...",
