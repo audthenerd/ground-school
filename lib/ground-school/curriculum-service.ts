@@ -31,6 +31,10 @@ import {
   resolveCurriculumLlmModel,
   type CurriculumModelOption,
 } from '@/lib/ground-school/curriculum-models';
+import {
+  summarizeCandidateActivity,
+  type CandidateActivityLine,
+} from '@/lib/ground-school/candidate-progress';
 import { buildSortieRequirement } from '@/lib/ground-school/sortie-briefing';
 import { createLogger } from '@/lib/logger';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
@@ -39,13 +43,14 @@ import { startGenerationRun, startRefusal } from '@/lib/server/generation/run/st
 import {
   discardGenerationRun,
   readGenerationRun,
+  readGenerationRunEvents,
   RunCommandConflictError,
 } from '@/lib/server/generation/run/store';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
 import { requiredModelRefusal } from '@/lib/server/generate-classroom-job';
 
 export { CURRICULUM_SLOT_RSAF_COMMANDS, CurriculumApproveError, CurriculumDeleteError };
-export type { CurriculumSlot };
+export type { CurriculumSlot, CandidateActivityLine };
 
 const log = createLogger('CurriculumService');
 
@@ -60,9 +65,17 @@ export interface CurriculumCandidateView {
   status: CurriculumCandidateRow['status'];
   assessmentLevel: AssessmentLevel;
   runState: string | null;
+  /** Current run step id (e.g. `outline`, `agents`, `scene:2:content`), when known. */
+  step: string | null;
   scenesCompleted: number | null;
   scenesTotal: number | null;
   outlineTitle: string | null;
+  /** Why a failed/paused run stopped, when the generation run recorded one. */
+  errorMessage: string | null;
+  /** Last time the generation run row advanced (ISO), when known. */
+  runUpdatedAt: string | null;
+  /** Recent step/retry/failure lines from the run event log. */
+  activity: CandidateActivityLine[];
 }
 
 export interface CurriculumReleaseView {
@@ -97,6 +110,25 @@ function releaseView(row: CurriculumReleaseRow): CurriculumReleaseView {
   };
 }
 
+async function loadCandidateActivity(
+  runId: string,
+  seq: number,
+  status: CurriculumCandidateRow['status'],
+): Promise<CandidateActivityLine[]> {
+  // Generating / failed / ready all get a trailing event window for the admin
+  // diagnostics panel. Superseded rows skip the run read entirely upstream.
+  if (status !== 'generating' && status !== 'failed' && status !== 'ready') return [];
+  // Read a trailing window of the event log (seq is the last event).
+  const afterSeq = Math.max(0, seq - 80);
+  try {
+    const events = await readGenerationRunEvents(runId, afterSeq, 80);
+    return summarizeCandidateActivity(events, 12);
+  } catch (error) {
+    log.warn(`Failed to read generation run activity for ${runId}`, error);
+    return [];
+  }
+}
+
 async function syncCandidateFromRun(
   candidate: CurriculumCandidateRow,
   ownerId: string,
@@ -113,9 +145,13 @@ async function syncCandidateFromRun(
       status: candidate.status,
       assessmentLevel: candidate.assessmentLevel,
       runState: null,
+      step: null,
       scenesCompleted: null,
       scenesTotal: null,
       outlineTitle: null,
+      errorMessage: null,
+      runUpdatedAt: null,
+      activity: [],
     };
   }
 
@@ -138,6 +174,8 @@ async function syncCandidateFromRun(
     }
   }
 
+  const activity = run ? await loadCandidateActivity(run.id, run.seq, status) : [];
+
   return {
     id: candidate.id,
     slot: candidate.slot,
@@ -149,9 +187,13 @@ async function syncCandidateFromRun(
     status,
     assessmentLevel: candidate.assessmentLevel,
     runState: run?.state ?? null,
+    step: run?.step ?? null,
     scenesCompleted: run?.progress.scenesCompleted ?? null,
     scenesTotal: run?.progress.scenesTotal ?? null,
     outlineTitle: run?.outline?.courseTitle ?? run?.outline?.outlines?.[0]?.title ?? null,
+    errorMessage: run?.error?.message?.trim() ? run.error.message.trim() : null,
+    runUpdatedAt: run?.updatedAt ?? null,
+    activity,
   };
 }
 
@@ -188,7 +230,7 @@ export async function createCurriculumCandidates(input: {
   model?: string;
   assessmentLevel?: AssessmentLevel;
 }): Promise<{ candidates: CurriculumCandidateView[]; model: string | null; level: AssessmentLevel }> {
-  const count = Math.min(Math.max(input.count ?? 3, 1), 5);
+  const count = Math.min(Math.max(input.count ?? 2, 1), 5);
   const level = parseAssessmentLevel(input.assessmentLevel, 'L1');
   const { ownerId } = input.principal;
 
