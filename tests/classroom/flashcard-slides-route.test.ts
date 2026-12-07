@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/admin/flashcards/slides/route';
+import { GET } from '@/app/api/stages/[id]/flashcards/route';
+import { buildClassroomFlashcardDeck } from '@/lib/server/classroom-flashcard-deck';
 import { flashcardSlideText } from '@/lib/server/flashcard-slide-sources';
 import type { AppScene } from '@/lib/types/stage';
 
@@ -8,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   isAdmin: vi.fn(),
   getStore: vi.fn(),
   loadDocument: vi.fn(),
+  readClassroomFlashcards: vi.fn(),
 }));
 vi.mock('@/lib/server/identity/with-owner', () => ({
   withRequestOwner: (
@@ -21,6 +24,10 @@ vi.mock('@/lib/server/identity/require-admin', () => ({
 }));
 vi.mock('@/lib/server/agent-runtime/owner-scoped-documents', () => ({
   getOwnerScopedDocumentStore: mocks.getStore,
+}));
+
+vi.mock('@/lib/config/feature-flags', () => ({
+  isServerPersistenceConfigured: () => true,
 }));
 
 const stageId = 'synthetic-garden-classroom';
@@ -67,7 +74,10 @@ describe('local slide flashcards', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.isAdmin.mockReturnValue(true);
-    mocks.getStore.mockResolvedValue({ loadDocument: mocks.loadDocument });
+    mocks.getStore.mockResolvedValue({
+      loadDocument: mocks.loadDocument,
+      readClassroomFlashcards: mocks.readClassroomFlashcards,
+    });
     mocks.loadDocument.mockResolvedValue({ scenes: [first, second] });
   });
 
@@ -192,5 +202,125 @@ describe('local slide flashcards', () => {
     mocks.isAdmin.mockReturnValue(false);
     expect((await POST(request())).status).toBe(403);
     expect(mocks.getStore).not.toHaveBeenCalled();
+  });
+});
+
+const multipleFacts = slide(
+  'compost',
+  0,
+  'Garden soil',
+  '<p>Compost improves sandy soil structure.</p>' +
+    '<p>Mulch reduces water loss from soil.</p>' +
+    '<p>Definition of humus: the decayed organic material in soil.</p>',
+);
+
+describe('shared classroom flashcard deck', () => {
+  const readDeck = () =>
+    GET(new NextRequest('http://localhost/api/stages/' + stageId + '/flashcards'), {
+      params: Promise.resolve({ id: stageId }),
+    });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('OPENMAIC_FLASHCARD_OLLAMA_MODEL', '');
+    mocks.getStore.mockResolvedValue({ readClassroomFlashcards: mocks.readClassroomFlashcards });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('returns the persisted deck via the authorized classroom store for a non-admin', async () => {
+    mocks.isAdmin.mockReturnValue(false);
+    const deck = await buildClassroomFlashcardDeck([multipleFacts], new AbortController().signal);
+    mocks.readClassroomFlashcards.mockResolvedValue({ deck });
+    const response = await readDeck();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ deck });
+    expect(mocks.readClassroomFlashcards).toHaveBeenCalledWith(stageId);
+    expect(mocks.isAdmin).not.toHaveBeenCalled();
+  });
+
+  it('automatically returns multiple distinct cards from the same slide for legacy classrooms', async () => {
+    mocks.readClassroomFlashcards.mockResolvedValue({ document: { scenes: [multipleFacts] } });
+    const response = await readDeck();
+    const { deck } = await response.json();
+    expect(deck.method).toBe('slide-text');
+    expect(deck.cards.map(({ question }: { question: string }) => question)).toEqual([
+      'What improves sandy soil structure?',
+      'What reduces water loss from soil?',
+      'Which term refers to the decayed organic material in soil?',
+    ]);
+    expect(new Set(deck.cards.map(({ id }: { id: string }) => id)).size).toBe(3);
+  });
+
+  it('reports a running classroom without exposing an unfinished deck', async () => {
+    mocks.readClassroomFlashcards.mockResolvedValue({
+      document: {
+        scenes: [multipleFacts],
+        outline: { generationComplete: false, producer: 'server-job' },
+      },
+    });
+    expect(await (await readDeck()).json()).toEqual({ pending: true });
+    mocks.readClassroomFlashcards.mockResolvedValue(null);
+    expect((await readDeck()).status).toBe(404);
+  });
+
+  it('sends only to a loopback Ollama with cloud disabled and verifies every cited excerpt', async () => {
+    vi.stubEnv('OPENMAIC_FLASHCARD_OLLAMA_MODEL', 'synthetic-model');
+    const modelResponse = [
+      {
+        sourceId: 'water',
+        question: 'At which time is watering recommended?',
+        answer: 'In the morning.',
+        excerpt: 'Answer: In the morning.',
+      },
+      {
+        sourceId: 'water',
+        question: 'What should be watered in the morning?',
+        answer: 'young plants',
+        excerpt: 'When should you water young plants?',
+      },
+      {
+        sourceId: 'other',
+        question: 'What is invented?',
+        answer: 'A guess',
+        excerpt: 'A guess for the answer.',
+      },
+    ];
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ disabled: true }))
+      .mockResolvedValueOnce(Response.json({ response: JSON.stringify({ cards: modelResponse }) }));
+    vi.stubGlobal('fetch', fetch);
+
+    const deck = await buildClassroomFlashcardDeck([second], new AbortController().signal);
+    expect(deck.method).toBe('ai');
+    expect(deck.cards.map(({ question }) => question)).toEqual(
+      modelResponse.slice(0, 2).map(({ question }) => question),
+    );
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      'http://127.0.0.1:11434/api/v1/cloud',
+      expect.objectContaining({ redirect: 'error' }),
+    );
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      'http://127.0.0.1:11434/api/generate',
+      expect.objectContaining({ redirect: 'error' }),
+    );
+  });
+
+  it('keeps the fallback when the local server has cloud enabled', async () => {
+    vi.stubEnv('OPENMAIC_FLASHCARD_OLLAMA_MODEL', 'synthetic-model');
+    const fetch = vi.fn().mockResolvedValue(Response.json({ disabled: false }));
+    vi.stubGlobal('fetch', fetch);
+
+    const deck = await buildClassroomFlashcardDeck([multipleFacts], new AbortController().signal);
+    expect(deck.method).toBe('slide-text');
+    expect(deck.cards).toHaveLength(3);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 });

@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
-import { flashcardFromSlide, flashcardSlideText } from '@/lib/server/flashcard-slide-sources';
+import { collectFlashcardSlides, slideTextDeck } from '@/lib/server/flashcard-slide-sources';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
@@ -27,11 +27,7 @@ export async function POST(request: NextRequest) {
       if (!document) return fail(404, 'classroom_not_found');
 
       const slides = document.scenes.filter((scene) => scene.type === 'slide');
-      const cards = slides.flatMap((scene) => {
-        const source = flashcardSlideText(scene);
-        const card = source && flashcardFromSlide(source);
-        return card ? [card] : [];
-      });
+      const { cards } = slideTextDeck(collectFlashcardSlides(slides));
       if (cards.length === 0) return fail(422, 'no_recall_cards');
       return NextResponse.json({ cards, slideCount: slides.length }, { headers });
     } catch {

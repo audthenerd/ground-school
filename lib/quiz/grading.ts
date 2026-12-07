@@ -86,7 +86,7 @@ export function gradeChoiceQuestions(
         correct,
         status: correct ? ('correct' as const) : ('incorrect' as const),
         earned: correct ? pts : 0,
-        bloomsLevel: q.bloomsLevel,
+        ...(q.bloomsLevel ? { bloomsLevel: q.bloomsLevel } : {}),
       };
     });
 }

@@ -25,6 +25,16 @@ describe('gradeChoiceQuestions', () => {
     expect(results[0]).toMatchObject({ questionId: 'q1', correct: true, earned: 1 });
   });
 
+  it('omits missing Bloom levels from persisted results and keeps existing ones', () => {
+    const [unclassified, classified] = gradeChoiceQuestions(
+      [q({}), q({ id: 'q2', bloomsLevel: 'remember' })],
+      { q1: 'a', q2: 'a' },
+    );
+
+    expect(unclassified).not.toHaveProperty('bloomsLevel');
+    expect(classified).toHaveProperty('bloomsLevel', 'remember');
+  });
+
   it('scores an incorrect single-choice answer', () => {
     const results = gradeChoiceQuestions([q({})], { q1: 'b' });
     expect(results[0]).toMatchObject({ correct: false, earned: 0 });

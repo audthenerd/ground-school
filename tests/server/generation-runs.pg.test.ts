@@ -362,7 +362,25 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     const { services, calls } = fakeServices({
       sceneActions: async (owner, input, ctx) => {
         if (input.outline.id === 'o3') midway = await readGenerationRunEvents(run.id, 0);
-        return base.services.sceneActions(owner, input, ctx);
+        const result = await base.services.sceneActions(owner, input, ctx);
+        const scene: Scene = result.scene;
+        if (input.outline.id === 'o1' && scene.content.type === 'slide') {
+          scene.content.canvas.elements.push({
+            id: 'synthetic-facts',
+            type: 'text',
+            content:
+              '<p>Compost improves sandy soil structure.</p><p>Mulch reduces water loss.</p>',
+            left: 20,
+            top: 20,
+            width: 500,
+            height: 100,
+            rotate: 0,
+            defaultFontName: 'Inter',
+            defaultColor: '#000',
+            textType: 'content',
+          });
+        }
+        return result;
       },
     });
     calls.sceneActions = base.calls.sceneActions;
@@ -526,6 +544,21 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
       [stageId],
     );
     expect(meta.rows).toEqual([{ owner_id: OWNER, generation_complete: true }]);
+    const shared = await documentStore(OWNER).readClassroomFlashcards(stageId);
+    expect(shared).toMatchObject({
+      deck: {
+        method: 'slide-text',
+        cards: [
+          {
+            sourceId: 'scene-o1',
+            question: 'What improves sandy soil structure?',
+            answer: 'Compost',
+          },
+          { sourceId: 'scene-o1', question: 'What reduces water loss?', answer: 'Mulch' },
+        ],
+      },
+    });
+    expect(await documentStore(OTHER).readClassroomFlashcards(stageId)).toEqual(shared);
 
     // The course appeared with the first scene, and scenes followed in order.
     const tail = midway.filter(

@@ -56,14 +56,15 @@ export function SceneSidebar({
   const searchParams = useSearchParams();
   const { stage, scenes, currentSceneId, setCurrentSceneId, generatingOutlines, generationStatus } =
     useStageStore();
-  const fromCurriculum = searchParams.get('from') === 'curriculum';
-  const previewLevel = searchParams.get('level');
+  const source = searchParams.get('from');
+  const fromCurriculum = source === 'curriculum' || source === 'curriculum-release';
+  const curriculumLevel = searchParams.get('level');
   const pack = scenes.find((scene) => scene.content.type === 'probe_pack')?.content;
   const level =
     pack?.type === 'probe_pack'
       ? pack.assessmentLevel
-      : fromCurriculum && isAssessmentLevel(previewLevel)
-        ? previewLevel
+      : fromCurriculum && isAssessmentLevel(curriculumLevel)
+        ? curriculumLevel
         : scenes.some((scene) => scene.type === 'quiz' && /\bpractice\b/i.test(scene.title))
           ? 'L2'
           : 'L1';

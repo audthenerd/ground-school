@@ -72,7 +72,7 @@ test.describe('Admin curriculum', () => {
     await expect(page.getByTestId('admin-live-release')).toContainText('stage-ready');
 
     await page.getByTestId('admin-generate-candidates').click();
-    await expect.poll(() => admin.generateCalls.length).toBe(1);
+    await expect.poll(() => admin.generateCalls).toMatchObject([{ count: 1, level: 'L1' }]);
     await expect(page.getByTestId(/admin-candidate-cand-/)).toHaveCount(2);
 
     page.once('dialog', (dialog) => dialog.accept());

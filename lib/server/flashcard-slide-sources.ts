@@ -1,6 +1,6 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
 import type { TextType } from '@openmaic/dsl';
-import type { Flashcard } from '@/lib/classroom/flashcards';
+import type { Flashcard, FlashcardDeck } from '@/lib/classroom/flashcards';
 import type { AppScene } from '@/lib/types/stage';
 
 const MAX_SLIDE_CHARS = 4000;
@@ -57,7 +57,7 @@ export function flashcardSlideText(scene: AppScene) {
     : null;
 }
 
-type SlideSource = NonNullable<ReturnType<typeof flashcardSlideText>>;
+export type SlideSource = NonNullable<ReturnType<typeof flashcardSlideText>>;
 
 const QUIZ_REFERENCE = /\bQ\d{2,}\b|\(\s*unlocks?\b/iu;
 const CONTEXT_DEPENDENT_SUBJECT =
@@ -66,21 +66,26 @@ const QUALIFIED_SUBJECT =
   /\b(?:not|never|only|rarely|sometimes|often|usually|can|could|may|might|should|must|would)\b/iu;
 
 /** Build recall questions only when the slide supplies a clear, standalone answer. */
-export function flashcardFromSlide(source: SlideSource): Flashcard | null {
-  const card = (question: string, answer: string, excerpt: string): Flashcard => ({
-    id: source.id,
-    question,
-    answer,
-    sourceId: source.id,
-    slideSource: { title: source.title, excerpt },
-  });
+function* cardsFromSlide(source: SlideSource): Generator<Flashcard> {
+  let index = 0;
+  const card = (question: string, answer: string, excerpt: string): Flashcard => {
+    const id = index === 0 ? source.id : JSON.stringify([source.id, index]);
+    index += 1;
+    return {
+      id,
+      question,
+      answer,
+      sourceId: source.id,
+      slideSource: { title: source.title, excerpt },
+    };
+  };
 
   const lines = source.text.split('\n');
   for (const [index, line] of lines.entries()) {
     const question = line.match(/^(?:question|q):\s*(.{8,200}\?)$/iu)?.[1];
     const answer = lines[index + 1]?.match(/^(?:answer|a):\s*(.{2,240})$/iu)?.[1];
     if (question && answer && !QUIZ_REFERENCE.test(question) && !QUIZ_REFERENCE.test(answer)) {
-      return card(question, answer, [line, lines[index + 1]].join('\n'));
+      yield card(question, answer, [line, lines[index + 1]].join('\n'));
     }
   }
 
@@ -89,25 +94,64 @@ export function flashcardFromSlide(source: SlideSource): Flashcard | null {
     const fact = excerpt.replace(/^[•–-]\s+/u, '').replace(/\.$/u, '');
     if (/[?:;!]$|^[\d\s]|\s[&/]\s/u.test(fact) || fact === source.title) continue;
 
+    const definitionLabel = fact.match(
+      /^(?:definition of|meaning of) ([^,.!?:;()]{2,56}):\s+(.{12,180})$/iu,
+    );
+    if (definitionLabel) {
+      yield card('Which term refers to ' + definitionLabel[2] + '?', definitionLabel[1], excerpt);
+      continue;
+    }
+
     const definition = fact.match(
       /^([^,.!?:;()]{2,80}?) (?:means|refers to|(?:is|are)(?= (?:an?|the) )) (.{5,180})$/iu,
     );
     const purpose = fact.match(/^([^,.!?:;()]{2,80}?) (?:is|are) used to (.{5,180})$/iu);
     const effect = fact.match(
-      /^([^,.!?:;()]{2,80}?) (improves?|reduces?|increases?|causes?|prevents?|supports?|helps?|produces?|requires?|contains?|absorbs?|stores?) (.{5,180})$/iu,
+      /^([^,.!?:;()]{2,80}?) (improves?|reduces?|increases?|causes?|prevents?|supports?|helps?|produces?|requires?|contains?|absorbs?|stores?|includes?|provides?|reflects?|describes?|uses?) (.{5,180})$/iu,
     );
     const subject = (definition ?? purpose ?? effect)?.[1];
     if (!subject || CONTEXT_DEPENDENT_SUBJECT.test(subject) || QUALIFIED_SUBJECT.test(subject)) {
       continue;
     }
 
-    if (definition) return card('Which term refers to ' + definition[2] + '?', subject, excerpt);
-    if (purpose) return card('What is used to ' + purpose[2] + '?', subject, excerpt);
-    if (effect) {
+    if (definition) yield card('Which term refers to ' + definition[2] + '?', subject, excerpt);
+    else if (purpose) yield card('What is used to ' + purpose[2] + '?', subject, excerpt);
+    else if (effect) {
       const verb = effect[2].toLowerCase();
       const singularVerb = verb.endsWith('s') ? verb : verb + 's';
-      return card('What ' + singularVerb + ' ' + effect[3] + '?', subject, excerpt);
+      yield card('What ' + singularVerb + ' ' + effect[3] + '?', subject, excerpt);
     }
   }
-  return null;
+}
+
+export function collectFlashcardSlides(scenes: readonly AppScene[]): SlideSource[] {
+  return scenes.map(flashcardSlideText).filter((source) => source !== null);
+}
+
+const MAX_CARDS_PER_DECK = 18;
+const MAX_CARDS_PER_SLIDE = 4;
+
+export function slideTextDeck(slides: readonly SlideSource[]): FlashcardDeck {
+  const questions = new Set<string>();
+  const cardsBySlide = slides.map((slide) => {
+    const cards: Flashcard[] = [];
+    for (const card of cardsFromSlide(slide)) {
+      const key = card.question.toLowerCase();
+      if (questions.has(key)) continue;
+      questions.add(key);
+      cards.push(card);
+      if (cards.length === MAX_CARDS_PER_SLIDE) break;
+    }
+    return cards;
+  });
+
+  // Give each source a turn before using another card from the same slide.
+  const cards: Flashcard[] = [];
+  for (let index = 0; index < MAX_CARDS_PER_SLIDE; index++) {
+    for (const slideCards of cardsBySlide) {
+      if (slideCards[index]) cards.push(slideCards[index]);
+      if (cards.length === MAX_CARDS_PER_DECK) return { cards, method: 'slide-text' };
+    }
+  }
+  return { cards, method: 'slide-text' };
 }

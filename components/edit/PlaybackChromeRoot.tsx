@@ -1884,6 +1884,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 key={stage?.id}
                 open={flashcardsOpen}
                 stageId={stage?.id}
+                generationComplete={generationComplete}
                 onBackToLesson={closeFlashcards}
                 onOpenSourceSlide={(sceneId) => {
                   if (!scenes.some((scene) => scene.id === sceneId && scene.type === 'slide'))
