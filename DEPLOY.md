@@ -10,11 +10,13 @@ This guide covers deploying Ground School with Docker and PostgreSQL for product
 
 ## Quick Start (Local Development)
 
+For the full onboarding path (team-shared secrets, pnpm/Corepack, pitfalls), see **[README.md](README.md)**.
+
 ```bash
 # Start the development database
 pnpm db:up
 
-# Configure environment
+# Configure environment (prefer team-shared .env.local + openmaic.yml)
 cp .env.example .env.local
 # Edit .env.local with your settings (see Configuration below)
 
