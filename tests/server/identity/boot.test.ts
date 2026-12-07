@@ -303,6 +303,26 @@ describe('owner identity validation at boot', () => {
       expect(singleUserWarnings()).toBe(0);
     });
 
+    it('registers single-user fallback after Google sessions', async () => {
+      vi.stubEnv('ACCESS_CODE', 'demo-code-that-is-long-enough');
+      vi.stubEnv('GOOGLE_OAUTH_CLIENT_ID', 'client-id');
+      vi.stubEnv('GOOGLE_OAUTH_CLIENT_SECRET', 'client-secret');
+      vi.stubEnv('AUTH_SESSION_SECRET', '0123456789abcdef0123456789abcdef');
+      vi.stubEnv('AUTH_PUBLIC_ORIGIN', 'http://localhost:3000');
+      const { register } = await import('@/instrumentation');
+
+      await expect(register()).resolves.toBeUndefined();
+
+      const { ownerAuthConfigurationForResolution } = await import(
+        '@/lib/server/identity/registry'
+      );
+      expect(ownerAuthConfigurationForResolution().methods.map(({ name }) => name)).toEqual([
+        'googleSession',
+        'singleUser',
+      ]);
+      expect(exit).not.toHaveBeenCalled();
+    });
+
     it('exits on a malformed switch', async () => {
       vi.stubEnv('ACCESS_CODE', 'demo-code-that-is-long-enough');
       vi.stubEnv('OWNER_SINGLE_USER', 'yes');

@@ -308,7 +308,9 @@ async function validateBootConfiguration(): Promise<void> {
   // failure with its stack (it is host code, not a setting).
   //
   // Google OAuth (optional): fully configured env registers the session
-  // method with anonymous fallback still on. Partial env fails boot.
+  // method with anonymous fallback still on. Preserve a configured fixed-owner
+  // method as the last method, where it serves requests without a Google
+  // session. Partial env fails boot.
   {
     const { assertGoogleAuthConfiguration, isGoogleAuthConfigured } =
       await import('@/lib/server/identity/host/google-auth-config');
@@ -316,7 +318,17 @@ async function validateBootConfiguration(): Promise<void> {
     if (isGoogleAuthConfigured()) {
       const { configureOwnerAuthentication } = await import('@/lib/server/identity');
       const { googleSessionAuthMethod } = await import('@/lib/server/identity/host/google-session');
-      configureOwnerAuthentication({ methods: [googleSessionAuthMethod] });
+      const methods = [googleSessionAuthMethod];
+      const { resolveSharedOwnerId, sharedTeamAuthMethod } =
+        await import('@/lib/server/identity/shared-team');
+      const { resolveSingleUserOwnerId, singleUserAuthMethod } =
+        await import('@/lib/server/identity/single-user');
+      if (resolveSharedOwnerId()) {
+        methods.push(sharedTeamAuthMethod());
+      } else if (resolveSingleUserOwnerId()) {
+        methods.push(singleUserAuthMethod());
+      }
+      configureOwnerAuthentication({ methods });
     }
   }
   const { validateOwnerIdentityConfiguration } = await import('@/lib/server/identity/registry');
