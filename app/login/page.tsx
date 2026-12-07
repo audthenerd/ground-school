@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * Required Google sign-in surface when OAuth is configured.
- * Middleware keeps unsigned users here; signed-in users are sent home.
+ * Middleware keeps unsigned users here; signed-in learners go home,
+ * signed-in admins go to `/admin/curriculum`.
  *
  * Auth error query params are read in an effect (not `useSearchParams`) so the
  * first client render matches SSR and avoids a Suspense/hydration mismatch.

@@ -1,3 +1,4 @@
+import { isAdminEmail } from '@/lib/server/identity/admin-emails';
 import { resolveGoogleAuthConfig } from '@/lib/server/identity/host/google-auth-config';
 import {
   clearOAuthStateCookieHeader,
@@ -42,7 +43,7 @@ function redirectTo(
 
 /**
  * `GET /api/auth/google/callback` — finish Google OAuth, set session cookie.
- * Success lands on home; failures return to `/login`.
+ * Admins land on `/admin/curriculum`; learners land on home. Failures return to `/login`.
  */
 export async function GET(request: Request): Promise<Response> {
   const config = resolveGoogleAuthConfig();
@@ -74,6 +75,10 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const profile = await exchangeCodeForProfile(config, code, stored.codeVerifier);
     const sessionCookie = sessionCookieForProfile(config, profile);
+    // Curriculum admins skip the learner home claim flow and go straight to the console.
+    if (isAdminEmail(profile.email)) {
+      return redirectTo(config.publicOrigin, '/admin/curriculum', {}, [clearState, sessionCookie]);
+    }
     return redirectTo(config.publicOrigin, '/', { auth: 'success' }, [clearState, sessionCookie]);
   } catch (err) {
     const reason =

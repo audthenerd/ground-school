@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { isAgentRuntimeConfigured, isProWorkbenchEnabled } from '@/lib/config/feature-flags';
 import { verifyAccessTokenEdge } from '@/lib/server/access-token-edge';
+import { isAdminEmail } from '@/lib/server/identity/admin-emails';
 import { verifyGoogleSessionTokenEdge } from '@/lib/server/identity/host/google-session-edge';
 import { GOOGLE_SESSION_COOKIE } from '@/lib/server/identity/host/google-session-shared';
 import {
@@ -117,7 +118,13 @@ export async function proxy(request: NextRequest) {
 
     if (pathname === '/login') {
       if (session) {
-        const dest = safeReturnPath(request.nextUrl.searchParams.get('next'));
+        const nextParam = request.nextUrl.searchParams.get('next');
+        const dest = safeReturnPath(nextParam);
+        // Default post-login landing: admins → curriculum console; others → home.
+        // Honor an explicit deep-link `?next=` so return paths still work.
+        if ((!nextParam || dest === '/') && isAdminEmail(session.email)) {
+          return NextResponse.redirect(new URL('/admin/curriculum', request.url));
+        }
         return NextResponse.redirect(new URL(dest, request.url));
       }
       // Public login page — no anonymous claim mint.
