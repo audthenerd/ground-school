@@ -40,6 +40,7 @@
  * the course ends the run in the deletion's own transaction (see the
  * owner-bound document store); a worker executing it loses its lease.
  */
+import { buildClassroomFlashcardDeck } from '@/lib/server/classroom-flashcard-deck';
 import { ModelAuthorizationError } from '@/lib/server/model-config/model-authorization';
 import { isAbortError } from '@openmaic/generation';
 import type { Queryable } from '@openmaic/storage/document/pg';
@@ -1726,6 +1727,7 @@ async function executeClaimedRun(
     });
   };
 
+  let flashcardDeck: ReturnType<typeof buildClassroomFlashcardDeck> | undefined;
   const complete = async (): Promise<void> => {
     const stageId = agents().stage.id;
     let committed: StoredRun | undefined;
@@ -1735,10 +1737,20 @@ async function executeClaimedRun(
       { type: 'completed', data: { stageId } },
       { type: 'state', data: { state: 'completed', step: null } },
     ];
+    flashcardDeck ??= buildClassroomFlashcardDeck(
+      outline().outlines.flatMap((_, index) => {
+        const result = output<NarrationOutput>(sceneStepId(index, 'narration'));
+        return result ? [result.scene] : [];
+      }),
+      signal,
+    );
+    const deck = await flashcardDeck;
+    signal.throwIfAborted();
     await completeRunCourse({
       ownerId: owner,
       lease,
       stageId,
+      flashcardDeck: deck,
       commit: async (tx) => {
         // A Retry that queued media since the pass settled is generated first.
         if (await hasMediaWorkIn(tx, run.id)) throw new MediaWorkPendingError();

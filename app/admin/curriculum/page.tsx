@@ -34,7 +34,11 @@ import {
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
-import { isAssessmentLevel, type AssessmentLevel } from '@/lib/ground-school/assessment-level';
+import {
+  DEFAULT_CURRICULUM_DRAFT_COUNT,
+  isAssessmentLevel,
+  type AssessmentLevel,
+} from '@/lib/ground-school/assessment-level';
 import { curriculumPreviewHref } from '@/lib/workbench/classroom-exit';
 
 interface CandidateActivityLine {
@@ -250,7 +254,7 @@ export default function AdminCurriculumPage() {
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          count: 2,
+          count: DEFAULT_CURRICULUM_DRAFT_COUNT,
           level: selectedLevel,
           ...(selectedModel ? { model: selectedModel } : {}),
         }),
@@ -487,7 +491,7 @@ export default function AdminCurriculumPage() {
               </div>
               <p className="mt-2 text-sm leading-6 text-slate-500">
                 {overview?.levelHelpers?.[selectedLevel] ??
-                  'Generate three classroom variations, inspect the results, then approve one for learners.'}
+                  'Generate a draft classroom, review it, then approve it for learners.'}
               </p>
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">

@@ -3,6 +3,7 @@ import {
   classroomEntryHref,
   classroomExitLabelKey,
   curriculumPreviewHref,
+  curriculumReleaseHref,
   exitClassroom,
   resolveClassroomExit,
 } from '@/lib/workbench/classroom-exit';
@@ -64,6 +65,15 @@ describe('classroom navigation metadata', () => {
   it('marks workspace entries and leaves classic entries unchanged', () => {
     expect(classroomEntryHref('course-1', true)).toBe('/classroom/course-1?from=workspace');
     expect(classroomEntryHref('course-1', false)).toBe('/classroom/course-1');
+  });
+
+  it('carries the learner curriculum level and exits back to courses', () => {
+    const classroom = new URL(curriculumReleaseHref('course-1', 'L1'), 'http://localhost');
+    expect(classroom.pathname).toBe('/classroom/course-1');
+    expect(classroom.searchParams.get('from')).toBe('curriculum-release');
+    expect(classroom.searchParams.get('level')).toBe('L1');
+    expect(resolveClassroomExit({ searchParams: classroom.searchParams }).href).toBe('/');
+    expect(classroomExitLabelKey(classroom.searchParams)).toBe('stage.backToCourses');
   });
 
   it('uses workspace copy instead of home copy for workspace exits', () => {

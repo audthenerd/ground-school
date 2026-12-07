@@ -23,6 +23,8 @@ export type BloomsLevel = (typeof BLOOMS_LEVELS)[number];
 
 export type BloomsDistribution = Partial<Record<BloomsLevel, number>>;
 
+export const DEFAULT_CURRICULUM_DRAFT_COUNT = 1;
+
 export const ASSESSMENT_LEVELS = ['L1', 'L2', 'L3'] as const;
 export type AssessmentLevel = (typeof ASSESSMENT_LEVELS)[number];
 

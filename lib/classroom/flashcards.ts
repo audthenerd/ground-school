@@ -39,6 +39,11 @@ export interface Flashcard {
   readonly slideSource?: { readonly title: string; readonly excerpt: string };
 }
 
+export interface FlashcardDeck {
+  readonly cards: readonly Flashcard[];
+  readonly method: 'ai' | 'slide-text';
+}
+
 export const SAMPLE_FLASHCARDS: readonly Flashcard[] = FLASHCARD_NOTES.map(
   ({ id, question, answer }) => ({ id, question, answer, sourceId: id }),
 );
