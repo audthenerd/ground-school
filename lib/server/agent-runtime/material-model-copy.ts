@@ -20,9 +20,12 @@ import {
 import { MEDIA_MAX_DURATION_SEC } from '@/lib/types/media-limits';
 
 type PageCopy = (typeof enUS)['workspace']['knowledgeBase'];
+type MaterialLocaleModule = {
+  default: { workspace: { knowledgeBase: PageCopy } };
+};
 
 /** One loader per supported locale: only a whitelisted code ever names a file. */
-const LOADERS: Record<Locale, () => Promise<{ default: typeof enUS }>> = {
+const LOADERS: Record<Locale, () => Promise<MaterialLocaleModule>> = {
   'zh-CN': () => import('@/lib/i18n/locales/zh-CN.json'),
   'zh-TW': () => import('@/lib/i18n/locales/zh-TW.json'),
   'en-US': () => import('@/lib/i18n/locales/en-US.json'),
