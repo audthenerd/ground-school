@@ -80,7 +80,15 @@ export async function withRouteRetry<T>(
           return await operation();
         } catch (error) {
           if (isAbortError(error)) throw error;
-          cause = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+          const base = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+          const frame =
+            error instanceof Error && error.stack
+              ? error.stack
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .find((line) => line.startsWith('at ') && !line.includes('node_modules'))
+              : undefined;
+          cause = frame ? `${base} @ ${frame.replace(/^at\s+/, '')}` : base;
           // `rethrow` still goes through RouteStatusError so the retry loop
           // sees `isRetryable: false` and the caller gets the original error.
           // Rethrowing it raw would let a "timed out" message be retried.

@@ -315,45 +315,62 @@ export async function generateSceneContent(
   // RSAF Commands sortie: seed the terminal quiz from the question bank
   // (exact wording) instead of LLM-invented stems. Distribution follows
   // assessment level (L1 R/U, L2 apply/analyze, L3 evaluate/create).
-  if (
+  const requirementText = requirements?.requirement?.trim() ?? '';
+  const sortieQuiz =
     effectiveOutline.type === 'quiz' &&
-    requirements?.requirement &&
-    isSortieRequirement(requirements.requirement)
-  ) {
-    const level = assessmentLevelFromRequirement(requirements.requirement);
-    const seed = `${effectiveOutline.id}:${effectiveOutline.order}:${level}:${requirements.requirement.length}`;
-    const questions = sampleQuizQuestionsFromBank({
-      topics: DEFAULT_SORTIE_TOPICS,
-      count: effectiveOutline.quizConfig?.questionCount ?? SORTIE_QUIZ_QUESTION_COUNT,
-      seed,
-      bloomsDistribution: quizDistributionForLevel(level),
-      allowOverflow: false,
-    });
-    if (questions.length === 0) {
-      throw new StepRefusal<SceneContentRefusal>(
-        'generation-failed',
-        `Question bank has no ${level} Bloom items for quiz: ${effectiveOutline.title}`,
-      );
-    }
-    if (questions.length < (effectiveOutline.quizConfig?.questionCount ?? SORTIE_QUIZ_QUESTION_COUNT)) {
-      log.warn(
-        `Sortie ${level} quiz undersized: ${questions.length}/${effectiveOutline.quizConfig?.questionCount ?? SORTIE_QUIZ_QUESTION_COUNT} bank items available for required Blooms`,
-      );
-    }
+    (isSortieRequirement(requirementText) || /RSAF\s+Commands/i.test(effectiveOutline.title));
+  if (effectiveOutline.type === 'quiz') {
     log.info(
-      `Seeded ${level} quiz from question bank: ${questions.length} items for "${effectiveOutline.title}"`,
+      `Quiz content path: sortieQuiz=${sortieQuiz} hasRequirement=${Boolean(requirementText)} isSortieReq=${isSortieRequirement(requirementText)}`,
     );
-    return {
-      content: { questions },
-      effectiveOutline: {
-        ...effectiveOutline,
-        quizConfig: {
-          questionCount: questions.length,
-          difficulty: effectiveOutline.quizConfig?.difficulty ?? 'medium',
-          questionTypes: effectiveOutline.quizConfig?.questionTypes ?? ['single', 'multiple'],
+  }
+  if (sortieQuiz) {
+    const level = assessmentLevelFromRequirement(requirementText || 'ASSESSMENT_LEVEL: L1');
+    const seed = `${effectiveOutline.id}:${effectiveOutline.order}:${level}:${requirementText.length}`;
+    try {
+      const questions = sampleQuizQuestionsFromBank({
+        topics: DEFAULT_SORTIE_TOPICS,
+        count: effectiveOutline.quizConfig?.questionCount ?? SORTIE_QUIZ_QUESTION_COUNT,
+        seed,
+        bloomsDistribution: quizDistributionForLevel(level),
+        allowOverflow: false,
+      });
+      if (questions.length === 0) {
+        throw new StepRefusal<SceneContentRefusal>(
+          'generation-failed',
+          `Question bank has no ${level} Bloom items for quiz: ${effectiveOutline.title}`,
+        );
+      }
+      if (
+        questions.length <
+        (effectiveOutline.quizConfig?.questionCount ?? SORTIE_QUIZ_QUESTION_COUNT)
+      ) {
+        log.warn(
+          `Sortie ${level} quiz undersized: ${questions.length}/${effectiveOutline.quizConfig?.questionCount ?? SORTIE_QUIZ_QUESTION_COUNT} bank items available for required Blooms`,
+        );
+      }
+      log.info(
+        `Seeded ${level} quiz from question bank: ${questions.length} items for "${effectiveOutline.title}"`,
+      );
+      return {
+        content: { questions },
+        effectiveOutline: {
+          ...effectiveOutline,
+          quizConfig: {
+            questionCount: questions.length,
+            difficulty: effectiveOutline.quizConfig?.difficulty ?? 'medium',
+            questionTypes: effectiveOutline.quizConfig?.questionTypes ?? ['single', 'multiple'],
+          },
         },
-      },
-    };
+      };
+    } catch (error) {
+      if (error instanceof StepRefusal) throw error;
+      log.error(
+        `Question-bank quiz seeding failed for "${effectiveOutline.title}"`,
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      throw error;
+    }
   }
 
   // L2/L3 assessor probe pack — template-filled, not LLM-invented.

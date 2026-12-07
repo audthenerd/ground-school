@@ -75,8 +75,12 @@ export function loadQuestionBank(): QuestionBankItem[] {
 }
 
 export function saveQuestionBank(items: QuestionBankItem[]): void {
-  fs.writeFileSync(bankPath(), `${JSON.stringify(items, null, 2)}\n`, 'utf-8');
-  cached = items;
+  const normalized = items.map((item) => ({
+    ...item,
+    bloomsLevel: parseBloomsLevel(item.bloomsLevel),
+  }));
+  fs.writeFileSync(bankPath(), `${JSON.stringify(normalized, null, 2)}\n`, 'utf-8');
+  cached = normalized;
 }
 
 export function listQuestionBankTopics(): string[] {
