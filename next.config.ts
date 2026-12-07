@@ -14,6 +14,12 @@ const nextConfig: NextConfig = {
       'lib/server/agent-runtime/import-pptx-worker.mjs',
       'skills/openmaic/**',
       'skills/agent-runtime/**',
+      // @openmaic/generation is externalized and reads these Markdown files
+      // relative to its installed module at runtime, so the standalone tracer
+      // cannot discover them from the package's filesystem lookups.
+      'packages/@openmaic/generation/templates/**',
+      'packages/@openmaic/generation/snippets/**',
+      'packages/@openmaic/generation/prompts-pbl/**',
       // Loaded through a runtime-only `import('undici')` (see the LLM
       // dispatcher in lib/ai/providers.ts and the Google proxy transport), so
       // the output tracer never sees it and standalone builds ship without it.
