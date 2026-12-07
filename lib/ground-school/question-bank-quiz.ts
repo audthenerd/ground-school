@@ -89,14 +89,15 @@ export function bankItemToQuizQuestion(item: QuestionBankItem): QuizQuestion {
     };
   }
 
-  const options = item.options.map((label, index) => ({
+  const rawOptions = Array.isArray(item.options) ? item.options : [];
+  const options = rawOptions.map((label, index) => ({
     label,
     value: LETTERS[index] ?? `O${index + 1}`,
   }));
 
   const answerValues: string[] = [];
   for (const part of splitMultiAnswers(item.correctAnswer)) {
-    const idx = matchOptionIndex(item.options, part);
+    const idx = matchOptionIndex(rawOptions, part);
     if (idx >= 0 && options[idx]) answerValues.push(options[idx]!.value);
   }
 
@@ -192,6 +193,9 @@ function calculateBloomsTargets(
 
 /**
  * Group items by Bloom's level.
+ * Unknown / missing levels land in the `null` bucket so a stale or
+ * un-normalized bank row cannot crash sampling with
+ * `Cannot read properties of undefined (reading 'push')`.
  */
 function groupByBloomsLevel(
   items: QuestionBankItem[],
@@ -202,7 +206,15 @@ function groupByBloomsLevel(
   }
   for (const item of items) {
     const level = item.bloomsLevel;
-    groups.get(level)!.push(item);
+    let bucket = level != null ? groups.get(level) : undefined;
+    if (!bucket) {
+      bucket = groups.get(null);
+      if (!bucket) {
+        bucket = [];
+        groups.set(null, bucket);
+      }
+    }
+    bucket.push(item);
   }
   return groups;
 }

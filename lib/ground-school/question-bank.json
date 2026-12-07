@@ -3347,7 +3347,8 @@
     "subtopic": "",
     "difficulty": "1.0",
     "status": "Draft",
-    "source": "generation"
+    "source": "generation",
+    "bloomsLevel": "remember"
   },
   {
     "id": "Q192",
@@ -3363,6 +3364,7 @@
     "subtopic": "",
     "difficulty": "1.0",
     "status": "Draft",
-    "source": "generation"
+    "source": "generation",
+    "bloomsLevel": "understand"
   }
 ]

@@ -9,6 +9,7 @@ import {
 import {
   clearQuestionBankCache,
   filterQuestionBank,
+  loadQuestionBank,
   parseQuestionBankCsv,
   type QuestionBankItem,
 } from '@/lib/ground-school/question-bank';
@@ -101,6 +102,29 @@ describe('sampleQuizQuestionsFromBank', () => {
     expect(a.map((q) => q.id)).toEqual(b.map((q) => q.id));
     expect(a.map((q) => q.id)).not.toEqual(c.map((q) => q.id));
     expect(filterQuestionBank(['RSAF Commands']).length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('does not crash when a cached bank row has an unrecognized Bloom level', () => {
+    clearQuestionBankCache();
+    const bank = loadQuestionBank();
+    const victim = bank.find((item) => item.topic === 'RSAF Commands');
+    expect(victim).toBeDefined();
+    const previous = victim!.bloomsLevel;
+    // Simulate a stale in-memory mutation that skipped parseBloomsLevel.
+    (victim as { bloomsLevel: string | null }).bloomsLevel = 'Analyse';
+    try {
+      expect(() =>
+        sampleQuizQuestionsFromBank({
+          seed: 'poisoned-blooms',
+          count: 5,
+          bloomsDistribution: { remember: 50, understand: 50 },
+          allowOverflow: false,
+        }),
+      ).not.toThrow();
+    } finally {
+      victim!.bloomsLevel = previous;
+      clearQuestionBankCache();
+    }
   });
 
   it('prefers choice questions when sampling (within Bloom level constraints)', () => {

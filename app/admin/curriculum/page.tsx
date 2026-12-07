@@ -56,6 +56,7 @@ interface CandidateView {
   scenesTotal: number | null;
   outlineTitle: string | null;
   errorMessage?: string | null;
+  errorStep?: string | null;
   createdAt: string;
   runUpdatedAt?: string | null;
   activity?: CandidateActivityLine[];
@@ -115,6 +116,7 @@ export default function AdminCurriculumPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [resumingId, setResumingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('');
@@ -298,6 +300,30 @@ export default function AdminCurriculumPage() {
       setError(err instanceof Error ? err.message : 'Failed to approve');
     } finally {
       setApprovingId(null);
+    }
+  };
+
+  const resumeCandidate = async (candidateId: string) => {
+    setResumingId(candidateId);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/curriculum/rsaf-commands/candidates/${encodeURIComponent(candidateId)}/resume`,
+        { method: 'POST', credentials: 'same-origin' },
+      );
+      if (res.status === 403) {
+        router.replace('/');
+        return;
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(body.message ?? t('admin.resumeFailed'));
+      }
+      await load({ includePrompts: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('admin.resumeFailed'));
+    } finally {
+      setResumingId(null);
     }
   };
 
@@ -727,7 +753,9 @@ export default function AdminCurriculumPage() {
                                   sideOffset={6}
                                   className="max-w-sm break-words text-left"
                                 >
-                                  {candidate.errorMessage}
+                                  {candidate.errorStep
+                                    ? `${candidate.errorStep}: ${candidate.errorMessage}`
+                                    : candidate.errorMessage}
                                 </TooltipContent>
                               </Tooltip>
                             ) : (
@@ -830,7 +858,9 @@ export default function AdminCurriculumPage() {
                                 >
                                   {candidate.errorMessage ? (
                                     <p className="mb-2 whitespace-pre-wrap break-words text-red-700">
-                                      {candidate.errorMessage}
+                                      {candidate.errorStep
+                                        ? `Failed ${candidate.errorStep}: ${candidate.errorMessage}`
+                                        : candidate.errorMessage}
                                     </p>
                                   ) : null}
                                   {activity.length > 0 ? (
@@ -879,13 +909,37 @@ export default function AdminCurriculumPage() {
                               {t('admin.manageCharacters')}
                             </Link>
                           ) : null}
+                          {candidate.status === 'failed' ? (
+                            <button
+                              type="button"
+                              data-testid={`admin-resume-candidate-${candidate.id}`}
+                              onClick={() => void resumeCandidate(candidate.id)}
+                              disabled={
+                                resumingId === candidate.id ||
+                                deletingId === candidate.id ||
+                                approvingId === candidate.id
+                              }
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#172033] px-3 text-xs font-semibold text-white transition hover:bg-[#25324a] disabled:opacity-50"
+                            >
+                              {resumingId === candidate.id ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="size-3.5" />
+                              )}
+                              {resumingId === candidate.id
+                                ? t('admin.resuming')
+                                : t('admin.resume')}
+                            </button>
+                          ) : null}
                           {candidate.status === 'ready' && !isLive ? (
                             <button
                               type="button"
                               data-testid="admin-approve"
                               onClick={() => void approve(candidate.id)}
                               disabled={
-                                approvingId === candidate.id || deletingId === candidate.id
+                                approvingId === candidate.id ||
+                                deletingId === candidate.id ||
+                                resumingId === candidate.id
                               }
                               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#172033] px-3 text-xs font-semibold text-white transition hover:bg-[#25324a] disabled:opacity-50"
                             >
@@ -904,7 +958,9 @@ export default function AdminCurriculumPage() {
                             data-testid="admin-delete-candidate"
                             onClick={() => void removeCandidate(candidate.id, isLive)}
                             disabled={
-                              deletingId === candidate.id || approvingId === candidate.id
+                              deletingId === candidate.id ||
+                              approvingId === candidate.id ||
+                              resumingId === candidate.id
                             }
                             className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                             aria-label={t('admin.delete')}

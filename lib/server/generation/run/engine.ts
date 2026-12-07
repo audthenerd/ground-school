@@ -302,6 +302,25 @@ class StepFailedError extends Error {
   }
 }
 
+/** First stack frame outside node_modules — for opaque TypeError messages. */
+function firstAppStackFrame(stack: string): string | null {
+  for (const line of stack.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('at ')) continue;
+    if (trimmed.includes('node_modules')) continue;
+    return trimmed.replace(/^at\s+/, '');
+  }
+  return null;
+}
+
+/** Attach an app stack frame to opaque `reading 'push'` TypeErrors. */
+function withPushDiagnostic(message: string, cause: unknown): string {
+  if (!/reading ['"]push['"]/.test(message)) return message;
+  if (!(cause instanceof Error) || !cause.stack) return message;
+  const frame = firstAppStackFrame(cause.stack);
+  return frame ? `${message} @ ${frame}` : message;
+}
+
 /**
  * The code a failed step is reported with: the host's classification of its
  * own error first, then the built-in one (see `runFailureCode`).
@@ -699,10 +718,11 @@ async function executeClaimedRun(
             // too) pauses the run at this scene now.
             if (isNonRetryableHostFailure(result.failed)) throw result.failed;
             // Mark the scene and go on with the others.
-            const message =
+            const rawMessage =
               result.failed instanceof Error
                 ? result.failed.message || 'The step failed'
                 : String(result.failed);
+            const message = withPushDiagnostic(rawMessage, result.failed);
             log.warn(`run ${run.id}: ${stepId} failed; continuing with the other scenes`);
             const code = failureCodeOf(result.failed);
             skippedScenes.set(step.sceneIndex, { message, ...code });
@@ -1684,20 +1704,23 @@ async function executeClaimedRun(
     };
   };
 
-  const pause = async (stepId: string, message: string, code: RunFailureCode) => {
+  const pause = async (stepId: string, message: string, code: RunFailureCode, cause?: unknown) => {
     // Content generated ahead stops before the run pauses, and so does the
     // media pass (a paused run is claimed again for the media it has left).
     prewarmAbort.abort();
     await stopLane();
+    // Opaque TypeErrors (e.g. "...reading 'push'") are useless alone — pin the
+    // first app frame so the admin activity panel shows where it blew up.
+    const recordedMessage = withPushDiagnostic(message, cause);
     await commit({
       patch: {
         state: 'paused',
         step: stepId,
-        error: { step: stepId, message, ...code },
+        error: { step: stepId, message: recordedMessage, ...code },
         releaseLease: true,
       },
       events: [
-        { type: 'step_failed', data: { step: stepId, message, ...code } },
+        { type: 'step_failed', data: { step: stepId, message: recordedMessage, ...code } },
         { type: 'state', data: { state: 'paused', step: stepId } },
       ],
     });
@@ -1891,7 +1914,7 @@ async function executeClaimedRun(
     if (error instanceof StepFailedError) {
       log.warn(`run ${run.id}: step ${error.stepId} failed; pausing`, error.cause);
       try {
-        await pause(error.stepId, error.message, failureCodeOf(error.cause));
+        await pause(error.stepId, error.message, failureCodeOf(error.cause), error.cause);
       } catch (pauseError) {
         if (isGenerationRunLeaseLostError(pauseError)) return 'interrupted';
         throw pauseError;

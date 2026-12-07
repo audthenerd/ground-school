@@ -2,6 +2,8 @@
  * Admin curriculum operations: start candidate generation runs, refresh
  * candidate status from generation runs, approve a shared release per level.
  */
+import { randomUUID } from 'node:crypto';
+
 import {
   approveCurriculumCandidate,
   CurriculumApproveError,
@@ -40,10 +42,14 @@ import { createLogger } from '@/lib/logger';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
 import { parseRunInput } from '@/lib/server/generation/run/input';
 import { startGenerationRun, startRefusal } from '@/lib/server/generation/run/start';
+import { generationRunConfig } from '@/lib/server/generation/run/config';
+import { wakeGenerationRunner } from '@/lib/server/generation/run/runner';
 import {
+  ActiveRunLimitError,
   discardGenerationRun,
   readGenerationRun,
   readGenerationRunEvents,
+  retryGenerationRun,
   RunCommandConflictError,
 } from '@/lib/server/generation/run/store';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
@@ -51,6 +57,16 @@ import { requiredModelRefusal } from '@/lib/server/generate-classroom-job';
 
 export { CURRICULUM_SLOT_RSAF_COMMANDS, CurriculumApproveError, CurriculumDeleteError };
 export type { CurriculumSlot, CandidateActivityLine };
+
+export class CurriculumResumeError extends Error {
+  constructor(
+    readonly code: 'not_found' | 'not_paused' | 'active_run_limit' | 'conflict',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'CurriculumResumeError';
+  }
+}
 
 const log = createLogger('CurriculumService');
 
@@ -72,6 +88,8 @@ export interface CurriculumCandidateView {
   outlineTitle: string | null;
   /** Why a failed/paused run stopped, when the generation run recorded one. */
   errorMessage: string | null;
+  /** Step id the run paused on (from `run.error.step`), when known. */
+  errorStep: string | null;
   /** Last time the generation run row advanced (ISO), when known. */
   runUpdatedAt: string | null;
   /** Recent step/retry/failure lines from the run event log. */
@@ -150,6 +168,7 @@ async function syncCandidateFromRun(
       scenesTotal: null,
       outlineTitle: null,
       errorMessage: null,
+      errorStep: null,
       runUpdatedAt: null,
       activity: [],
     };
@@ -192,6 +211,11 @@ async function syncCandidateFromRun(
     scenesTotal: run?.progress.scenesTotal ?? null,
     outlineTitle: run?.outline?.courseTitle ?? run?.outline?.outlines?.[0]?.title ?? null,
     errorMessage: run?.error?.message?.trim() ? run.error.message.trim() : null,
+    errorStep: run?.error?.step?.trim()
+      ? run.error.step.trim()
+      : status === 'failed' && run?.step?.trim()
+        ? run.step.trim()
+        : null,
     runUpdatedAt: run?.updatedAt ?? null,
     activity,
   };
@@ -361,4 +385,56 @@ export async function deleteCurriculumCandidate(input: {
   }
 
   return { clearedRelease, stageId };
+}
+
+/**
+ * Resume a failed/paused candidate generation run at the step it stopped on.
+ * Uses the candidate owner's run identity so an admin can retry any candidate.
+ */
+export async function resumeCurriculumCandidate(input: {
+  candidateId: string;
+}): Promise<CurriculumCandidateView> {
+  const existing = await getCurriculumCandidate(input.candidateId);
+  if (!existing || existing.slot !== CURRICULUM_SLOT_RSAF_COMMANDS) {
+    throw new CurriculumResumeError('not_found', 'Candidate not found');
+  }
+
+  const synced = await syncCandidateFromRun(existing, existing.createdBy);
+  if (synced.runState !== 'paused') {
+    throw new CurriculumResumeError(
+      'not_paused',
+      synced.runState
+        ? `Run is ${synced.runState.replaceAll('_', ' ')}, not paused`
+        : 'Generation run is not paused',
+    );
+  }
+
+  try {
+    const result = await retryGenerationRun(
+      existing.runId,
+      existing.createdBy,
+      { commandId: `curriculum-resume-${existing.id}-${randomUUID()}` },
+      { maxActiveRunsPerOwner: generationRunConfig().maxActiveRunsPerOwner },
+    );
+    if (!result) {
+      throw new CurriculumResumeError('not_found', 'Generation run not found');
+    }
+  } catch (error) {
+    if (error instanceof CurriculumResumeError) throw error;
+    if (error instanceof ActiveRunLimitError) {
+      throw new CurriculumResumeError('active_run_limit', error.message);
+    }
+    if (error instanceof RunCommandConflictError) {
+      throw new CurriculumResumeError('conflict', error.message);
+    }
+    throw error;
+  }
+
+  wakeGenerationRunner();
+  await updateCurriculumCandidate(existing.id, { status: 'generating' });
+  const refreshed = await getCurriculumCandidate(existing.id);
+  if (!refreshed) {
+    throw new CurriculumResumeError('not_found', 'Candidate not found after resume');
+  }
+  return syncCandidateFromRun(refreshed, refreshed.createdBy);
 }

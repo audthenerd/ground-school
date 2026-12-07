@@ -208,6 +208,7 @@ export class MockApi {
         scenesTotal?: number | null;
         outlineTitle?: string | null;
         errorMessage?: string | null;
+        errorStep?: string | null;
         createdAt?: string;
         runUpdatedAt?: string | null;
         activity?: Array<{ ts: string; type: string; summary: string }>;
@@ -249,6 +250,7 @@ export class MockApi {
         scenesTotal: c.scenesTotal ?? null,
         outlineTitle: c.outlineTitle ?? null,
         errorMessage: c.errorMessage ?? null,
+        errorStep: c.errorStep ?? null,
         createdAt: c.createdAt ?? new Date(0).toISOString(),
         runUpdatedAt: c.runUpdatedAt ?? c.createdAt ?? new Date(0).toISOString(),
         activity: c.activity ?? [],
@@ -310,6 +312,36 @@ export class MockApi {
           approvedAt: new Date().toISOString(),
         };
         return route.fulfill({ json: { release } });
+      }
+      const resumeMatch = path.match(
+        /^\/api\/admin\/curriculum\/rsaf-commands\/candidates\/([^/]+)\/resume$/,
+      );
+      if (resumeMatch && method === 'POST') {
+        const candidateId = decodeURIComponent(resumeMatch[1]!);
+        const index = candidates.findIndex((c) => c.id === candidateId);
+        if (index < 0) {
+          return route.fulfill({ status: 404, json: { error: 'not_found' } });
+        }
+        const current = candidates[index]!;
+        if (current.status !== 'failed') {
+          return route.fulfill({
+            status: 409,
+            json: { error: 'not_paused', message: 'Run is not paused' },
+          });
+        }
+        const resumed = {
+          ...current,
+          status: 'generating' as const,
+          runState: 'generating',
+          errorMessage: null,
+          errorStep: null,
+        };
+        candidates = [
+          ...candidates.slice(0, index),
+          resumed,
+          ...candidates.slice(index + 1),
+        ];
+        return route.fulfill({ json: { ok: true, candidate: resumed } });
       }
       const deleteMatch = path.match(
         /^\/api\/admin\/curriculum\/rsaf-commands\/candidates\/([^/]+)$/,
