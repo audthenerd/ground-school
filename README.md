@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/ground-school-mark-minimal.svg" alt="Ground School" width="96" height="96"/>
+</p>
+
 # Ground School
 
 Ground School is an interactive multi-agent classroom app for ops immersion and RSAF Commands curriculum work. It is a fork of [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC): describe a topic or attach materials, and the app generates slides, quizzes, and classroom sessions with AI teachers and peers.
