@@ -76,6 +76,7 @@ import type {
   PlaybackInteractivePickerState,
 } from '@/components/scene-renderers/InteractiveIframeHost';
 import { isCoursewareReferenceEnabled } from '@/lib/config/feature-flags';
+import { useQuizProgress } from '@/lib/classroom/use-quiz-progress';
 import {
   getSlideElementPresentation,
   getSlideElementTypeLabel,
@@ -168,6 +169,11 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const failedOutlines = useStageStore.use.failedOutlines();
     const generationComplete = useStageStore.use.generationComplete();
     const generationInterrupted = useStageStore.use.generationInterrupted();
+    const {
+      ready: quizProgressReady,
+      quizzesComplete,
+      firstIncompleteQuizId,
+    } = useQuizProgress(stage?.id, scenes);
 
     const currentScene = getCurrentScene();
     const coursewareReferenceEnabled = isCoursewareReferenceEnabled();
@@ -1204,6 +1210,19 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           setPendingSceneId(null);
           return false;
         }
+        // Course complete is a learner milestone: refuse until quizzes are reviewed.
+        // Generating pending (`hasNextPending`) stays reachable so progress UI works.
+        if (
+          targetSceneId === PENDING_SCENE_ID &&
+          generatingOutlines.length === 0 &&
+          !quizzesComplete
+        ) {
+          toast.info(t('stage.completeQuizFirst'));
+          if (firstIncompleteQuizId && firstIncompleteQuizId !== currentSceneId) {
+            setCurrentSceneId(firstIncompleteQuizId);
+          }
+          return false;
+        }
         if (isTopicActive) {
           setPendingSceneId(targetSceneId);
           return false;
@@ -1213,7 +1232,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         setCurrentSceneId(targetSceneId);
         return true;
       },
-      [currentSceneId, isTopicActive, setCurrentSceneId],
+      [
+        currentSceneId,
+        firstIncompleteQuizId,
+        generatingOutlines.length,
+        isTopicActive,
+        quizzesComplete,
+        setCurrentSceneId,
+        t,
+      ],
     );
 
     /** User confirmed scene switch via AlertDialog */
@@ -1224,6 +1251,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       sceneSwitchConfirmingRef.current = true;
       setPendingSceneId(null);
       try {
+        if (
+          targetSceneId === PENDING_SCENE_ID &&
+          generatingOutlines.length === 0 &&
+          !quizzesComplete
+        ) {
+          toast.info(t('stage.completeQuizFirst'));
+          if (firstIncompleteQuizId) setCurrentSceneId(firstIncompleteQuizId);
+          return;
+        }
         await chatAreaRef.current?.endActiveSession({ source: 'scene_switch' });
         if (requestId !== sceneSwitchRequestRef.current) return;
         doSessionCleanup();
@@ -1232,7 +1268,16 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       } finally {
         sceneSwitchConfirmingRef.current = false;
       }
-    }, [pendingSceneId, setCurrentSceneId, doSessionCleanup, showFlashcards]);
+    }, [
+      pendingSceneId,
+      setCurrentSceneId,
+      doSessionCleanup,
+      showFlashcards,
+      generatingOutlines.length,
+      quizzesComplete,
+      firstIncompleteQuizId,
+      t,
+    ]);
 
     /** User cancelled scene switch via AlertDialog */
     const cancelSceneSwitch = useCallback(() => {
@@ -1298,7 +1343,24 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const isCourseComplete =
       generationComplete ||
       (outlines.length > 0 && scenes.length === outlines.length && generatingOutlines.length === 0);
-    const canAdvanceToPendingSlot = hasNextPending || isCourseComplete;
+    // Learner-facing Course complete also requires every quiz to be reviewed.
+    const canShowCourseComplete = isCourseComplete && quizzesComplete;
+    const canAdvanceToPendingSlot = hasNextPending || canShowCourseComplete;
+
+    // Stale sessions can already sit on the completion placeholder; bounce back
+    // to the first unfinished quiz once progress has loaded.
+    useEffect(() => {
+      if (!isPendingScene || !isCourseComplete || !quizProgressReady || quizzesComplete) return;
+      if (!firstIncompleteQuizId) return;
+      setCurrentSceneId(firstIncompleteQuizId);
+    }, [
+      isPendingScene,
+      isCourseComplete,
+      quizProgressReady,
+      quizzesComplete,
+      firstIncompleteQuizId,
+      setCurrentSceneId,
+    ]);
 
     // previous scene (gated)
     const handlePreviousScene = useCallback(() => {
@@ -1786,7 +1848,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           onOpenFlashcards={mode === 'playback' && stage ? openFlashcards : undefined}
           flashcardsOpen={flashcardsOpen}
           onRetryOutline={onRetryOutline}
-          isCourseComplete={isCourseComplete}
+          isCourseComplete={canShowCourseComplete}
         />
 
         {/* Main Content Area */}
@@ -1800,7 +1862,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 flashcardsOpen
                   ? t('stage.sections.flashcards')
                   : currentScene?.title ||
-                    (isCourseComplete && isPendingScene ? t('stage.courseComplete') : '')
+                    (canShowCourseComplete && isPendingScene ? t('stage.courseComplete') : '')
               }
               mode={mode}
               proModeActive={proModeActive}
@@ -1884,7 +1946,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 onCancelElementPick={() => setElementPickActive(false)}
                 hideToolbar={mode === 'playback' || (isPresenting && !controlsVisible)}
                 isPendingScene={isPendingScene}
-                isCourseComplete={isCourseComplete}
+                isCourseComplete={canShowCourseComplete}
+                isGeneratingPending={hasNextPending}
                 isGenerationFailed={
                   isPendingScene && failedOutlines.some((f) => f.id === generatingOutlines[0]?.id)
                 }

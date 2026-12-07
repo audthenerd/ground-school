@@ -566,11 +566,13 @@ export function SceneSidebar({
                 <div
                   key="course-complete-slot"
                   onClick={() => {
+                    // Prefer the gated selector from playback chrome so Course
+                    // complete cannot open before quizzes are reviewed.
                     if (onSceneSelect) {
                       onSceneSelect(PENDING_SCENE_ID);
-                    } else {
-                      setCurrentSceneId(PENDING_SCENE_ID);
+                      return;
                     }
+                    setCurrentSceneId(PENDING_SCENE_ID);
                   }}
                   className={cn(
                     'group relative rounded-lg flex flex-col gap-1 p-1.5 transition-all duration-200 cursor-pointer hover:bg-amber-50/60 dark:hover:bg-amber-900/10',

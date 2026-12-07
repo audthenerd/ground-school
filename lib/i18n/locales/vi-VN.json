@@ -430,6 +430,7 @@
     "confirmSwitchMessage": "Đang có một chủ đề dở dang. Chuyển cảnh sẽ kết thúc chủ đề đang học. Bạn có chắc không?",
     "generatingNextPage": "Cảnh đang được tạo, vui lòng đợi…",
     "courseComplete": "Đã học xong bài",
+    "completeQuizFirst": "Hãy hoàn thành bài kiểm tra trước khi xem trang hoàn thành khóa học.",
     "fullscreen": "Toàn màn hình",
     "exitFullscreen": "Thoát toàn màn hình",
     "editCourse": "Sửa bài học",
