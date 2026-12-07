@@ -446,6 +446,7 @@
     "confirmSwitchMessage": "当前话题正在进行中，切换页面将结束当前话题。确定要切换吗？",
     "generatingNextPage": "场景正在生成，请稍候...",
     "courseComplete": "课程完成",
+    "completeQuizFirst": "请先完成测验后再查看课程完成页。",
     "fullscreen": "全屏",
     "exitFullscreen": "退出全屏",
     "editCourse": "编辑课程",

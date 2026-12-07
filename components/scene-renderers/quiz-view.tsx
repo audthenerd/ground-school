@@ -22,6 +22,7 @@ const log = createLogger('QuizView');
 import type { QuizQuestion } from '@/lib/types/stage';
 import { SpeechButton } from '@/components/audio/speech-button';
 import { reportQuizScore } from '@/lib/classroom/learner-analytics';
+import { notifyQuizProgressChanged } from '@/lib/classroom/quiz-progress';
 import { gradeChoiceQuestions, isShortAnswer, type QuestionResult } from '@/lib/quiz/grading';
 import { renderQuizMathText } from '@/lib/quiz/math-text';
 import { writeDraftRecovery } from '@/lib/quiz/persistence';
@@ -849,6 +850,7 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
       });
       setResults(ordered);
       setPhase('reviewing');
+      notifyQuizProgressChanged();
     })();
 
     return () => {
@@ -867,6 +869,7 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
         setPhase('not_started');
         setAnswers({});
         setResults([]);
+        notifyQuizProgressChanged();
         setRetrying(false);
       },
       (error) => {

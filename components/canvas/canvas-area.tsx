@@ -24,6 +24,8 @@ interface CanvasAreaProps extends CanvasToolbarProps {
   readonly hideToolbar?: boolean;
   readonly isPendingScene?: boolean;
   readonly isCourseComplete?: boolean;
+  /** True while the pending slot is a still-generating scene (not Course complete). */
+  readonly isGeneratingPending?: boolean;
   readonly isGenerationFailed?: boolean;
   readonly generationFailureMessage?: string;
   /** The pending scene will never be produced (its generation was interrupted). */
@@ -62,6 +64,7 @@ export function CanvasArea({
   hideToolbar,
   isPendingScene,
   isCourseComplete,
+  isGeneratingPending,
   isGenerationFailed,
   generationFailureMessage,
   isGenerationInterrupted,
@@ -179,7 +182,7 @@ export function CanvasArea({
                 <ClassroomCompletePageConnected />
               </motion.div>
             )}
-            {isPendingScene && !currentScene && !isCourseComplete && (
+            {isPendingScene && !currentScene && !isCourseComplete && isGeneratingPending && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}

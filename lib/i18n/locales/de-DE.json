@@ -430,6 +430,7 @@
     "confirmSwitchMessage": "Ein Thema läuft gerade. Beim Wechseln der Szene wird das aktuelle Thema beendet. Möchtest du wirklich wechseln?",
     "generatingNextPage": "Die Szene wird generiert. Bitte warten...",
     "courseComplete": "Kurs abgeschlossen",
+    "completeQuizFirst": "Schließe das Quiz ab, bevor du die Kursabschlussseite öffnest.",
     "fullscreen": "Vollbild",
     "exitFullscreen": "Vollbild beenden",
     "editCourse": "Kurs bearbeiten",

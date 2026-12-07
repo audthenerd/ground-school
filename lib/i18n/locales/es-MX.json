@@ -430,6 +430,7 @@
     "confirmSwitchMessage": "Hay un tema en curso. Cambiar de escena terminará el tema actual. ¿Quieres continuar?",
     "generatingNextPage": "La escena se está generando, espera un momento...",
     "courseComplete": "Curso completado",
+    "completeQuizFirst": "Termina el cuestionario antes de ver la página de curso completado.",
     "fullscreen": "Pantalla completa",
     "exitFullscreen": "Salir de pantalla completa",
     "editCourse": "Editar curso",
