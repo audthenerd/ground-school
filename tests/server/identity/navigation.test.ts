@@ -256,6 +256,32 @@ describe('Google login gate', () => {
     expect(response.headers.get('location')).toBe('http://localhost/classroom/x');
   });
 
+  it('sends signed-in admins from /login to /admin/curriculum by default', async () => {
+    stubGoogleAuthEnv();
+    vi.stubEnv('ADMIN_EMAILS', GOOGLE_PROFILE.email);
+    const token = createGoogleSessionToken(GOOGLE_PROFILE, GOOGLE_SESSION_SECRET);
+    const response = await proxy(
+      pageRequest('/login', {
+        cookie: `${GOOGLE_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+      }),
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('http://localhost/admin/curriculum');
+  });
+
+  it('still honors an explicit next path for signed-in admins', async () => {
+    stubGoogleAuthEnv();
+    vi.stubEnv('ADMIN_EMAILS', GOOGLE_PROFILE.email);
+    const token = createGoogleSessionToken(GOOGLE_PROFILE, GOOGLE_SESSION_SECRET);
+    const response = await proxy(
+      pageRequest('/login?next=%2Fclassroom%2Fx', {
+        cookie: `${GOOGLE_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+      }),
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('http://localhost/classroom/x');
+  });
+
   it('lets signed-in users through to the app', async () => {
     stubGoogleAuthEnv();
     const token = createGoogleSessionToken(GOOGLE_PROFILE, GOOGLE_SESSION_SECRET);

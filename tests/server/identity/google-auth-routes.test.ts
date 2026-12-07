@@ -124,6 +124,33 @@ describe('GET /api/auth/google/callback', () => {
     expect(cookies.some((value) => value.includes('Max-Age=0'))).toBe(true);
     expect(cookies.some((value) => value.startsWith(`${GOOGLE_SESSION_COOKIE}=`))).toBe(true);
   });
+
+  it('sends allowlisted admins to /admin/curriculum after a successful exchange', async () => {
+    configureGoogle();
+    vi.stubEnv('ADMIN_EMAILS', PROFILE.email);
+    const oauth = mintOAuthState();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === 'https://oauth2.googleapis.com/token') {
+          return Response.json({ access_token: 'ya29' });
+        }
+        return Response.json(PROFILE);
+      }),
+    );
+
+    const response = await callback(
+      new Request(
+        `http://localhost/api/auth/google/callback?code=abc&state=${encodeURIComponent(oauth.state)}`,
+        { headers: { cookie: cookiePair(oauthStateSetCookieHeader(oauth)) } },
+      ),
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('http://localhost:3000/admin/curriculum');
+    const cookies = response.headers.getSetCookie();
+    expect(cookies.some((value) => value.startsWith(`${GOOGLE_SESSION_COOKIE}=`))).toBe(true);
+  });
 });
 
 describe('GET /api/auth/session', () => {
@@ -145,6 +172,7 @@ describe('GET /api/auth/session', () => {
       authenticated: true,
       configured: true,
       ...PROFILE,
+      isAdmin: false,
     });
   });
 });
