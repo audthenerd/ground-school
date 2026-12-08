@@ -88,6 +88,10 @@ describe('docker-compose.yml', () => {
     );
   });
 
+  it('mounts the deployment model configuration into the app container', () => {
+    expect(app.volumes).toContain('./openmaic.yml:/app/openmaic.yml:ro');
+  });
+
   it('has no build-time persistence switch: the app is always server-backed', () => {
     expect(JSON.stringify(app.build?.args)).not.toContain('NEXT_PUBLIC_PERSISTENCE');
   });
