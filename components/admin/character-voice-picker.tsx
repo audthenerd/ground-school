@@ -5,6 +5,7 @@ import { Loader2, Search, Volume2 } from 'lucide-react';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { playBrowserTTSPreview } from '@/lib/audio/browser-tts-preview';
+import { TTS_PROVIDERS } from '@/lib/audio/constants';
 import { useSlotTTSProvidersConfig } from '@/lib/audio/use-tts-selection';
 import { VOXCPM_AUTO_VOICE_ID, VOXCPM_TTS_PROVIDER_ID } from '@/lib/audio/voxcpm';
 import { useAllVoiceProfiles } from '@/lib/audio/voxcpm-voices';
@@ -16,6 +17,10 @@ import {
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useModelSettingsView } from '@/lib/model-settings/use-model-settings';
 import { cn } from '@/lib/utils';
+
+const KOKORO_SAMPLE_VOICE_IDS = new Set(
+  TTS_PROVIDERS['lemonade-tts'].voices.map((voice) => voice.id),
+);
 
 export interface CharacterVoiceSelection {
   providerId: string;
@@ -105,6 +110,9 @@ export function CharacterVoicePicker({
     }
     return value.voiceId;
   })();
+  const selectedPreviewKey = value ? `${value.providerId}::${value.voiceId}` : null;
+  const canPreviewSelectedKokoro =
+    value?.providerId === 'lemonade-tts' && KOKORO_SAMPLE_VOICE_IDS.has(value.voiceId);
 
   const stopPreview = useCallback(() => {
     previewCancelRef.current?.();
@@ -130,6 +138,19 @@ export function CharacterVoicePicker({
       }
       stopPreview();
       setPreviewingId(key);
+
+      if (providerId === 'lemonade-tts' && KOKORO_SAMPLE_VOICE_IDS.has(voiceId)) {
+        const audio = new Audio(`/kokoro-v1-samples/${encodeURIComponent(voiceId)}.wav`);
+        previewAudioRef.current = audio;
+        audio.addEventListener('ended', () => setPreviewingId(null), { once: true });
+        audio.addEventListener('error', () => setPreviewingId(null), { once: true });
+        try {
+          await audio.play();
+        } catch {
+          setPreviewingId(null);
+        }
+        return;
+      }
 
       const previewText = t('settings.ttsTestTextDefault');
       if (providerId === 'browser-native-tts') {
@@ -201,21 +222,43 @@ export function CharacterVoicePicker({
         }
       }}
     >
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled || busy || providers.length === 0}
-          className={cn(
-            'inline-flex max-w-[14rem] items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition',
-            disabled || providers.length === 0
-              ? 'cursor-not-allowed border-slate-200 text-slate-400'
-              : 'border-[#dce3ec] bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
-          )}
-        >
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Volume2 className="size-3.5" />}
-          <span className="truncate">{displayName}</span>
-        </button>
-      </PopoverTrigger>
+      <div className="inline-flex items-center gap-1">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            disabled={disabled || busy || providers.length === 0}
+            className={cn(
+              'inline-flex max-w-[14rem] items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition',
+              disabled || providers.length === 0
+                ? 'cursor-not-allowed border-slate-200 text-slate-400'
+                : 'border-[#dce3ec] bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
+            )}
+          >
+            {busy ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Volume2 className="size-3.5" />
+            )}
+            <span className="truncate">{displayName}</span>
+          </button>
+        </PopoverTrigger>
+        {canPreviewSelectedKokoro && value && (
+          <button
+            type="button"
+            aria-label={t('settings.ttsPreview')}
+            title={t('settings.ttsPreview')}
+            disabled={disabled || busy}
+            onClick={() => void handlePreview('lemonade-tts', value.voiceId)}
+            className="grid size-7 place-items-center rounded-full border border-[#dce3ec] text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+          >
+            {previewingId === selectedPreviewKey ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Volume2 className="size-3.5" />
+            )}
+          </button>
+        )}
+      </div>
       <PopoverContent align="end" className="w-80 p-0">
         <div className="border-b px-3 py-2">
           <div className="relative">
@@ -230,7 +273,9 @@ export function CharacterVoicePicker({
         </div>
         <div className="max-h-72 overflow-y-auto py-1">
           {visibleProviderGroups.length === 0 ? (
-            <p className="px-3 py-4 text-xs text-muted-foreground">{t('agentBar.noMatchingVoices')}</p>
+            <p className="px-3 py-4 text-xs text-muted-foreground">
+              {t('agentBar.noMatchingVoices')}
+            </p>
           ) : (
             visibleProviderGroups.map(({ provider, groups }) => (
               <div key={provider.providerId} className="px-1 py-1">
