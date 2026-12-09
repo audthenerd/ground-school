@@ -99,6 +99,8 @@ async function generatePortraitAvatar(input: {
           type: 'image',
           elementId: `avatar-${input.agent.id}`,
           prompt: portraitPrompt(input.agent),
+          width: 512,
+          height: 512,
           aspectRatio: '1:1',
           style: 'illustrated character portrait',
         },

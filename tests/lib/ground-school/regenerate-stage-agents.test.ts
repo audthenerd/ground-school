@@ -141,6 +141,13 @@ describe('regenerateStageAgents', () => {
 
     expect(result.stageId).toBe('stage-1');
     expect(result.agents.map((agent) => agent.avatar)).toEqual(['ast_teacher', 'ast_wingman']);
+    expect(mocks.generateImage).toHaveBeenCalledWith(
+      'owner-1',
+      expect.objectContaining({
+        request: expect.objectContaining({ width: 512, height: 512 }),
+      }),
+      expect.anything(),
+    );
     expect(mocks.saveDocument).toHaveBeenCalledWith(
       expect.objectContaining({
         stage: expect.objectContaining({
