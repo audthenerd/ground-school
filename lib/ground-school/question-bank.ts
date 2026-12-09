@@ -52,6 +52,8 @@ const BANK_FILENAME = 'question-bank.json';
 const DRAFTS_CSV_FILENAME = 'question-bank-drafts.csv';
 
 let cached: QuestionBankItem[] | null = null;
+/** File mtime when `cached` was loaded — used to pick up on-disk edits without a server restart. */
+let cachedMtimeMs: number | null = null;
 
 function bankPath(): string {
   return path.join(process.cwd(), 'lib', 'ground-school', BANK_FILENAME);
@@ -63,24 +65,30 @@ function draftsCsvPath(): string {
 
 export function clearQuestionBankCache(): void {
   cached = null;
+  cachedMtimeMs = null;
 }
 
 export function loadQuestionBank(): QuestionBankItem[] {
-  if (cached) return cached;
-  const raw = JSON.parse(fs.readFileSync(bankPath(), 'utf-8')) as Array<
+  const file = bankPath();
+  const mtimeMs = fs.statSync(file).mtimeMs;
+  if (cached && cachedMtimeMs === mtimeMs) return cached;
+  const raw = JSON.parse(fs.readFileSync(file, 'utf-8')) as Array<
     Omit<QuestionBankItem, 'bloomsLevel'> & { bloomsLevel?: unknown }
   >;
   cached = raw.map((item) => ({ ...item, bloomsLevel: parseBloomsLevel(item.bloomsLevel) }));
+  cachedMtimeMs = mtimeMs;
   return cached;
 }
 
 export function saveQuestionBank(items: QuestionBankItem[]): void {
+  const file = bankPath();
   const normalized = items.map((item) => ({
     ...item,
     bloomsLevel: parseBloomsLevel(item.bloomsLevel),
   }));
-  fs.writeFileSync(bankPath(), `${JSON.stringify(normalized, null, 2)}\n`, 'utf-8');
+  fs.writeFileSync(file, `${JSON.stringify(normalized, null, 2)}\n`, 'utf-8');
   cached = normalized;
+  cachedMtimeMs = fs.statSync(file).mtimeMs;
 }
 
 export function listQuestionBankTopics(): string[] {
