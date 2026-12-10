@@ -31,6 +31,8 @@
     "openCurriculum": "Admin curriculum",
     "openCharacters": "Admin characters",
     "curriculumLink": "Curriculum",
+    "charactersLink": "Characters",
+    "learnersNavLink": "Learners",
     "curriculumTitle": "Ground School Curriculum",
     "curriculumSubtitle": "Generate candidate classrooms, review them, and approve one shared version for all students.",
     "generateCandidates": "Generate candidates",
