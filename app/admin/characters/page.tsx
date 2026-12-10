@@ -244,7 +244,7 @@ function AdminCharactersPageInner() {
 
   if (authStatus === 'loading' || (authStatus === 'ready' && !isAdmin && loading)) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center text-slate-500">
+      <div className="flex min-h-[100dvh] items-center justify-center text-muted-foreground">
         <Loader2 className="size-5 animate-spin" />
       </div>
     );
@@ -255,11 +255,11 @@ function AdminCharactersPageInner() {
   const selectedIsLive = selectedCandidateId === liveRelease?.candidateId;
 
   return (
-    <div data-testid="admin-characters-page" className="w-full text-[#172033]">
-      <header className="border-b border-[#dce3ec] bg-white">
+    <div data-testid="admin-characters-page" className="w-full text-foreground">
+      <header className="border-b border-gray-100 bg-white/80 backdrop-blur-xl dark:border-gray-800 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 md:px-8">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#2563eb]">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
               <ShieldCheck className="size-4" />
               Ground School admin
             </div>
@@ -273,7 +273,7 @@ function AdminCharactersPageInner() {
               void loadOverview();
               if (selectedCandidateId) void loadCast(selectedCandidateId);
             }}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-[#dce3ec] text-slate-500 transition hover:bg-slate-50 hover:text-[#172033]"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition hover:bg-muted hover:text-foreground"
             aria-label="Refresh"
           >
             <RefreshCw className={cn('size-4', (loading || castLoading) && 'animate-spin')} />
@@ -283,11 +283,11 @@ function AdminCharactersPageInner() {
 
       <main className="mx-auto max-w-7xl px-4 py-7 md:px-8 md:py-10">
         <div className="mb-7">
-          <p className="text-sm font-medium text-[#2563eb]">{t('admin.charactersEyebrow')}</p>
-          <h2 className="mt-1 text-3xl font-semibold tracking-[-0.03em] text-[#172033]">
+          <p className="text-sm font-medium text-primary">{t('admin.charactersEyebrow')}</p>
+          <h2 className="mt-1 text-3xl font-semibold tracking-[-0.03em] text-foreground">
             {t('admin.charactersHeading')}
           </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {t('admin.charactersSubtitle')}
           </p>
         </div>
@@ -307,8 +307,8 @@ function AdminCharactersPageInner() {
               className={cn(
                 'rounded-full px-3 py-1.5 text-xs font-semibold transition',
                 selectedLevel === level
-                  ? 'bg-[#2563eb] text-white'
-                  : 'bg-white text-slate-600 ring-1 ring-[#dce3ec] hover:bg-slate-50',
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-card text-foreground/80 ring-1 ring-border hover:bg-muted',
               )}
             >
               {level}
@@ -316,16 +316,16 @@ function AdminCharactersPageInner() {
           ))}
         </div>
 
-        <section className="rounded-2xl border border-[#dce3ec] bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="min-w-0 flex-1">
-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('admin.charactersClassroom')}
               </label>
               <select
                 value={selectedCandidateId}
                 onChange={(event) => setSelectedCandidateId(event.target.value)}
-                className="mt-2 h-10 w-full max-w-xl rounded-xl border border-[#dce3ec] bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"
+                className="mt-2 h-10 w-full max-w-xl rounded-xl border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 {manageableCandidates.length === 0 ? (
                   <option value="">{t('admin.charactersNoClassrooms')}</option>
@@ -346,7 +346,7 @@ function AdminCharactersPageInner() {
               {cast?.stageId ? (
                 <Link
                   href={`/classroom/${encodeURIComponent(cast.stageId)}?fresh=1`}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#dce3ec] px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-sm font-medium text-foreground/80 transition hover:bg-muted"
                 >
                   <ExternalLink className="size-4" />
                   {t('admin.previewRegeneratedCast')}
@@ -356,7 +356,7 @@ function AdminCharactersPageInner() {
                 type="button"
                 disabled={!selectedCandidateId || regenerating}
                 onClick={() => void regenerate()}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2563eb] px-3 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {regenerating ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -372,33 +372,33 @@ function AdminCharactersPageInner() {
 
           <div className="mt-6">
             {castLoading ? (
-              <div className="flex items-center gap-2 py-10 text-sm text-slate-500">
+              <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" />
                 {t('admin.charactersLoadingCast')}
               </div>
             ) : !cast || cast.agents.length === 0 ? (
-              <p className="py-10 text-sm text-slate-500">{t('admin.charactersEmptyCast')}</p>
+              <p className="py-10 text-sm text-muted-foreground">{t('admin.charactersEmptyCast')}</p>
             ) : (
               <ul className="space-y-3">
                 {cast.agents.map((agent) => (
                   <li
                     key={agent.id}
-                    className="flex flex-col gap-3 rounded-xl border border-[#e8eef5] bg-[#f8fafc] p-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-xl border border-border bg-muted/50 p-4 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-start gap-3">
-                      <div className="size-12 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-[#dce3ec]">
+                      <div className="size-12 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-border">
                         <AvatarDisplay src={agent.avatar} />
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-semibold text-[#172033]">
+                          <p className="truncate text-sm font-semibold text-foreground">
                             {agent.name}
                           </p>
-                          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 ring-1 ring-[#dce3ec]">
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground ring-1 ring-border">
                             {roleLabel(agent.role, t)}
                           </span>
                         </div>
-                        <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">
+                        <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
                           {agent.persona}
                         </p>
                       </div>
@@ -423,7 +423,7 @@ export default function AdminCharactersPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[100dvh] items-center justify-center text-slate-500">
+        <div className="flex min-h-[100dvh] items-center justify-center text-muted-foreground">
           <Loader2 className="size-5 animate-spin" />
         </div>
       }

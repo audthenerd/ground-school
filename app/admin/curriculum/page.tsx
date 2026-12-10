@@ -355,7 +355,7 @@ export default function AdminCurriculumPage() {
 
   if (authStatus === 'loading' || (authStatus === 'ready' && !isAdmin && loading)) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center text-slate-500">
+      <div className="min-h-[100dvh] flex items-center justify-center text-muted-foreground">
         <Loader2 className="size-5 animate-spin" />
       </div>
     );
@@ -389,11 +389,11 @@ export default function AdminCurriculumPage() {
   const readyCandidates = selectedCandidates.filter((candidate) => candidate.status === 'ready');
 
   return (
-    <div data-testid="admin-curriculum-page" className="w-full text-[#172033]">
-      <header className="border-b border-[#dce3ec] bg-white">
+    <div data-testid="admin-curriculum-page" className="w-full text-foreground">
+      <header className="border-b border-gray-100 bg-white/80 backdrop-blur-xl dark:border-gray-800 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 md:px-8">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#2563eb]">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
               <ShieldCheck className="size-4" />
               Ground School admin
             </div>
@@ -404,7 +404,7 @@ export default function AdminCurriculumPage() {
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-[#dce3ec] text-slate-500 transition hover:bg-slate-50 hover:text-[#172033]"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition hover:bg-muted hover:text-foreground"
             aria-label="Refresh"
           >
             <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
@@ -415,15 +415,15 @@ export default function AdminCurriculumPage() {
       <main className="mx-auto max-w-7xl px-4 py-7 md:px-8 md:py-10">
         <div className="mb-7 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-sm font-medium text-[#2563eb]">Curriculum operations</p>
-            <h2 className="mt-1 text-3xl font-semibold tracking-[-0.03em] text-[#172033]">
+            <p className="text-sm font-medium text-primary">Curriculum operations</p>
+            <h2 className="mt-1 text-3xl font-semibold tracking-[-0.03em] text-foreground">
               Build, review and release classrooms.
             </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
               {t('admin.curriculumSubtitle')}
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className="size-2 rounded-full bg-emerald-500" />
             Curriculum service online
           </div>
@@ -436,28 +436,28 @@ export default function AdminCurriculumPage() {
           </div>
         ) : null}
 
-        <section className="mb-6 overflow-hidden rounded-2xl border border-[#d7e0eb] bg-white">
-          <div className="h-1 bg-[#2563eb]" />
+        <section className="mb-6 overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="h-1 bg-primary" />
           <div className="grid gap-5 p-5 lg:p-6 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)] xl:items-end">
             <div className="max-w-2xl">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#172033]">
-                <Sparkles className="size-4 text-[#2563eb]" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Sparkles className="size-4 text-primary" />
                 Candidate generator
               </div>
-              <p className="mt-2 text-sm leading-6 text-slate-500">
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
                 {overview?.levelHelpers?.[selectedLevel] ??
                   'Generate three classroom variations, inspect the results, then approve one for learners.'}
               </p>
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-              <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-500">
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
                 Assessment level
                 <select
                   data-testid="admin-curriculum-level"
                   value={selectedLevel}
                   onChange={(event) => setSelectedLevel(event.target.value as AssessmentLevel)}
                   disabled={generating}
-                  className="h-10 w-full min-w-0 rounded-lg border border-[#cfd8e5] bg-white px-3 text-sm font-medium text-[#172033] outline-none transition focus:border-[#2563eb] focus:ring-2 focus:ring-blue-100"
+                  className="h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                 >
                   <option value="L1">L1 Immersed</option>
                   <option value="L2">L2 Capable</option>
@@ -465,14 +465,14 @@ export default function AdminCurriculumPage() {
                 </select>
               </label>
               {(overview?.models?.length ?? 0) > 0 ? (
-                <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-500">
+                <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
                   Generation model
                   <select
                     data-testid="admin-curriculum-model"
                     value={selectedModel}
                     onChange={(event) => setSelectedModel(event.target.value)}
                     disabled={generating}
-                    className="h-10 w-full min-w-0 rounded-lg border border-[#cfd8e5] bg-white px-3 text-sm text-[#172033] outline-none transition focus:border-[#2563eb] focus:ring-2 focus:ring-blue-100"
+                    className="h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                   >
                     {(overview?.models ?? []).map((model) => (
                       <option key={model.id} value={model.id}>
@@ -489,7 +489,7 @@ export default function AdminCurriculumPage() {
                 data-testid="admin-generate-candidates"
                 onClick={() => void generateCandidates()}
                 disabled={generating}
-                className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#172033] px-4 text-sm font-semibold text-white transition hover:bg-[#25324a] disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2 sm:justify-self-end"
+                className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2 sm:justify-self-end"
               >
                 {generating ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -503,45 +503,45 @@ export default function AdminCurriculumPage() {
         </section>
 
         <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-[#dce3ec] bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-              Live release <ShieldCheck className="size-4 text-[#2563eb]" />
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              Live release <ShieldCheck className="size-4 text-primary" />
             </div>
             <div className="mt-3 text-2xl font-semibold tracking-tight">
               {liveRelease ? selectedLevel : '—'}
             </div>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted-foreground/80">
               {liveRelease ? 'Approved classroom active' : 'No classroom released'}
             </p>
           </div>
-          <div className="rounded-xl border border-[#dce3ec] bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-              Candidate set <Layers3 className="size-4 text-[#2563eb]" />
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              Candidate set <Layers3 className="size-4 text-primary" />
             </div>
             <div className="mt-3 text-2xl font-semibold tracking-tight">
               {selectedCandidates.length}
             </div>
-            <p className="mt-1 text-xs text-slate-400">{readyCandidates.length} ready for review</p>
+            <p className="mt-1 text-xs text-muted-foreground/80">{readyCandidates.length} ready for review</p>
           </div>
-          <div className="rounded-xl border border-[#dce3ec] bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-              Question bank <BookOpen className="size-4 text-[#2563eb]" />
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              Question bank <BookOpen className="size-4 text-primary" />
             </div>
             <div className="mt-3 text-2xl font-semibold tracking-tight">
               {selectedReadiness
                 ? `${selectedReadiness.availableTotal}/${selectedReadiness.targetCount}`
                 : '—'}
             </div>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted-foreground/80">
               {selectedReadiness?.ready ? 'Coverage target met' : 'Coverage needs attention'}
             </p>
           </div>
-          <div className="rounded-xl border border-[#dce3ec] bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-              Learner prompts <MessageSquareText className="size-4 text-[#2563eb]" />
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              Learner prompts <MessageSquareText className="size-4 text-primary" />
             </div>
             <div className="mt-3 text-2xl font-semibold tracking-tight">{prompts.length}</div>
-            <p className="mt-1 text-xs text-slate-400">Recent prompts available</p>
+            <p className="mt-1 text-xs text-muted-foreground/80">Recent prompts available</p>
           </div>
         </section>
 
@@ -549,7 +549,7 @@ export default function AdminCurriculumPage() {
           <div className="space-y-6">
             <section
               data-testid="admin-live-release"
-              className="rounded-2xl border border-[#dce3ec] bg-white p-5 md:p-6"
+              className="rounded-2xl border border-border bg-card p-5 md:p-6"
             >
               <div className="mb-5 flex items-center justify-between gap-3">
                 <div>
@@ -557,31 +557,31 @@ export default function AdminCurriculumPage() {
                     <span className="size-2 rounded-full bg-emerald-500" />
                     <h3 className="text-base font-semibold">{t('admin.approvedLive')}</h3>
                   </div>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Current {selectedLevel} learner release
                   </p>
                 </div>
-                <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs font-semibold text-slate-600">
+                <span className="rounded-md bg-muted px-2 py-1 font-mono text-xs font-semibold text-foreground/80">
                   {selectedLevel}
                 </span>
               </div>
 
               {!liveRelease ? (
-                <div className="rounded-xl border border-dashed border-[#cfd8e5] bg-slate-50 px-4 py-7 text-center">
-                  <FileText className="mx-auto size-5 text-slate-400" />
-                  <p className="mt-2 text-sm font-medium text-slate-600">{t('admin.noRelease')}</p>
-                  <p className="mt-1 text-xs text-slate-400">
+                <div className="rounded-xl border border-dashed border-border bg-muted/60 px-4 py-7 text-center">
+                  <FileText className="mx-auto size-5 text-muted-foreground/80" />
+                  <p className="mt-2 text-sm font-medium text-foreground/80">{t('admin.noRelease')}</p>
+                  <p className="mt-1 text-xs text-muted-foreground/80">
                     Approve a ready candidate to publish it here.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                <div className="flex flex-col gap-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-4 rounded-xl border border-primary/15 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <div className="truncate font-mono text-xs font-semibold text-[#2563eb]">
+                    <div className="truncate font-mono text-xs font-semibold text-primary">
                       {liveRelease.stageId}
                     </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                    <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Clock3 className="size-3.5" />
                       Approved {new Date(liveRelease.approvedAt).toLocaleString()}
                     </div>
@@ -589,7 +589,7 @@ export default function AdminCurriculumPage() {
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Link
                       href={classroomPreviewHref(liveRelease.stageId)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
                     >
                       {t('admin.preview')}
                       <ExternalLink className="size-3.5" />
@@ -597,7 +597,7 @@ export default function AdminCurriculumPage() {
                     <Link
                       href={`/admin/characters?candidateId=${encodeURIComponent(liveRelease.candidateId)}`}
                       data-testid="admin-regenerate-characters-live"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-[#2563eb] transition hover:bg-blue-50"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
                     >
                       <UserRound className="size-3.5" />
                       {t('admin.manageCharacters')}
@@ -607,7 +607,7 @@ export default function AdminCurriculumPage() {
                       data-testid="admin-delete-live"
                       onClick={() => void removeCandidate(liveRelease.candidateId, true)}
                       disabled={deletingId === liveRelease.candidateId}
-                      className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-card text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                       aria-label={t('admin.delete')}
                     >
                       {deletingId === liveRelease.candidateId ? (
@@ -624,23 +624,23 @@ export default function AdminCurriculumPage() {
 
             <section
               id="candidate-review"
-              className="overflow-hidden rounded-2xl border border-[#dce3ec] bg-white"
+              className="overflow-hidden rounded-2xl border border-border bg-card"
             >
-              <div className="flex items-center justify-between border-b border-[#e5eaf0] px-5 py-4 md:px-6">
+              <div className="flex items-center justify-between border-b border-border px-5 py-4 md:px-6">
                 <div>
                   <h3 className="text-base font-semibold">Candidate review</h3>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Compare generated classrooms before release.
                   </p>
                 </div>
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-muted-foreground/80">
                   {selectedCandidates.length} total
                 </span>
               </div>
 
-              <div className="divide-y divide-[#e8edf3]">
+              <div className="divide-y divide-border">
                 {loading && !overview ? (
-                  <div className="flex justify-center py-14 text-slate-400">
+                  <div className="flex justify-center py-14 text-muted-foreground/80">
                     <Loader2 className="size-5 animate-spin" />
                   </div>
                 ) : null}
@@ -689,12 +689,12 @@ export default function AdminCurriculumPage() {
                     <article
                       key={candidate.id}
                       data-testid={`admin-candidate-${candidate.id}`}
-                      className={cn('p-5 md:p-6', isLive && 'bg-blue-50/40')}
+                      className={cn('p-5 md:p-6', isLive && 'bg-primary/5')}
                     >
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-slate-400">
+                            <span className="font-mono text-xs font-semibold text-muted-foreground/80">
                               CANDIDATE {String(index + 1).padStart(2, '0')}
                             </span>
                             {candidate.status === 'failed' && candidate.errorMessage ? (
@@ -724,34 +724,34 @@ export default function AdminCurriculumPage() {
                                   candidate.status === 'ready' && 'bg-emerald-50 text-emerald-700',
                                   candidate.status === 'generating' && 'bg-amber-50 text-amber-700',
                                   candidate.status === 'failed' && 'bg-red-50 text-red-700',
-                                  candidate.status === 'superseded' && 'bg-slate-100 text-slate-500',
+                                  candidate.status === 'superseded' && 'bg-muted text-muted-foreground',
                                 )}
                               >
                                 {statusLabel(candidate.status)}
                               </span>
                             )}
                             {isLive ? (
-                              <span className="rounded-md bg-[#2563eb] px-2 py-1 text-[11px] font-semibold text-white">
+                              <span className="rounded-md bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground">
                                 LIVE
                               </span>
                             ) : null}
                           </div>
-                          <h4 className="mt-2 truncate text-base font-semibold text-[#172033]">
+                          <h4 className="mt-2 truncate text-base font-semibold text-foreground">
                             {candidate.label ?? candidate.id.slice(0, 8)}
                           </h4>
                           {candidate.outlineTitle ? (
-                            <p className="mt-1 text-sm text-slate-500">{candidate.outlineTitle}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">{candidate.outlineTitle}</p>
                           ) : null}
                           {isGenerating ? (
                             <div
                               className="mt-4 max-w-sm"
                               data-testid={`admin-candidate-progress-${candidate.id}`}
                             >
-                              <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px] font-medium text-slate-500">
+                              <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px] font-medium text-muted-foreground">
                                 <span className="min-w-0 truncate">
                                   {progressPhaseLabel(candidate)}
                                 </span>
-                                <span className="shrink-0 tabular-nums text-slate-400">
+                                <span className="shrink-0 tabular-nums text-muted-foreground/80">
                                   {remainingMs !== null
                                     ? t('admin.progressTimeLeft', {
                                         time: formatRemainingDuration(remainingMs),
@@ -761,26 +761,26 @@ export default function AdminCurriculumPage() {
                                       : t('admin.progressWaitingOutline')}
                                 </span>
                               </div>
-                              <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                                 {progress !== null ? (
                                   <div
-                                    className="h-full rounded-full bg-[#2563eb] transition-[width] duration-500 ease-out"
+                                    className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
                                     style={{ width: `${progress}%` }}
                                   />
                                 ) : (
                                   <div
                                     aria-hidden
-                                    className="h-full w-1/3 rounded-full bg-[#2563eb]/50 motion-safe:animate-[candidate-progress-indeterminate_1.4s_ease-in-out_infinite]"
+                                    className="h-full w-1/3 rounded-full bg-primary/50 motion-safe:animate-[candidate-progress-indeterminate_1.4s_ease-in-out_infinite]"
                                   />
                                 )}
                               </div>
                               {remainingMs !== null && sceneRatio ? (
-                                <p className="mt-1.5 text-[11px] tabular-nums text-slate-400">
+                                <p className="mt-1.5 text-[11px] tabular-nums text-muted-foreground/80">
                                   {t('admin.progressScenesDone', { ratio: sceneRatio })}
                                 </p>
                               ) : null}
                               {elapsedMs !== null ? (
-                                <p className="mt-1.5 text-[11px] tabular-nums text-slate-400">
+                                <p className="mt-1.5 text-[11px] tabular-nums text-muted-foreground/80">
                                   {t('admin.progressElapsed', {
                                     time: formatRemainingDuration(elapsedMs),
                                   })}
@@ -798,7 +798,7 @@ export default function AdminCurriculumPage() {
                               <button
                                 type="button"
                                 onClick={() => toggleActivity(candidate)}
-                                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-500 transition hover:text-slate-700"
+                                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-muted-foreground transition hover:text-foreground/90"
                                 data-testid={`admin-candidate-activity-toggle-${candidate.id}`}
                               >
                                 <ChevronRight
@@ -812,7 +812,7 @@ export default function AdminCurriculumPage() {
                               </button>
                               {activityExpanded ? (
                                 <div
-                                  className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-[#e8edf3] bg-slate-50 px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600"
+                                  className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-border bg-muted/60 px-3 py-2 font-mono text-[11px] leading-relaxed text-foreground/80"
                                   data-testid={`admin-candidate-activity-${candidate.id}`}
                                 >
                                   {candidate.errorMessage ? (
@@ -829,7 +829,7 @@ export default function AdminCurriculumPage() {
                                           key={`${line.ts}-${line.type}-${lineIndex}`}
                                           className="flex gap-2"
                                         >
-                                          <span className="shrink-0 tabular-nums text-slate-400">
+                                          <span className="shrink-0 tabular-nums text-muted-foreground/80">
                                             {new Date(line.ts).toLocaleTimeString()}
                                           </span>
                                           <span className="min-w-0 break-words">{line.summary}</span>
@@ -837,7 +837,7 @@ export default function AdminCurriculumPage() {
                                       ))}
                                     </ul>
                                   ) : (
-                                    <p className="text-slate-400">
+                                    <p className="text-muted-foreground/80">
                                       {t('admin.progressActivityEmpty')}
                                     </p>
                                   )}
@@ -851,7 +851,7 @@ export default function AdminCurriculumPage() {
                           {candidate.stageId ? (
                             <Link
                               href={classroomPreviewHref(candidate.stageId)}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e5] px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted"
                             >
                               {t('admin.preview')}
                               <ExternalLink className="size-3.5" />
@@ -862,7 +862,7 @@ export default function AdminCurriculumPage() {
                             <Link
                               href={`/admin/characters?candidateId=${encodeURIComponent(candidate.id)}`}
                               data-testid={`admin-regenerate-characters-${candidate.id}`}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e5] px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted"
                             >
                               <UserRound className="size-3.5" />
                               {t('admin.manageCharacters')}
@@ -878,7 +878,7 @@ export default function AdminCurriculumPage() {
                                 deletingId === candidate.id ||
                                 approvingId === candidate.id
                               }
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#172033] px-3 text-xs font-semibold text-white transition hover:bg-[#25324a] disabled:opacity-50"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                             >
                               {resumingId === candidate.id ? (
                                 <Loader2 className="size-3.5 animate-spin" />
@@ -900,7 +900,7 @@ export default function AdminCurriculumPage() {
                                 deletingId === candidate.id ||
                                 resumingId === candidate.id
                               }
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#172033] px-3 text-xs font-semibold text-white transition hover:bg-[#25324a] disabled:opacity-50"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                             >
                               {approvingId === candidate.id ? (
                                 <Loader2 className="size-3.5 animate-spin" />
@@ -938,11 +938,11 @@ export default function AdminCurriculumPage() {
 
                 {overview && selectedCandidates.length === 0 ? (
                   <div className="px-5 py-14 text-center">
-                    <Layers3 className="mx-auto size-6 text-slate-300" />
-                    <p className="mt-3 text-sm font-medium text-slate-600">
+                    <Layers3 className="mx-auto size-6 text-muted-foreground/50" />
+                    <p className="mt-3 text-sm font-medium text-foreground/80">
                       No {selectedLevel} candidates yet
                     </p>
-                    <p className="mt-1 text-xs text-slate-400">
+                    <p className="mt-1 text-xs text-muted-foreground/80">
                       Generate a candidate set to begin review.
                     </p>
                   </div>
@@ -954,14 +954,14 @@ export default function AdminCurriculumPage() {
           <aside className="space-y-6">
             <section
               data-testid="admin-bank-readiness"
-              className="rounded-2xl border border-[#dce3ec] bg-white p-5"
+              className="rounded-2xl border border-border bg-card p-5"
             >
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold">Question coverage</h3>
-                  <p className="mt-1 text-xs text-slate-400">Readiness by assessment level</p>
+                  <p className="mt-1 text-xs text-muted-foreground/80">Readiness by assessment level</p>
                 </div>
-                <BookOpen className="size-4 text-[#2563eb]" />
+                <BookOpen className="size-4 text-primary" />
               </div>
               <div className="mt-5 space-y-4">
                 {(overview?.bankReadiness ?? []).map((row) => {
@@ -974,20 +974,20 @@ export default function AdminCurriculumPage() {
                         <span
                           className={cn(
                             'font-semibold',
-                            row.level === selectedLevel ? 'text-[#2563eb]' : 'text-slate-600',
+                            row.level === selectedLevel ? 'text-primary' : 'text-foreground/80',
                           )}
                         >
                           {row.level}
                         </span>
-                        <span className="font-mono text-slate-400">
+                        <span className="font-mono text-muted-foreground/80">
                           {row.availableTotal}/{row.targetCount}
                         </span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                         <div
                           className={cn(
                             'h-full rounded-full',
-                            row.ready ? 'bg-[#2563eb]' : 'bg-amber-400',
+                            row.ready ? 'bg-primary' : 'bg-amber-400',
                           )}
                           style={{ width: `${coverage}%` }}
                         />
@@ -998,24 +998,24 @@ export default function AdminCurriculumPage() {
               </div>
               <Link
                 href="/admin/question-bank"
-                className="mt-5 flex items-center justify-between border-t border-[#e8edf3] pt-4 text-xs font-semibold text-[#2563eb]"
+                className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs font-semibold text-primary"
               >
                 Manage question bank
                 <ChevronRight className="size-4" />
               </Link>
             </section>
 
-            <section className="rounded-2xl border border-[#dce3ec] bg-white p-5">
+            <section className="rounded-2xl border border-border bg-card p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-semibold">{t('admin.promptsTitle')}</h3>
-                  <p className="mt-1 text-xs text-slate-400">Latest learner activity</p>
+                  <p className="mt-1 text-xs text-muted-foreground/80">Latest learner activity</p>
                 </div>
-                <MessageSquareText className="size-4 text-[#2563eb]" />
+                <MessageSquareText className="size-4 text-primary" />
               </div>
 
               {prompts.length === 0 ? (
-                <p className="mt-5 rounded-lg bg-slate-50 px-3 py-4 text-sm text-slate-500">
+                <p className="mt-5 rounded-lg bg-muted/60 px-3 py-4 text-sm text-muted-foreground">
                   {t('admin.promptsEmpty')}
                 </p>
               ) : (
@@ -1023,21 +1023,21 @@ export default function AdminCurriculumPage() {
                   {prompts.map((prompt) => (
                     <li
                       key={prompt.id}
-                      className="border-b border-[#e8edf3] pb-4 last:border-0 last:pb-0"
+                      className="border-b border-border pb-4 last:border-0 last:pb-0"
                     >
-                      <div className="line-clamp-3 text-sm leading-5 text-slate-600">
+                      <div className="line-clamp-3 text-sm leading-5 text-foreground/80">
                         {prompt.promptText}
                       </div>
                       {prompt.answerText ? (
-                        <div className="mt-2 line-clamp-4 rounded-md bg-slate-50 px-2.5 py-2 text-sm leading-5 text-slate-700">
+                        <div className="mt-2 line-clamp-4 rounded-md bg-muted/60 px-2.5 py-2 text-sm leading-5 text-foreground/90">
                           {prompt.answerText}
                         </div>
                       ) : null}
-                      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground/80">
                         <Clock3 className="size-3" />
                         {new Date(prompt.createdAt).toLocaleString()}
                         {prompt.sessionType ? (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                             {prompt.sessionType}
                           </span>
                         ) : null}
@@ -1048,7 +1048,7 @@ export default function AdminCurriculumPage() {
               )}
               <Link
                 href="/admin/learners"
-                className="mt-5 flex items-center justify-between border-t border-[#e8edf3] pt-4 text-xs font-semibold text-[#2563eb]"
+                className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs font-semibold text-primary"
               >
                 {t('admin.promptsSeeLearners')}
                 <ChevronRight className="size-4" />

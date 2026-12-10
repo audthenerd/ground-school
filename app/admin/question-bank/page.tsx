@@ -136,7 +136,7 @@ export default function AdminQuestionBankPage() {
 
   if (authStatus === 'loading' || (authStatus === 'ready' && !isAdmin && loading)) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center text-slate-500">
+      <div className="min-h-[100dvh] flex items-center justify-center text-muted-foreground">
         <Loader2 className="size-5 animate-spin" />
       </div>
     );
@@ -147,7 +147,7 @@ export default function AdminQuestionBankPage() {
   return (
     <div
       data-testid="admin-question-bank-page"
-      className="ground-home w-full px-4 py-8 md:px-8 max-w-6xl mx-auto"
+      className="w-full text-foreground px-4 py-8 md:px-8 max-w-6xl mx-auto"
     >
       <div className="flex items-center justify-between gap-4 mb-6">
         <div>
@@ -155,7 +155,7 @@ export default function AdminQuestionBankPage() {
             <BookOpen className="size-6 text-primary" />
             {t('admin.questionBankTitle') || 'Question Bank'}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-muted-foreground">
             {t('admin.questionBankSubtitle') || "Manage Bloom's taxonomy levels for quiz questions"}
           </p>
         </div>
@@ -165,7 +165,7 @@ export default function AdminQuestionBankPage() {
             setLoading(true);
             void load();
           }}
-          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+          className="p-2 rounded-lg border border-border text-muted-foreground hover:bg-muted"
           aria-label="Refresh"
         >
           <RefreshCw className="size-4" />
@@ -190,11 +190,11 @@ export default function AdminQuestionBankPage() {
                 'rounded-lg border px-3 py-2 text-center transition-colors',
                 bloomsFilter === level
                   ? 'border-primary bg-primary/10'
-                  : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800',
+                  : 'border-border hover:bg-muted',
               )}
             >
               <div className="text-lg font-semibold">{stats[level]}</div>
-              <div className="text-xs capitalize text-slate-500">{level}</div>
+              <div className="text-xs capitalize text-muted-foreground">{level}</div>
             </button>
           ))}
           <button
@@ -204,35 +204,35 @@ export default function AdminQuestionBankPage() {
               'rounded-lg border px-3 py-2 text-center transition-colors',
               bloomsFilter === 'unclassified'
                 ? 'border-primary bg-primary/10'
-                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800',
+                : 'border-border hover:bg-muted',
             )}
           >
             <div className="text-lg font-semibold">{stats.unclassified}</div>
-            <div className="text-xs text-slate-500">Unclassified</div>
+            <div className="text-xs text-muted-foreground">Unclassified</div>
           </button>
         </div>
       ) : null}
 
       {/* Search */}
       <div className="mb-4 relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/80" />
         <input
           type="text"
           placeholder={t('admin.questionBankSearch') || 'Search by ID, question, or topic...'}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+          className="w-full pl-10 pr-4 py-2 rounded-lg border border-border bg-card text-sm"
         />
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-slate-500">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           Loading...
         </div>
       ) : (
         <>
-          <div className="mb-2 text-sm text-slate-500">
+          <div className="mb-2 text-sm text-muted-foreground">
             Showing {filteredQuestions.length} of {total} questions
             {bloomsFilter && ` (filtered: ${bloomsFilter})`}
           </div>
@@ -241,24 +241,24 @@ export default function AdminQuestionBankPage() {
             {filteredQuestions.map((question) => (
               <div
                 key={question.id}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3"
+                className="rounded-lg border border-border bg-card p-3"
               >
                 <div className="flex items-start gap-3">
-                  <div className="shrink-0 font-mono text-xs text-slate-400 mt-1">
+                  <div className="shrink-0 font-mono text-xs text-muted-foreground/80 mt-1">
                     {question.id}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-sm mb-1">{question.question}</div>
-                    <div className="flex flex-wrap gap-2 text-xs text-slate-500">
-                      <span className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                      <span className="bg-muted px-1.5 py-0.5 rounded">
                         {question.topic}
                       </span>
                       {question.subtopic && (
-                        <span className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                        <span className="bg-muted px-1.5 py-0.5 rounded">
                           {question.subtopic}
                         </span>
                       )}
-                      <span className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                      <span className="bg-muted px-1.5 py-0.5 rounded">
                         {question.fieldType}
                       </span>
                     </div>
@@ -290,14 +290,14 @@ export default function AdminQuestionBankPage() {
                           type="button"
                           onClick={() => updateBloomsLevel(question.id, null)}
                           disabled={savingId === question.id}
-                          className="px-2 py-1 rounded text-xs bg-slate-100 dark:bg-slate-800 text-slate-500"
+                          className="px-2 py-1 rounded text-xs bg-muted text-muted-foreground"
                         >
                           Clear
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="px-2 py-1 rounded text-xs bg-slate-100 dark:bg-slate-800 text-slate-500"
+                          className="px-2 py-1 rounded text-xs bg-muted text-muted-foreground"
                         >
                           Cancel
                         </button>
@@ -310,7 +310,7 @@ export default function AdminQuestionBankPage() {
                           'px-2 py-1 rounded text-xs capitalize',
                           question.bloomsLevel
                             ? BLOOMS_COLORS[question.bloomsLevel]
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500',
+                            : 'bg-muted text-muted-foreground',
                         )}
                       >
                         {question.bloomsLevel ?? 'Unclassified'}

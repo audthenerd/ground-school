@@ -89,7 +89,7 @@ export default function AdminLearnersPage() {
 
   if (authStatus === 'loading' || (authStatus === 'ready' && !isAdmin && loading)) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center text-slate-500">
+      <div className="min-h-[100dvh] flex items-center justify-center text-muted-foreground">
         <Loader2 className="size-5 animate-spin" />
       </div>
     );
@@ -100,7 +100,7 @@ export default function AdminLearnersPage() {
   return (
     <div
       data-testid="admin-learners-page"
-      className="ground-home w-full px-4 py-8 md:px-8 max-w-5xl mx-auto"
+      className="w-full text-foreground px-4 py-8 md:px-8 max-w-5xl mx-auto"
     >
       <div className="flex items-center justify-between gap-4 mb-8">
         <div>
@@ -108,11 +108,11 @@ export default function AdminLearnersPage() {
             <Users className="size-6 text-primary" />
             {t('admin.learnersTitle')}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-muted-foreground">
             {t('admin.learnersSubtitle')}
           </p>
           {stageId ? (
-            <p className="mt-1 text-xs font-mono text-slate-400 truncate">stage {stageId}</p>
+            <p className="mt-1 text-xs font-mono text-muted-foreground/80 truncate">stage {stageId}</p>
           ) : null}
         </div>
         <button
@@ -121,7 +121,7 @@ export default function AdminLearnersPage() {
             setLoading(true);
             void load();
           }}
-          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+          className="p-2 rounded-lg border border-border text-muted-foreground hover:bg-muted"
           aria-label="Refresh"
         >
           <RefreshCw className="size-4" />
@@ -135,12 +135,12 @@ export default function AdminLearnersPage() {
       ) : null}
 
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-slate-500">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           {t('admin.learnersLoading')}
         </div>
       ) : learners.length === 0 ? (
-        <p className="text-sm text-slate-500">{t('admin.learnersEmpty')}</p>
+        <p className="text-sm text-muted-foreground">{t('admin.learnersEmpty')}</p>
       ) : (
         <ul className="space-y-2">
           {learners.map((learner) => {
@@ -148,21 +148,21 @@ export default function AdminLearnersPage() {
             return (
               <li
                 key={learner.ownerId}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden"
+                className="rounded-lg border border-border overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => toggleOwner(learner.ownerId)}
-                  className="w-full flex items-start gap-3 px-3 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-900/60"
+                  className="w-full flex items-start gap-3 px-3 py-3 text-left hover:bg-muted/60"
                 >
                   {open ? (
-                    <ChevronDown className="size-4 mt-0.5 shrink-0 text-slate-400" />
+                    <ChevronDown className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
                   ) : (
-                    <ChevronRight className="size-4 mt-0.5 shrink-0 text-slate-400" />
+                    <ChevronRight className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="font-mono text-sm truncate">{learner.ownerId}</div>
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>
                         {t('admin.learnersVisits')}: {learner.visitCount} (
                         {formatDuration(learner.totalDwellMs)})
@@ -187,24 +187,24 @@ export default function AdminLearnersPage() {
                   </div>
                 </button>
                 {open ? (
-                  <div className="border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 px-3 py-3">
+                  <div className="border-t border-border bg-muted/40 px-3 py-3">
                     {timelineLoading ? (
-                      <div className="flex items-center gap-2 text-sm text-slate-500">
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
                         {t('admin.learnersTimelineLoading')}
                       </div>
                     ) : timeline.length === 0 ? (
-                      <p className="text-sm text-slate-500">{t('admin.learnersTimelineEmpty')}</p>
+                      <p className="text-sm text-muted-foreground">{t('admin.learnersTimelineEmpty')}</p>
                     ) : (
                       <ol className="space-y-2">
                         {timeline.map((event) => (
                           <li
                             key={`${event.kind}-${event.id}`}
                             className={cn(
-                              'rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm',
+                              'rounded-md border border-border bg-card px-3 py-2 text-sm',
                             )}
                           >
-                            <div className="text-xs font-mono text-slate-400 mb-1">
+                            <div className="text-xs font-mono text-muted-foreground/80 mb-1">
                               {new Date(event.at).toLocaleString()} · {event.kind}
                               {event.sceneId ? ` · scene ${event.sceneId}` : ''}
                             </div>
@@ -223,7 +223,7 @@ export default function AdminLearnersPage() {
                                 </div>
                                 {event.bloomsBreakdown ? (
                                   <div className="mt-2 text-xs">
-                                    <div className="font-medium text-slate-600 dark:text-slate-300 mb-1">
+                                    <div className="font-medium text-foreground/80 mb-1">
                                       {t('admin.bloomsBreakdown')}:
                                     </div>
                                     <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1">
@@ -241,14 +241,14 @@ export default function AdminLearnersPage() {
                                         if (!data) return null;
                                         return (
                                           <div key={level} className="flex justify-between">
-                                            <span className="capitalize text-slate-500">
+                                            <span className="capitalize text-muted-foreground">
                                               {level}:
                                             </span>
                                             <span
                                               className={
                                                 data.earned === data.total
                                                   ? 'text-green-600'
-                                                  : 'text-slate-700 dark:text-slate-300'
+                                                  : 'text-foreground/90'
                                               }
                                             >
                                               {data.earned}/{data.total}
@@ -258,10 +258,10 @@ export default function AdminLearnersPage() {
                                       })}
                                       {event.bloomsBreakdown?.unclassified ? (
                                         <div className="flex justify-between">
-                                          <span className="text-slate-400">
+                                          <span className="text-muted-foreground/80">
                                             {t('admin.bloomsUnclassified')}:
                                           </span>
-                                          <span className="text-slate-700 dark:text-slate-300">
+                                          <span className="text-foreground/90">
                                             {event.bloomsBreakdown.unclassified.earned}/
                                             {event.bloomsBreakdown.unclassified.total}
                                           </span>
@@ -278,12 +278,12 @@ export default function AdminLearnersPage() {
                                   {event.promptText}
                                 </div>
                                 {event.answerText ? (
-                                  <div className="whitespace-pre-wrap break-words rounded-md bg-slate-50 px-2.5 py-2 text-slate-700 dark:bg-slate-900/60 dark:text-slate-200">
+                                  <div className="whitespace-pre-wrap break-words rounded-md bg-muted/60 px-2.5 py-2 text-foreground/90">
                                     {event.answerText}
                                   </div>
                                 ) : null}
                                 {event.sessionType ? (
-                                  <div className="text-[10px] uppercase tracking-wide text-slate-400">
+                                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground/80">
                                     {event.sessionType}
                                   </div>
                                 ) : null}
@@ -298,7 +298,7 @@ export default function AdminLearnersPage() {
                                 <div className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
                                   {event.subtitle}
                                 </div>
-                                <div className="mt-1 whitespace-pre-wrap break-words text-slate-700 dark:text-slate-300">
+                                <div className="mt-1 whitespace-pre-wrap break-words text-foreground/90">
                                   {event.evidenceNote}
                                 </div>
                               </div>
