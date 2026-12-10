@@ -94,7 +94,9 @@
     "charactersVoiceSaveFailed": "Failed to save character voice",
     "roleInstructor": "Instructor",
     "roleWingman": "Wingman",
-    "statusLive": "Live"
+    "statusLive": "Live",
+    "charactersLink": "Characters",
+    "learnersNavLink": "Learners"
   },
   "toolbar": {
     "pdfParser": "محلل PDF",

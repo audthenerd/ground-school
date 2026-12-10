@@ -3,16 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  ArrowLeft,
-  BookOpen,
-  ExternalLink,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Users,
-} from 'lucide-react';
+import { ExternalLink, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 
 import {
   CharacterVoicePicker,
@@ -264,64 +255,29 @@ function AdminCharactersPageInner() {
   const selectedIsLive = selectedCandidateId === liveRelease?.candidateId;
 
   return (
-    <div
-      data-testid="admin-characters-page"
-      className="min-h-[100dvh] w-full bg-[#f4f7fb] text-[#172033]"
-    >
+    <div data-testid="admin-characters-page" className="w-full text-[#172033]">
       <header className="border-b border-[#dce3ec] bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 md:px-8 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/admin/curriculum"
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#dce3ec] text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-[#172033]"
-              aria-label={t('admin.backCurriculum')}
-            >
-              <ArrowLeft className="size-4" />
-            </Link>
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#2563eb]">
-                <ShieldCheck className="size-4" />
-                Ground School admin
-              </div>
-              <h1 className="mt-1 text-xl font-semibold tracking-tight md:text-2xl">
-                {t('admin.charactersTitle')}
-              </h1>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 md:px-8">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#2563eb]">
+              <ShieldCheck className="size-4" />
+              Ground School admin
             </div>
+            <h1 className="mt-1 text-xl font-semibold tracking-tight md:text-2xl">
+              {t('admin.charactersTitle')}
+            </h1>
           </div>
-
-          <nav className="flex flex-wrap items-center gap-2" aria-label="Admin navigation">
-            <Link
-              href="/admin/curriculum"
-              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#172033]"
-            >
-              {t('admin.curriculumLink')}
-            </Link>
-            <Link
-              href="/admin/learners"
-              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#172033]"
-            >
-              <Users className="size-4" />
-              {t('admin.learnersLink')}
-            </Link>
-            <Link
-              href="/admin/question-bank"
-              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#172033]"
-            >
-              <BookOpen className="size-4" />
-              {t('admin.questionBankLink')}
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                void loadOverview();
-                if (selectedCandidateId) void loadCast(selectedCandidateId);
-              }}
-              className="inline-flex size-9 items-center justify-center rounded-lg border border-[#dce3ec] text-slate-500 transition hover:bg-slate-50 hover:text-[#172033]"
-              aria-label="Refresh"
-            >
-              <RefreshCw className={cn('size-4', (loading || castLoading) && 'animate-spin')} />
-            </button>
-          </nav>
+          <button
+            type="button"
+            onClick={() => {
+              void loadOverview();
+              if (selectedCandidateId) void loadCast(selectedCandidateId);
+            }}
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-[#dce3ec] text-slate-500 transition hover:bg-slate-50 hover:text-[#172033]"
+            aria-label="Refresh"
+          >
+            <RefreshCw className={cn('size-4', (loading || castLoading) && 'animate-spin')} />
+          </button>
         </div>
       </header>
 

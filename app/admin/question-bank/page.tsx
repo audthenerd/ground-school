@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, BookOpen, Loader2, RefreshCw, Search } from 'lucide-react';
+import { BookOpen, Loader2, RefreshCw, Search } from 'lucide-react';
 
 import type { QuestionBankItem } from '@/lib/ground-school/question-bank';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
@@ -148,17 +147,10 @@ export default function AdminQuestionBankPage() {
   return (
     <div
       data-testid="admin-question-bank-page"
-      className="ground-home min-h-[100dvh] w-full px-4 py-8 md:px-8 max-w-6xl mx-auto"
+      className="ground-home w-full px-4 py-8 md:px-8 max-w-6xl mx-auto"
     >
       <div className="flex items-center justify-between gap-4 mb-6">
         <div>
-          <Link
-            href="/admin/curriculum"
-            className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 mb-3"
-          >
-            <ArrowLeft className="size-4" />
-            {t('admin.backCurriculum')}
-          </Link>
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
             <BookOpen className="size-6 text-primary" />
             {t('admin.questionBankTitle') || 'Question Bank'}

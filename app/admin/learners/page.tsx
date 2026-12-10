@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ChevronDown, ChevronRight, Loader2, RefreshCw, Users } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, RefreshCw, Users } from 'lucide-react';
 
 import type { LearnerSummary, LearnerTimelineEvent } from '@/lib/admin/learner-timeline';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
@@ -101,17 +100,10 @@ export default function AdminLearnersPage() {
   return (
     <div
       data-testid="admin-learners-page"
-      className="ground-home min-h-[100dvh] w-full px-4 py-8 md:px-8 max-w-5xl mx-auto"
+      className="ground-home w-full px-4 py-8 md:px-8 max-w-5xl mx-auto"
     >
       <div className="flex items-center justify-between gap-4 mb-8">
         <div>
-          <Link
-            href="/admin/curriculum"
-            className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 mb-3"
-          >
-            <ArrowLeft className="size-4" />
-            {t('admin.backCurriculum')}
-          </Link>
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
             <Users className="size-6 text-primary" />
             {t('admin.learnersTitle')}
