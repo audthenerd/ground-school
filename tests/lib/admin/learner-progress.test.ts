@@ -168,4 +168,34 @@ describe('buildLearnerSummaries with profiles and progress', () => {
     expect(u1.progress?.scenesVisited).toBe(1);
     expect(u2).toMatchObject({ name: null, email: null, progress: null });
   });
+
+  it('flags admin learners via isAdminLearner and defaults to nobody', () => {
+    const base = {
+      visits: [
+        {
+          ownerId: 'admin1',
+          visitCount: 1,
+          totalDwellMs: 0,
+          lastEnteredAt: new Date('2026-01-01T10:00:00Z'),
+        },
+        {
+          ownerId: 'u1',
+          visitCount: 1,
+          totalDwellMs: 0,
+          lastEnteredAt: new Date('2026-01-01T09:00:00Z'),
+        },
+      ],
+      scores: [],
+      prompts: [],
+      profiles: [{ ownerId: 'admin1', name: 'Root', email: 'root@example.com' }],
+    };
+    expect(buildLearnerSummaries(base).every((l) => !l.isAdmin)).toBe(true);
+
+    const flagged = buildLearnerSummaries({
+      ...base,
+      isAdminLearner: ({ email }) => email === 'root@example.com',
+    });
+    expect(flagged.find((l) => l.ownerId === 'admin1')?.isAdmin).toBe(true);
+    expect(flagged.find((l) => l.ownerId === 'u1')?.isAdmin).toBe(false);
+  });
 });

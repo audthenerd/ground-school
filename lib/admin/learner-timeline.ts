@@ -70,6 +70,8 @@ export interface LearnerSummary {
   /** Display name/email from the learner's Google sign-in, when recorded. */
   name: string | null;
   email: string | null;
+  /** True when this learner is an admin (so the admin UI can hide them by default). */
+  isAdmin: boolean;
   visitCount: number;
   totalDwellMs: number;
   /** Reviewed quiz attempts (retries included). See `progress` for distinct quizzes done. */
@@ -188,6 +190,8 @@ export function buildLearnerSummaries(input: {
   }>;
   profiles?: Array<{ ownerId: string; name: string | null; email: string | null }>;
   progressByOwner?: ReadonlyMap<string, LearnerProgress>;
+  /** Decide whether a learner is an admin; defaults to nobody. */
+  isAdminLearner?: (learner: { ownerId: string; email: string | null }) => boolean;
 }): LearnerSummary[] {
   const byOwner = new Map<string, LearnerSummary>();
 
@@ -198,6 +202,7 @@ export function buildLearnerSummaries(input: {
         ownerId,
         name: null,
         email: null,
+        isAdmin: false,
         progress: null,
         visitCount: 0,
         totalDwellMs: 0,
@@ -243,6 +248,12 @@ export function buildLearnerSummaries(input: {
     if (!row) continue;
     row.name = profile.name;
     row.email = profile.email;
+  }
+
+  if (input.isAdminLearner) {
+    for (const row of byOwner.values()) {
+      row.isAdmin = input.isAdminLearner({ ownerId: row.ownerId, email: row.email });
+    }
   }
 
   if (input.progressByOwner) {

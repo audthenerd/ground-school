@@ -62,6 +62,7 @@ export default function AdminLearnersPage() {
   const [sceneProgress, setSceneProgress] = useState<SceneProgressRow[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
+  const [showAdmins, setShowAdmins] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -114,22 +115,33 @@ export default function AdminLearnersPage() {
     if (authStatus === 'ready' && !isAdmin) router.replace('/');
   }, [authStatus, isAdmin, load, router]);
 
+  const adminCount = useMemo(
+    () => learners.filter((learner) => learner.isAdmin).length,
+    [learners],
+  );
+
+  // Admins are hidden by default so counts and the list reflect real learners.
+  const shownLearners = useMemo(
+    () => (showAdmins ? learners : learners.filter((learner) => !learner.isAdmin)),
+    [learners, showAdmins],
+  );
+
   const counts = useMemo(() => {
-    const result = { total: learners.length, not_started: 0, in_progress: 0, completed: 0 };
-    for (const learner of learners) result[learnerStatus(learner)] += 1;
+    const result = { total: shownLearners.length, not_started: 0, in_progress: 0, completed: 0 };
+    for (const learner of shownLearners) result[learnerStatus(learner)] += 1;
     return result;
-  }, [learners]);
+  }, [shownLearners]);
 
   const visibleLearners = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return learners.filter((learner) => {
+    return shownLearners.filter((learner) => {
       if (statusFilter !== 'all' && learnerStatus(learner) !== statusFilter) return false;
       if (!needle) return true;
       return [learner.name, learner.email, learner.ownerId].some((value) =>
         value?.toLowerCase().includes(needle),
       );
     });
-  }, [learners, statusFilter, query]);
+  }, [shownLearners, statusFilter, query]);
 
   const toggleOwner = (ownerId: string) => {
     if (expandedOwnerId === ownerId) {
@@ -232,6 +244,16 @@ export default function AdminLearnersPage() {
             className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
+        <label className="mb-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={showAdmins}
+            onChange={(e) => setShowAdmins(e.target.checked)}
+            className="size-4 rounded border-border accent-primary"
+          />
+          {t('admin.learnersShowAdmins')}
+          {adminCount > 0 ? <span className="text-xs">({adminCount})</span> : null}
+        </label>
         {visibleLearners.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('admin.learnersNoMatches')}</p>
         ) : null}
@@ -274,6 +296,11 @@ export default function AdminLearnersPage() {
                           {learner.ownerId}
                         </div>
                       </div>
+                      {learner.isAdmin ? (
+                        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                          {t('admin.learnersAdminBadge')}
+                        </span>
+                      ) : null}
                       <span
                         className={cn(
                           'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',

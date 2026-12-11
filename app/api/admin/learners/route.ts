@@ -35,6 +35,7 @@ import {
 import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
 import { listClassroomProbeResultsForLearner } from '@/lib/persistence/classroom-probe-results';
 import { loadReleaseScenes } from '@/lib/server/admin/release-scenes';
+import { isAdminEmail } from '@/lib/server/identity/admin-emails';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
@@ -153,6 +154,9 @@ export async function GET(req: NextRequest) {
       prompts,
       profiles,
       progressByOwner,
+      // The signed-in admin's own activity counts even before a profile exists.
+      isAdminLearner: ({ ownerId: id, email }) =>
+        id === principal.ownerId || isAdminEmail(email),
     });
 
     return NextResponse.json(
