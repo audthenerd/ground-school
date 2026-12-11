@@ -190,6 +190,56 @@ export async function listClassroomSceneVisits(input: {
   return { visits: result.rows.map(mapVisit), total };
 }
 
+export interface ClassroomSceneVisitAggregate {
+  ownerId: string;
+  sceneId: string;
+  visitCount: number;
+  totalDwellMs: number;
+  lastEnteredAt: Date;
+}
+
+/** Visit count, dwell and last entry per (owner, scene) for a stage. */
+export async function summarizeClassroomSceneVisitsByScene(input: {
+  stageId: string;
+  ownerId?: string;
+}): Promise<ClassroomSceneVisitAggregate[]> {
+  const db = await visitsDb();
+  const params: unknown[] = [input.stageId];
+  let ownerClause = '';
+  if (input.ownerId) {
+    params.push(input.ownerId);
+    ownerClause = ` AND owner_id = $${params.length}`;
+  }
+  const result = await db.query<
+    {
+      owner_id: string;
+      scene_id: string;
+      visit_count: string;
+      total_dwell_ms: string;
+      last_entered_at: Date | string;
+    } & Record<string, unknown>
+  >(
+    `SELECT owner_id,
+            scene_id,
+            COUNT(*)::text AS visit_count,
+            COALESCE(SUM(duration_ms), 0)::text AS total_dwell_ms,
+            MAX(entered_at) AS last_entered_at
+       FROM classroom_scene_visits
+      WHERE stage_id = $1${ownerClause}
+      GROUP BY owner_id, scene_id`,
+    params,
+  );
+
+  return result.rows.map((row) => ({
+    ownerId: row.owner_id,
+    sceneId: row.scene_id,
+    visitCount: Number(row.visit_count),
+    totalDwellMs: Number(row.total_dwell_ms),
+    lastEnteredAt:
+      row.last_entered_at instanceof Date ? row.last_entered_at : new Date(row.last_entered_at),
+  }));
+}
+
 /** Aggregate dwell + visit counts per owner for a stage. */
 export async function summarizeClassroomSceneVisits(input: { stageId: string }): Promise<
   Array<{

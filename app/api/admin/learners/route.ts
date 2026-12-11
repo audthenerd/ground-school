@@ -1,28 +1,41 @@
 /**
  * GET /api/admin/learners — learner activity on the live curriculum release.
  *
- * Without `ownerId`: summary rows for every learner with visits, scores, or prompts.
- * With `ownerId`: that learner's merged chronological timeline.
+ * Without `ownerId`: summary rows for every learner with visits, scores, or prompts,
+ * including identity (name/email) and classroom progress.
+ * With `ownerId`: that learner's merged chronological timeline plus a
+ * scene-by-scene progress checklist.
  */
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+import {
+  buildSceneProgress,
+  computeLearnerProgress,
+  computeProgressByOwner,
+  EMPTY_LEARNER_PROGRESS,
+} from '@/lib/admin/learner-progress';
 import { buildLearnerSummaries, mergeLearnerTimeline } from '@/lib/admin/learner-timeline';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import { listClassroomLearnerProfiles } from '@/lib/persistence/classroom-learner-profiles';
 import {
   listClassroomPrompts,
   summarizeClassroomPrompts,
 } from '@/lib/persistence/classroom-prompts';
 import {
+  listClassroomQuizSceneResults,
   listClassroomQuizScores,
   summarizeClassroomQuizScores,
 } from '@/lib/persistence/classroom-quiz-scores';
 import {
   listClassroomSceneVisits,
   summarizeClassroomSceneVisits,
+  summarizeClassroomSceneVisitsByScene,
 } from '@/lib/persistence/classroom-scene-visits';
 import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
 import { listClassroomProbeResultsForLearner } from '@/lib/persistence/classroom-probe-results';
+import { loadReleaseScenes } from '@/lib/server/admin/release-scenes';
+import { isAdminEmail } from '@/lib/server/identity/admin-emails';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
@@ -51,28 +64,34 @@ export async function GET(req: NextRequest) {
     const safeLimit = Number.isFinite(limit) ? limit : 100;
     const safeOffset = Number.isFinite(offset) ? offset : 0;
 
+    const scenes = await loadReleaseScenes(principal, release.stageId);
+
     if (ownerId) {
-      const [visits, scores, prompts, probeResults] = await Promise.all([
-        listClassroomSceneVisits({
-          stageId: release.stageId,
-          ownerId,
-          limit: safeLimit,
-          offset: safeOffset,
-        }),
-        listClassroomQuizScores({
-          stageId: release.stageId,
-          ownerId,
-          limit: safeLimit,
-          offset: safeOffset,
-        }),
-        listClassroomPrompts({
-          stageId: release.stageId,
-          ownerId,
-          limit: safeLimit,
-          offset: safeOffset,
-        }),
-        listClassroomProbeResultsForLearner(ownerId),
-      ]);
+      const [visits, scores, prompts, probeResults, sceneVisits, quizResults, profiles] =
+        await Promise.all([
+          listClassroomSceneVisits({
+            stageId: release.stageId,
+            ownerId,
+            limit: safeLimit,
+            offset: safeOffset,
+          }),
+          listClassroomQuizScores({
+            stageId: release.stageId,
+            ownerId,
+            limit: safeLimit,
+            offset: safeOffset,
+          }),
+          listClassroomPrompts({
+            stageId: release.stageId,
+            ownerId,
+            limit: safeLimit,
+            offset: safeOffset,
+          }),
+          listClassroomProbeResultsForLearner(ownerId),
+          summarizeClassroomSceneVisitsByScene({ stageId: release.stageId, ownerId }),
+          listClassroomQuizSceneResults({ stageId: release.stageId, ownerId }),
+          listClassroomLearnerProfiles([ownerId]),
+        ]);
 
       const timeline = mergeLearnerTimeline({
         visits: visits.visits,
@@ -81,11 +100,17 @@ export async function GET(req: NextRequest) {
         probeResults,
       });
 
+      const progressInput = { scenes, visits: sceneVisits, quizResults };
+
       return NextResponse.json(
         {
           stageId: release.stageId,
           ownerId,
+          name: profiles[0]?.name ?? null,
+          email: profiles[0]?.email ?? null,
           timeline,
+          progress: scenes.length > 0 ? computeLearnerProgress(progressInput) : null,
+          sceneProgress: buildSceneProgress(progressInput),
           totals: {
             visits: visits.total,
             scores: scores.total,
@@ -97,19 +122,52 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const [visits, scores, prompts] = await Promise.all([
+    const [visits, scores, prompts, sceneVisits, quizResults] = await Promise.all([
       summarizeClassroomSceneVisits({ stageId: release.stageId }),
       summarizeClassroomQuizScores({ stageId: release.stageId }),
       summarizeClassroomPrompts({ stageId: release.stageId }),
+      summarizeClassroomSceneVisitsByScene({ stageId: release.stageId }),
+      listClassroomQuizSceneResults({ stageId: release.stageId }),
     ]);
 
-    const learners = buildLearnerSummaries({ visits, scores, prompts });
+    const ownerIds = new Set<string>([
+      ...visits.map((row) => row.ownerId),
+      ...scores.map((row) => row.ownerId),
+      ...prompts.map((row) => row.ownerId),
+    ]);
+    const profiles = await listClassroomLearnerProfiles([...ownerIds]);
+
+    const progressByOwner =
+      scenes.length > 0
+        ? computeProgressByOwner({ scenes, visits: sceneVisits, quizResults })
+        : undefined;
+    // Learners that only have prompts have no visits/quiz results: not started.
+    if (progressByOwner) {
+      for (const id of ownerIds) {
+        if (!progressByOwner.has(id)) progressByOwner.set(id, EMPTY_LEARNER_PROGRESS(scenes));
+      }
+    }
+
+    const learners = buildLearnerSummaries({
+      visits,
+      scores,
+      prompts,
+      profiles,
+      progressByOwner,
+      // The signed-in admin's own activity counts even before a profile exists.
+      isAdminLearner: ({ ownerId: id, email }) =>
+        id === principal.ownerId || isAdminEmail(email),
+    });
 
     return NextResponse.json(
       {
         stageId: release.stageId,
         learners,
         total: learners.length,
+        classroom: {
+          scenesTotal: scenes.length,
+          quizzesTotal: scenes.filter((scene) => scene.type === 'quiz').length,
+        },
       },
       { status: 200, headers: responseHeaders },
     );
