@@ -924,7 +924,7 @@
     "totalPrefix": "",
     "pointsSuffix": "б.",
     "startQuiz": "Начать тест",
-    "scoreRecordedNotice": "Your score will be recorded when you submit.",
+    "scoreRecordedNotice": "Your score will be recorded once your answers are graded. If you are signed in with Google, your result will also be emailed to you.",
     "multipleChoiceHint": "(Множественный выбор — выберите все правильные ответы)",
     "inputPlaceholder": "Введите ваш ответ...",
     "charCount": "символов",

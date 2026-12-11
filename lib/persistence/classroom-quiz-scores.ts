@@ -45,10 +45,20 @@ CREATE INDEX IF NOT EXISTS classroom_quiz_scores_stage_owner_idx
   ON classroom_quiz_scores (stage_id, owner_id, created_at DESC);
 `;
 
+export const CLASSROOM_QUIZ_SCORES_EMAIL_SENT_AT = `
+ALTER TABLE classroom_quiz_scores ADD COLUMN IF NOT EXISTS email_sent_at TIMESTAMPTZ;
+`;
+
 export const CLASSROOM_QUIZ_SCORES_MIGRATIONS: SchemaMigrationSet = {
   store: 'classroom-quiz-scores',
   migrations: [
     { version: 1, name: 'baseline', up: CLASSROOM_QUIZ_SCORES_SCHEMA, transaction: false },
+    {
+      version: 2,
+      name: 'add_email_sent_at',
+      up: CLASSROOM_QUIZ_SCORES_EMAIL_SENT_AT,
+      transaction: false,
+    },
   ],
 };
 
@@ -141,6 +151,28 @@ export function appendClassroomQuizScoreSafe(input: {
   void appendClassroomQuizScore(input).catch((error) => {
     console.warn('[classroom-quiz-scores] failed to store score', error);
   });
+}
+
+/**
+ * Atomically claim the right to email the result for a score row. Returns true
+ * for exactly one caller per score, so retried POSTs never send twice.
+ */
+export async function claimQuizScoreEmail(scoreId: string): Promise<boolean> {
+  const db = await scoresDb();
+  const result = await db.query(
+    `UPDATE classroom_quiz_scores
+        SET email_sent_at = now()
+      WHERE id = $1 AND email_sent_at IS NULL
+      RETURNING id`,
+    [scoreId],
+  );
+  return result.rows.length > 0;
+}
+
+/** Undo {@link claimQuizScoreEmail} after a failed send so a retry can send it. */
+export async function releaseQuizScoreEmailClaim(scoreId: string): Promise<void> {
+  const db = await scoresDb();
+  await db.query(`UPDATE classroom_quiz_scores SET email_sent_at = NULL WHERE id = $1`, [scoreId]);
 }
 
 export async function listClassroomQuizScores(input: {

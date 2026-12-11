@@ -924,7 +924,7 @@
     "totalPrefix": "",
     "pointsSuffix": "pts",
     "startQuiz": "Start Quiz",
-    "scoreRecordedNotice": "Your score will be recorded once your answers are graded.",
+    "scoreRecordedNotice": "Your score will be recorded once your answers are graded. If you are signed in with Google, your result will also be emailed to you.",
     "multipleChoiceHint": "(Multiple choice — select all correct answers)",
     "inputPlaceholder": "Type your answer here...",
     "charCount": "chars",

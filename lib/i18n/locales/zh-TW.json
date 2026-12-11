@@ -909,7 +909,7 @@
     "totalPrefix": "共",
     "pointsSuffix": "分",
     "startQuiz": "開始答題",
-    "scoreRecordedNotice": "提交後，你的成績將被記錄。",
+    "scoreRecordedNotice": "提交後，你的成績將被記錄。如果你使用 Google 帳號登入，結果也會透過電子郵件寄給你。",
     "multipleChoiceHint": "（多選題，請選擇所有正確答案）",
     "inputPlaceholder": "請在此輸入你的回答...",
     "charCount": "字",

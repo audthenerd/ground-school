@@ -924,7 +924,7 @@
     "totalPrefix": "",
     "pointsSuffix": "نقاط",
     "startQuiz": "بدء الاختبار",
-    "scoreRecordedNotice": "Your score will be recorded when you submit.",
+    "scoreRecordedNotice": "Your score will be recorded once your answers are graded. If you are signed in with Google, your result will also be emailed to you.",
     "multipleChoiceHint": "(اختيار متعدد — حدد جميع الإجابات الصحيحة)",
     "inputPlaceholder": "اكتب إجابتك هنا...",
     "charCount": "حرف",

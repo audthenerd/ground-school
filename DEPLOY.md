@@ -300,5 +300,19 @@ Key variables for deployment:
 | `AUTH_PUBLIC_ORIGIN` | For OAuth | Public URL of deployment |
 | `DEFAULT_MODEL` | Yes | Default LLM model |
 | `OPENAI_API_KEY` | Provider-dependent | OpenAI API key |
+| `SMTP_USER` | For result emails | Gmail address that sends quiz result emails |
+| `SMTP_APP_PASSWORD` | For result emails | Google app password for `SMTP_USER` |
+| `EMAIL_FROM` | Optional | Display name on the From line |
+| `QUIZ_PASS_PERCENT` | Optional | Pass mark per quiz, 0-100 (default 80) |
 
 *Either `DATABASE_URL` (external) or `PERSISTENCE_POSTGRES_PASSWORD` (bundled) is required.
+
+### Quiz result emails
+
+When a learner signed in with Google finishes a quiz, they are emailed their score and whether they passed. Emails go through Gmail SMTP and are free:
+
+1. Use a dedicated Gmail account and turn on 2-step verification.
+2. Create an app password at https://myaccount.google.com/apppasswords.
+3. Set `SMTP_USER` to that address and `SMTP_APP_PASSWORD` to the app password, then restart.
+
+Leave both unset to disable emails. Gmail allows about 500 recipients per day on personal accounts and about 2000 on Google Workspace. Each graded attempt sends one email (a retry sends another). Learner email addresses and names are processed and stored for this feature, so include it in your data-handling notes.

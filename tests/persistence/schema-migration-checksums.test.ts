@@ -263,6 +263,13 @@ const SHIPPED: readonly (readonly [
     false,
     '6ea597a3ebfe5b50ad4a4eb789a50f2b38b1d2ce4f49bc51284c06bcd11536e4',
   ],
+  [
+    'classroom-quiz-scores',
+    2,
+    'add_email_sent_at',
+    false,
+    'cab5e7330f731d9cb0cf744f8f2cfe2751b3f5a589f6caad2e494e3877f4aebb',
+  ],
 ];
 
 /**

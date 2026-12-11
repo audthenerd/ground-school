@@ -924,7 +924,7 @@
     "totalPrefix": "",
     "pointsSuffix": "điểm",
     "startQuiz": "Bắt đầu làm",
-    "scoreRecordedNotice": "Your score will be recorded when you submit.",
+    "scoreRecordedNotice": "Your score will be recorded once your answers are graded. If you are signed in with Google, your result will also be emailed to you.",
     "multipleChoiceHint": "(Chọn nhiều đáp án — hãy chọn tất cả đáp án đúng)",
     "inputPlaceholder": "Nhập câu trả lời của bạn ở đây…",
     "charCount": "ký tự",
