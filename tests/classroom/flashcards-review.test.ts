@@ -4,9 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FlashcardsSection } from '@/components/classroom/flashcards-section';
 
-const useAuthSession = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/hooks/use-auth-session', () => ({ useAuthSession }));
-
 describe('flashcard review', () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -29,7 +26,6 @@ describe('flashcard review', () => {
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    useAuthSession.mockReturnValue({ session: null });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -62,26 +58,33 @@ describe('flashcard review', () => {
     expect(button('Correct').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('generates from the current deck and opens the exact source slide', async () => {
-    useAuthSession.mockReturnValue({ session: { authenticated: true, isAdmin: true } });
+  it('automatically loads the shared deck and opens the exact source slide', async () => {
     const openSlide = vi.fn();
     const fetchSlides = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
-        slideCount: 1,
-        cards: [
-          {
-            id: 'soil',
-            sourceId: 'soil',
-            question: 'What improves sandy soil structure?',
-            answer: 'Compost',
-            slideSource: { title: 'Soil', excerpt: 'Compost improves sandy soil structure.' },
-          },
-        ],
+        deck: {
+          method: 'ai',
+          cards: [
+            {
+              id: 'soil',
+              sourceId: 'soil',
+              question: 'What improves sandy soil structure?',
+              answer: 'Compost',
+              slideSource: { title: 'Soil', excerpt: 'Compost improves sandy soil structure.' },
+            },
+            {
+              id: 'soil-2',
+              sourceId: 'soil',
+              question: 'What protects the soil surface?',
+              answer: 'Mulch',
+            },
+          ],
+        },
       }),
     });
     vi.stubGlobal('fetch', fetchSlides);
-    act(() =>
+    await act(async () =>
       root.render(
         createElement(FlashcardsSection, {
           key: 'slide-preview',
@@ -92,19 +95,20 @@ describe('flashcard review', () => {
         }),
       ),
     );
-    await act(async () => button('Generate from slides').click());
+    expect(fetchSlides).toHaveBeenCalledOnce();
     expect(fetchSlides).toHaveBeenCalledWith(
-      '/api/admin/flashcards/slides',
-      expect.objectContaining({
-        body: JSON.stringify({ stageId: 'synthetic-garden-classroom' }),
-      }),
+      '/api/stages/synthetic-garden-classroom/flashcards',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
-    expect(status()).toBe('Card 1 of 1');
+    expect(status()).toBe('Card 1 of 2');
     expect(container.textContent).toContain('What improves sandy soil structure?');
     click('Reveal answer');
     expect(container.textContent).toContain('Compost improves sandy soil structure.');
     click('Open source slide');
     expect(openSlide).toHaveBeenCalledWith('soil');
+    click('Next');
+    expect(status()).toBe('Card 2 of 2');
+    expect(container.textContent).toContain('What protects the soil surface?');
   });
 
   it('counts skipped cards separately and retries the cards marked incorrect', () => {

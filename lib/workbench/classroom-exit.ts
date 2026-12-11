@@ -12,6 +12,11 @@ export function curriculumPreviewHref(stageId: string, level: AssessmentLevel): 
   return `/classroom/${encodeURIComponent(stageId)}?${params}`;
 }
 
+export function curriculumReleaseHref(stageId: string, level: AssessmentLevel): string {
+  const params = new URLSearchParams({ from: 'curriculum-release', level });
+  return '/classroom/' + encodeURIComponent(stageId) + '?' + params;
+}
+
 interface ClassroomExitContext {
   readonly searchParams: Pick<URLSearchParams, 'get'>;
 }

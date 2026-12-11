@@ -12,7 +12,9 @@
  */
 import type { Queryable } from '@openmaic/storage/document/pg';
 
+import type { FlashcardDeck } from '@/lib/classroom/flashcards';
 import type { AppDocumentOutline } from '@/lib/document-store/persistence-types';
+import { storeClassroomFlashcardDeckIn } from '@/lib/persistence/classroom-flashcards';
 import { forwardOwnerWrite } from '@/lib/persistence/owner-merges';
 import {
   markStageGenerationComplete,
@@ -154,14 +156,15 @@ export async function touchRunCourseIn(tx: Queryable, stageId: string, now = Dat
 /**
  * Record that every scene is generated: the document outline's and the
  * ownership row's completion flags, with the run's completion (`commit`), in
- * one transaction fenced by the lease. Only the flags change; the document is
- * not rewritten. Throws {@link RunCourseDeletedError} for a course deleted
+ * one transaction fenced by the lease, which also stores the shared deck.
+ * Throws {@link RunCourseDeletedError} for a course deleted
  * since.
  */
 export async function completeRunCourse(input: {
   ownerId: string;
   lease: RunLease;
   stageId: string;
+  flashcardDeck: FlashcardDeck;
   commit: (queryable: Queryable) => Promise<void>;
 }): Promise<void> {
   const { withTransaction } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
@@ -182,6 +185,7 @@ export async function completeRunCourse(input: {
     // An open workbench reads the completion.
     await touchRunCourseIn(tx, input.stageId, now);
     await markStageGenerationComplete(tx, input.stageId);
+    await storeClassroomFlashcardDeckIn(tx, input.stageId, input.flashcardDeck);
     await input.commit(tx);
   });
 }

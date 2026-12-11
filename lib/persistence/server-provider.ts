@@ -16,6 +16,7 @@ import { validateAppScene, validateAppStage } from '@/lib/document-store/validat
 import { configuredLazyAssetByteStore } from '@/lib/persistence/asset-byte-store';
 import { resolveAssetPendingTtlMs } from '@/lib/persistence/asset-pending-ttl';
 import { resolveAssetQuotaBytes } from '@/lib/persistence/asset-quota';
+import { ensureClassroomFlashcardSchema } from '@/lib/persistence/classroom-flashcards';
 import { ensureClassroomPromptsSchema } from '@/lib/persistence/classroom-prompts';
 import { ensureClassroomQuizScoresSchema } from '@/lib/persistence/classroom-quiz-scores';
 import { ensureClassroomSceneVisitsSchema } from '@/lib/persistence/classroom-scene-visits';
@@ -90,6 +91,7 @@ async function createServerPersistenceProvider(
       await ensureWorkspaceModelConfigSchema(locked);
       await ensureOwnerAgentSchema(locked);
       await ensureCurriculumSchema(locked);
+      await ensureClassroomFlashcardSchema(locked);
       await ensureClassroomPromptsSchema(locked);
       await ensureClassroomSceneVisitsSchema(locked);
       await ensureClassroomQuizScoresSchema(locked);

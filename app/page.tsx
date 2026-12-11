@@ -34,6 +34,8 @@ import {
   Users,
 } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { curriculumReleaseHref } from '@/lib/workbench/classroom-exit';
+import { parseAssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { createLogger } from '@/lib/logger';
 import { Button } from '@/components/ui/button';
@@ -512,12 +514,16 @@ function HomePage() {
     try {
       const res = await fetch('/api/curriculum/rsaf-commands', { credentials: 'same-origin' });
       if (!res.ok) throw new Error(t('curriculum.loadFailed'));
-      const body = (await res.json()) as { available?: boolean; stageId?: string | null };
+      const body = (await res.json()) as {
+        available?: boolean;
+        stageId?: string | null;
+        level?: unknown;
+      };
       if (!body.available || !body.stageId) {
         setError(t('curriculum.notReleased'));
         return;
       }
-      router.push(`/classroom/${encodeURIComponent(body.stageId)}`);
+      router.push(curriculumReleaseHref(body.stageId, parseAssessmentLevel(body.level)));
     } catch (err) {
       log.error('Error opening approved classroom:', err);
       setError(err instanceof Error ? err.message : t('curriculum.loadFailed'));

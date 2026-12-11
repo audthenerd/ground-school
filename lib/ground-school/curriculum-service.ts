@@ -23,6 +23,7 @@ import {
 import {
   type AssessmentLevel,
   ASSESSMENT_LEVELS,
+  DEFAULT_CURRICULUM_DRAFT_COUNT,
   assessmentLevelHelperText,
   parseAssessmentLevel,
 } from '@/lib/ground-school/assessment-level';
@@ -254,7 +255,7 @@ export async function createCurriculumCandidates(input: {
   model?: string;
   assessmentLevel?: AssessmentLevel;
 }): Promise<{ candidates: CurriculumCandidateView[]; model: string | null; level: AssessmentLevel }> {
-  const count = Math.min(Math.max(input.count ?? 2, 1), 5);
+  const count = Math.min(Math.max(input.count ?? DEFAULT_CURRICULUM_DRAFT_COUNT, 1), 5);
   const level = parseAssessmentLevel(input.assessmentLevel, 'L1');
   const { ownerId } = input.principal;
 

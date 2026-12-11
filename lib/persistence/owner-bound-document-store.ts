@@ -18,6 +18,8 @@ import type {
 } from '@openmaic/storage';
 import { DocumentWriteRefusedError } from '@openmaic/storage';
 
+import type { FlashcardDeck } from '@/lib/classroom/flashcards';
+import { readClassroomFlashcardDeckIn } from '@/lib/persistence/classroom-flashcards';
 import type { EndedGenerationRun } from '@/lib/server/generation/run/store';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
 import { getPersistenceHooks } from '@/lib/server/persistence-hooks/registry';
@@ -201,6 +203,12 @@ function outlineCompletesGeneration(outline: unknown): boolean {
   );
 }
 
+export interface ClassroomFlashcardReader<TScene extends SceneLike, TStage extends Stage> {
+  readClassroomFlashcards(
+    stageId: string,
+  ): Promise<{ deck: FlashcardDeck } | { document: MaicDocument<TScene, TStage> } | null>;
+}
+
 /** What a scene write may add to its transaction. */
 export interface MutationOptions {
   /**
@@ -287,7 +295,8 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
   implements
     DocumentStore<TScene, TStage>,
     DocumentFolderStore,
-    CreateOnlyDocumentStore<TScene, TStage>
+    CreateOnlyDocumentStore<TScene, TStage>,
+    ClassroomFlashcardReader<TScene, TStage>
 {
   constructor(
     private readonly inner: PgDocumentStore<TScene, TStage>,
@@ -474,6 +483,18 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
     return doc && sanitizedDocument(doc);
   }
 
+  readClassroomFlashcards(stageId: string) {
+    return this.readGated(stageId, () =>
+      this.runTransaction(async (tx) => {
+        // Both paths run on the same transaction holding the course access lock.
+        const deck = await readClassroomFlashcardDeckIn(tx, stageId);
+        if (deck) return { deck };
+        const document = await this.pinnedToTransaction(tx).loadDocument(stageId);
+        return document ? { document: sanitizedDocument(document) } : null;
+      }),
+    );
+  }
+
   async getScene(stageId: string, sceneId: string): Promise<TScene | null> {
     const scene = await this.readGated(stageId, () => this.inner.getScene(stageId, sceneId));
     return scene && sanitizeSceneContent(scene);
@@ -539,7 +560,10 @@ export function createOwnerBoundDocumentStore<
   TStage extends Stage = Stage,
 >(
   options: OwnerBoundDocumentStoreOptions,
-): DocumentStore<TScene, TStage> & DocumentFolderStore & CreateOnlyDocumentStore<TScene, TStage> {
+): DocumentStore<TScene, TStage> &
+  DocumentFolderStore &
+  CreateOnlyDocumentStore<TScene, TStage> &
+  ClassroomFlashcardReader<TScene, TStage> {
   const operations = new OperationScope();
   if (options.principal && options.principal.ownerId !== options.ownerId) {
     throw new Error('createOwnerBoundDocumentStore: principal does not match ownerId');
