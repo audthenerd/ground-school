@@ -25,6 +25,8 @@ Generate a self-contained HTML diagram with connected nodes.
 5. **Mobile**: Sidebar/panel collapsible, doesn't block diagram
 6. **No jitter**: Never apply a CSS `transform` to an element that already carries an SVG `transform` attribute
 7. **All nodes connected**: No orphan nodes
+8. **Nodes live inside the `<svg>`**: Every node `<g>`, edge `<path>` and `<defs>` MUST be a descendant of the `<svg>` element. SVG elements placed after `</svg>` are parsed as unknown HTML and show up as plain text.
+9. **Never reassign a `const`**: Declare any value that changes (current step, reveal order, selection) with `let`. Assigning to a `const` throws at load and stops the rest of the script, including your button handlers.
 
 ## Node Structure
 

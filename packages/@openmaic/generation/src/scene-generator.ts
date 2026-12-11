@@ -33,7 +33,10 @@ import type {
 } from './outline-types.js';
 import { DEFAULT_LANGUAGE_DIRECTIVE } from './outline-generator.js';
 import { postProcessInteractiveHtml } from './interactive-post-processor.js';
-import { findInteractiveScriptSyntaxFailure } from './interactive-script-validator.js';
+import {
+  findInteractiveMarkupFailure,
+  findInteractiveScriptSyntaxFailure,
+} from './interactive-script-validator.js';
 import { parseActionsFromStructuredOutput } from './action-parser.js';
 import { parseJsonResponse } from './json-repair.js';
 import {
@@ -1407,6 +1410,14 @@ export async function generateWidgetContent(
     log.error(
       `Generated ${widgetType} widget contains invalid inline JavaScript in script #${scriptSyntaxFailure.scriptIndex}: ${scriptSyntaxFailure.message}`,
     );
+    options.onFailure?.({ code: 'invalid-model-output' });
+    return null;
+  }
+
+  // Reject widgets whose SVG parts sit outside an <svg> and would render as bare text.
+  const markupFailure = findInteractiveMarkupFailure(html);
+  if (markupFailure) {
+    log.error(`Generated ${widgetType} widget has invalid markup: ${markupFailure.message}`);
     options.onFailure?.({ code: 'invalid-model-output' });
     return null;
   }
