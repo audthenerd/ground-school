@@ -10,6 +10,7 @@ import {
   closeClassroomSceneVisit,
   openClassroomSceneVisit,
 } from '@/lib/persistence/classroom-scene-visits';
+import { recordLearnerProfileFromRequest } from '@/lib/server/classroom-learner-profile';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
 export const runtime = 'nodejs';
@@ -53,6 +54,7 @@ export async function POST(req: NextRequest) {
           { status: 400, headers: responseHeaders },
         );
       }
+      recordLearnerProfileFromRequest(req.headers, principal.ownerId);
       try {
         const visit = await openClassroomSceneVisit({
           stageId,

@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
 import { appendClassroomQuizScore } from '@/lib/persistence/classroom-quiz-scores';
 import type { QuestionResult } from '@/lib/quiz/grading';
+import { recordLearnerProfileFromRequest } from '@/lib/server/classroom-learner-profile';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
 export const runtime = 'nodejs';
@@ -64,6 +65,8 @@ export async function POST(req: NextRequest) {
         { status: 400, headers: responseHeaders },
       );
     }
+
+    recordLearnerProfileFromRequest(req.headers, principal.ownerId);
 
     try {
       const score = await appendClassroomQuizScore({

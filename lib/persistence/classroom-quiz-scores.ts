@@ -179,6 +179,65 @@ export async function listClassroomQuizScores(input: {
   return { scores: result.rows.map(mapScore), total };
 }
 
+export interface ClassroomQuizSceneResult {
+  ownerId: string;
+  sceneId: string;
+  /** Reviewed attempts recorded for this scene. */
+  attempts: number;
+  latestEarned: number;
+  latestTotal: number;
+  latestAt: Date;
+}
+
+/**
+ * One row per (owner, quiz scene) with at least one reviewed attempt.
+ * Scores are only written once an attempt is reviewed, so a row means the
+ * learner has completed that quiz at least once.
+ */
+export async function listClassroomQuizSceneResults(input: {
+  stageId: string;
+  ownerId?: string;
+}): Promise<ClassroomQuizSceneResult[]> {
+  const db = await scoresDb();
+  const params: unknown[] = [input.stageId];
+  let ownerClause = '';
+  if (input.ownerId) {
+    params.push(input.ownerId);
+    ownerClause = ` AND owner_id = $${params.length}`;
+  }
+  const result = await db.query<
+    {
+      owner_id: string;
+      scene_id: string;
+      attempts: string;
+      latest_earned: number | string;
+      latest_total: number | string;
+      latest_at: Date | string;
+    } & Record<string, unknown>
+  >(
+    `SELECT DISTINCT ON (owner_id, scene_id)
+            owner_id,
+            scene_id,
+            COUNT(*) OVER (PARTITION BY owner_id, scene_id)::text AS attempts,
+            earned AS latest_earned,
+            total AS latest_total,
+            created_at AS latest_at
+       FROM classroom_quiz_scores
+      WHERE stage_id = $1${ownerClause}
+      ORDER BY owner_id, scene_id, created_at DESC`,
+    params,
+  );
+
+  return result.rows.map((row) => ({
+    ownerId: row.owner_id,
+    sceneId: row.scene_id,
+    attempts: Number(row.attempts),
+    latestEarned: Number(row.latest_earned),
+    latestTotal: Number(row.latest_total),
+    latestAt: row.latest_at instanceof Date ? row.latest_at : new Date(row.latest_at),
+  }));
+}
+
 export async function summarizeClassroomQuizScores(input: { stageId: string }): Promise<
   Array<{
     ownerId: string;

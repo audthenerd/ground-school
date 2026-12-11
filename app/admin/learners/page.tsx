@@ -1,9 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronRight, Loader2, RefreshCw, Users } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Loader2,
+  RefreshCw,
+  Search,
+  Users,
+} from 'lucide-react';
 
+import type { LearnerProgressStatus, SceneProgressRow } from '@/lib/admin/learner-progress';
 import type { LearnerSummary, LearnerTimelineEvent } from '@/lib/admin/learner-timeline';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -16,6 +26,24 @@ function formatDuration(ms: number): string {
   const minutes = Math.floor(seconds / 60);
   const rem = seconds % 60;
   return rem ? `${minutes}m ${rem}s` : `${minutes}m`;
+}
+
+type StatusFilter = 'all' | LearnerProgressStatus;
+
+const STATUS_STYLES: Record<LearnerProgressStatus, string> = {
+  not_started: 'bg-muted text-muted-foreground',
+  in_progress: 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
+  completed: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+};
+
+const STATUS_LABEL_KEYS: Record<LearnerProgressStatus, string> = {
+  not_started: 'admin.learnersStatusNotStarted',
+  in_progress: 'admin.learnersStatusInProgress',
+  completed: 'admin.learnersStatusCompleted',
+};
+
+function learnerStatus(learner: LearnerSummary): LearnerProgressStatus {
+  return learner.progress?.status ?? 'not_started';
 }
 
 export default function AdminLearnersPage() {
@@ -31,6 +59,9 @@ export default function AdminLearnersPage() {
   const [expandedOwnerId, setExpandedOwnerId] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<LearnerTimelineEvent[]>([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
+  const [sceneProgress, setSceneProgress] = useState<SceneProgressRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     setError(null);
@@ -57,16 +88,22 @@ export default function AdminLearnersPage() {
   const loadTimeline = useCallback(async (ownerId: string) => {
     setTimelineLoading(true);
     setTimeline([]);
+    setSceneProgress([]);
     try {
       const res = await fetch(
         `/api/admin/learners?ownerId=${encodeURIComponent(ownerId)}&limit=200`,
         { credentials: 'same-origin' },
       );
       if (!res.ok) throw new Error('Failed to load timeline');
-      const body = (await res.json()) as { timeline?: LearnerTimelineEvent[] };
+      const body = (await res.json()) as {
+        timeline?: LearnerTimelineEvent[];
+        sceneProgress?: SceneProgressRow[];
+      };
       setTimeline(body.timeline ?? []);
+      setSceneProgress(body.sceneProgress ?? []);
     } catch {
       setTimeline([]);
+      setSceneProgress([]);
     } finally {
       setTimelineLoading(false);
     }
@@ -77,10 +114,28 @@ export default function AdminLearnersPage() {
     if (authStatus === 'ready' && !isAdmin) router.replace('/');
   }, [authStatus, isAdmin, load, router]);
 
+  const counts = useMemo(() => {
+    const result = { total: learners.length, not_started: 0, in_progress: 0, completed: 0 };
+    for (const learner of learners) result[learnerStatus(learner)] += 1;
+    return result;
+  }, [learners]);
+
+  const visibleLearners = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return learners.filter((learner) => {
+      if (statusFilter !== 'all' && learnerStatus(learner) !== statusFilter) return false;
+      if (!needle) return true;
+      return [learner.name, learner.email, learner.ownerId].some((value) =>
+        value?.toLowerCase().includes(needle),
+      );
+    });
+  }, [learners, statusFilter, query]);
+
   const toggleOwner = (ownerId: string) => {
     if (expandedOwnerId === ownerId) {
       setExpandedOwnerId(null);
       setTimeline([]);
+      setSceneProgress([]);
       return;
     }
     setExpandedOwnerId(ownerId);
@@ -142,9 +197,53 @@ export default function AdminLearnersPage() {
       ) : learners.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('admin.learnersEmpty')}</p>
       ) : (
+        <>
+        <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+          {(
+            [
+              ['all', t('admin.learnersFilterAll'), counts.total],
+              ['completed', t('admin.learnersStatusCompleted'), counts.completed],
+              ['in_progress', t('admin.learnersStatusInProgress'), counts.in_progress],
+              ['not_started', t('admin.learnersStatusNotStarted'), counts.not_started],
+            ] as const
+          ).map(([value, label, count]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStatusFilter(value)}
+              aria-pressed={statusFilter === value}
+              className={cn(
+                'rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/60',
+                statusFilter === value ? 'border-primary bg-primary/5' : 'border-border',
+              )}
+            >
+              <div className="text-2xl font-semibold leading-none">{count}</div>
+              <div className="mt-1 text-xs text-muted-foreground">{label}</div>
+            </button>
+          ))}
+        </div>
+        <div className="relative mb-4">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('admin.learnersSearchPlaceholder')}
+            className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+        {visibleLearners.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('admin.learnersNoMatches')}</p>
+        ) : null}
         <ul className="space-y-2">
-          {learners.map((learner) => {
+          {visibleLearners.map((learner) => {
             const open = expandedOwnerId === learner.ownerId;
+            const progress = learner.progress;
+            const status = learnerStatus(learner);
+            const visitedPct =
+              progress && progress.scenesTotal > 0
+                ? Math.round((progress.scenesVisited / progress.scenesTotal) * 100)
+                : 0;
             return (
               <li
                 key={learner.ownerId}
@@ -161,7 +260,58 @@ export default function AdminLearnersPage() {
                     <ChevronRight className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="font-mono text-sm truncate">{learner.ownerId}</div>
+                    <div className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium">
+                          {learner.name || learner.email || t('admin.learnersUnknown')}
+                        </div>
+                        {learner.name && learner.email ? (
+                          <div className="truncate text-xs text-muted-foreground">
+                            {learner.email}
+                          </div>
+                        ) : null}
+                        <div className="font-mono text-[10px] text-muted-foreground/70 truncate">
+                          {learner.ownerId}
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+                          STATUS_STYLES[status],
+                        )}
+                      >
+                        {t(STATUS_LABEL_KEYS[status])}
+                      </span>
+                    </div>
+                    {progress ? (
+                      <div className="mt-2 space-y-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={cn(
+                              'h-full rounded-full',
+                              progress.courseComplete ? 'bg-emerald-500' : 'bg-primary',
+                            )}
+                            style={{ width: `${visitedPct}%` }}
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                          <span>
+                            {t('admin.learnersScenes')}: {progress.scenesVisited}/
+                            {progress.scenesTotal}
+                          </span>
+                          <span>
+                            {t('admin.learnersQuizzesDone')}: {progress.quizzesCompleted}/
+                            {progress.quizzesTotal}
+                          </span>
+                          {progress.currentSceneIndex != null ? (
+                            <span className="min-w-0 truncate">
+                              {t('admin.learnersCurrentScene')}: {progress.currentSceneIndex}.{' '}
+                              {progress.currentSceneTitle}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>
                         {t('admin.learnersVisits')}: {learner.visitCount} (
@@ -188,6 +338,56 @@ export default function AdminLearnersPage() {
                 </button>
                 {open ? (
                   <div className="border-t border-border bg-muted/40 px-3 py-3">
+                    {sceneProgress.length > 0 ? (
+                      <div className="mb-4">
+                        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          {t('admin.learnersChecklistTitle')}
+                        </div>
+                        <ol className="space-y-1">
+                          {sceneProgress.map((row) => {
+                            const isQuiz = row.type === 'quiz';
+                            const done = isQuiz ? row.quizCompleted === true : row.visited;
+                            const isCurrent =
+                              learner.progress?.currentSceneId === row.sceneId;
+                            return (
+                              <li
+                                key={row.sceneId}
+                                className={cn(
+                                  'flex items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm',
+                                  isCurrent ? 'border-primary' : 'border-border',
+                                )}
+                              >
+                                {done ? (
+                                  <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
+                                ) : (
+                                  <Circle className="size-4 shrink-0 text-muted-foreground/50" />
+                                )}
+                                <span className="w-6 shrink-0 text-xs text-muted-foreground">
+                                  {row.index}
+                                </span>
+                                <span className="min-w-0 flex-1 truncate">{row.title}</span>
+                                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
+                                  {row.type}
+                                </span>
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  {isQuiz
+                                    ? row.quizCompleted
+                                      ? `${row.quizEarned}/${row.quizTotal}${
+                                          (row.quizAttempts ?? 0) > 1
+                                            ? ` · ${row.quizAttempts} ${t('admin.learnersAttempts')}`
+                                            : ''
+                                        }`
+                                      : t('admin.learnersQuizPending')
+                                    : row.visited
+                                      ? formatDuration(row.dwellMs)
+                                      : t('admin.learnersNotVisited')}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    ) : null}
                     {timelineLoading ? (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
@@ -313,6 +513,7 @@ export default function AdminLearnersPage() {
             );
           })}
         </ul>
+        </>
       )}
     </div>
   );

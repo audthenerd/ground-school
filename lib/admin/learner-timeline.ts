@@ -2,6 +2,7 @@
  * Merge visit / quiz-score / prompt rows into a single chronological timeline
  * for the admin learners view.
  */
+import type { LearnerProgress } from '@/lib/admin/learner-progress';
 import type { ClassroomPromptRow } from '@/lib/persistence/classroom-prompts';
 import type { ClassroomProbeResultRow } from '@/lib/persistence/classroom-probe-results';
 import type { ClassroomQuizScoreRow } from '@/lib/persistence/classroom-quiz-scores';
@@ -66,13 +67,19 @@ export interface BloomsScoreBreakdown {
 
 export interface LearnerSummary {
   ownerId: string;
+  /** Display name/email from the learner's Google sign-in, when recorded. */
+  name: string | null;
+  email: string | null;
   visitCount: number;
   totalDwellMs: number;
+  /** Reviewed quiz attempts (retries included). See `progress` for distinct quizzes done. */
   quizCount: number;
   latestQuizEarned: number | null;
   latestQuizTotal: number | null;
   promptCount: number;
   lastActiveAt: string | null;
+  /** Classroom progress; null when the released classroom's scenes are unavailable. */
+  progress: LearnerProgress | null;
 }
 
 export function mergeLearnerTimeline(input: {
@@ -179,6 +186,8 @@ export function buildLearnerSummaries(input: {
     promptCount: number;
     lastPromptAt: Date;
   }>;
+  profiles?: Array<{ ownerId: string; name: string | null; email: string | null }>;
+  progressByOwner?: ReadonlyMap<string, LearnerProgress>;
 }): LearnerSummary[] {
   const byOwner = new Map<string, LearnerSummary>();
 
@@ -187,6 +196,9 @@ export function buildLearnerSummaries(input: {
     if (!row) {
       row = {
         ownerId,
+        name: null,
+        email: null,
+        progress: null,
         visitCount: 0,
         totalDwellMs: 0,
         quizCount: 0,
@@ -224,6 +236,19 @@ export function buildLearnerSummaries(input: {
     const row = ensure(prompt.ownerId);
     row.promptCount = prompt.promptCount;
     bumpLast(row, prompt.lastPromptAt);
+  }
+
+  for (const profile of input.profiles ?? []) {
+    const row = byOwner.get(profile.ownerId);
+    if (!row) continue;
+    row.name = profile.name;
+    row.email = profile.email;
+  }
+
+  if (input.progressByOwner) {
+    for (const row of byOwner.values()) {
+      row.progress = input.progressByOwner.get(row.ownerId) ?? null;
+    }
   }
 
   return Array.from(byOwner.values()).sort((a, b) => {
