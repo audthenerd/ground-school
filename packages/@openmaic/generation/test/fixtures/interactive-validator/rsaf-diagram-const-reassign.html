@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RSAF Command Structure Diagram</title>
+<style>
+  body {margin:0; background:#1e1e1e; color:#f0f0f0; font-family:sans-serif;}
+  #experiment {width:100%; max-width:100%; overflow-x:auto;}
+  .node {cursor:pointer;}
+  .node .node-body {fill:#fff; stroke:#666; stroke-width:1;}
+  .node text {font-size:13px; dominant-baseline:middle; fill:#222;}
+  .edge {fill:none; stroke:#aaa; stroke-width:2;}
+  .edge path {marker-end:url(#arrow);}
+  .edge label {font-size:11px; fill:#e0e0e0; dominant-baseline:middle;}
+  #controls {margin:1em 0; text-align:center;}
+  #controls button {margin:0 .5em; padding:.4em .8em; background:#3a3a3a; color:#f0f0f0; border:none; cursor:pointer;}
+  #sidebar {position:fixed; top:0; right:0; width:250px; height:100%; background:#252525; overflow-y:auto; transition:transform .3s ease; transform:translateX(100%); z-index:10;}
+  #sidebar.open {transform:translateX(-250px);}
+  #sidebarToggle {position:fixed; top:10px; left:10px; z-index:20; background:#3a3a3a; color:#f0f0f0; padding:.5em; border:none; cursor:pointer;}
+  #details {position:fixed; bottom:20px; left:20px; right:20px; background:#3a3a3a; padding:.8em; display:none;}
+</style>
+</head>
+<body>
+
+<!-- Sidebar toggle for mobile -->
+<button id="sidebarToggle">☰</button>
+
+<div id="sidebar">
+  <h3>Commands & Primary Groups</h3>
+  <ul>
+    <li>Air Defence & Ops Command – ASCG</li>
+    <li>Air Power Generation Command – AELG</li>
+    <li>Air Combat Command – FG</li>
+    <li>Participation Command – HG</li>
+    <li>Unmanned Aerial Vehicle Command – UG</li>
+    <li>Air Force Training Command – TG</li>
+  </ul>
+</div>
+
+<!-- Clickable details pane -->
+<div id="details"></div>
+
+<div id="experiment">
+
+  <!-- SVG diagram -->
+  <svg width="1400" height="400" viewBox="0 0 1400 400" style="display:block;">
+    <!-- Edge paths will be inserted by script -->
+  </svg>
+
+  <!-- Node groups -->
+  <g id="node-n1" class="node" transform="translate(100,300)">
+    <g class="node-body">
+      <rect x="-90" y="-35" width="180" height="70" rx="12"></rect>
+      <text text-anchor="middle" dy="6">Air Defence & Ops Command<br>🛡️ Primary Group: ASCG</text>
+    </g>
+  </g>
+
+  <g id="node-n2" class="node" transform="translate(300,300)">
+    <g class="node-body">
+      <rect x="-90" y="-35" width="180" height="70" rx="12"></rect>
+      <text text-anchor="middle" dy="6">Air Power Generation Command<br>⚙️ Primary Group: AELG</text>
+    </g>
+  </g>
+
+  <g id="node-n3" class="node" transform="translate(500,300)">
+    <g class="node-body">
+      <rect x="-90" y="-35" width="180" height="70" rx="12"></rect>
+      <text text-anchor="middle" dy="6">Air Combat Command<br>🛩️ Primary Group: FG</text>
+    </g>
+  </g>
+
+  <g id="node-n4" class="node" transform="translate(700,300)">
+    <g class="node-body">
+      <rect x="-90" y="-35" width="180" height="70" rx="12"></rect>
+      <text text-anchor="middle" dy="6">Participation Command<br>🚁 Primary Group: HG</text>
+    </g>
+  </g>
+
+  <g id="node-n5" class="node" transform="translate(900,300)">
+    <g class="node-body">
+      <rect x="-90" y="-35" width="180" height="70" rx="12"></rect>
+      <text text-anchor="middle" dy="6">Unmanned Aerial Vehicle Command<br>🛸 Primary Group: UG</text>
+    </g>
+  </g>
+
+  <g id="node-n6" class="node" transform="translate(1100,300)">
+    <g class="node-body">
+      <rect x="-90" y="-35" width="180" height="70" rx="12"></rect>
+      <text text-anchor="middle" dy="6">Air Force Training Command<br>🎓 Primary Group: TG</text>
+    </g>
+  </g>
+
+  <!-- Arrows (edges) – paths inserted by script -->
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="0" refY="3" orient="auto" fill="#fff">
+      <path d="M0,0 L0,6 L9,3 z"></path>
+    </marker>
+  </defs>
+
+</div>
+
+<!-- Controls -->
+<div id="controls">
+  <button id="prev">Prev</button>
+  <button id="next">Next</button>
+</p>
+
+<!-- Required postMessage listener (REQUIRED) -->
+<script>
+window.addEventListener('message', function(event) {
+  const {type, target, state, content} = event.data;
+  switch (type) {
+    case 'SET_WIDGET_STATE':
+      if (state) {
+        Object.entries(state).forEach(([key, value]) => {
+          const node = document.getElementById('node-' + key) || document.querySelector('[data-node="' + key + '"]');
+          if (node) {
+            node.style.opacity = value ? '1' : '0.35';
+            node.classList.toggle('active', !!value);
+          }
+        });
+      }
+      break;
+    case 'HIGHLIGHT_ELEMENT':
+      const highlightEl = document.querySelector(target);
+      if (highlightEl) {
+        highlightEl.style.outline = '3px solid rgba(139,92,246,0.8)';
+        highlightEl.style.outlineOffset = '4px';
+        highlightEl.style.animation = 'pulse-highlight 2s infinite';
+        setTimeout(() => {
+          highlightEl.style.outline = '';
+          highlightEl.style.animation = '';
+        }, 3000);
+      }
+      break;
+    case 'ANNOTATE_ELEMENT':
+      const annotateEl = document.querySelector(target);
+      if (annotateEl && content) {
+        const rect = annotateEl.getBoundingClientRect();
+        const tooltip = document.createElement('div');
+        tooltip.className = 'teacher-annotation';
+        tooltip.style.cssText = 'position:fixed; top:'+(rect.top-40)+'px; left:'+rect.left+'px; background:rgba(139,92,246,0.95); color:white; padding:8px 12px; border-radius:8px; font-size:14px; z-index:1000; animation:fadeIn 0.3s;';
+        tooltip.textContent = content;
+        document.body.appendChild(tooltip);
+        setTimeout(() => tooltip.remove(), 4000);
+      }
+      break;
+    case 'REVEAL_ELEMENT':
+      const revealEl = document.querySelector(target);
+      if (revealEl) {
+        revealEl.style.display = '';
+        revealEl.style.opacity = '1';
+      }
+      break;
+  }
+});
+
+// animation CSS
+const style = document.createElement('style');
+style.textContent = '@keyframes pulse-highlight { 0%, 100% { outline-color: rgba(139, 92, 246, 0.8); } 50% { outline-color: rgba(139, 92, 246, 0.4); } } @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }';
+document.head.appendChild(style);
+</script>
+
+<script type="application/json" id="widget-config">
+{
+  "nodes": [
+    {"id":"n1","label":"Air Defence & Operations Command\\n🛡️ Primary Group: ASCG","details":"ASCG provides all‑round surveillance and control, protecting territorial airspace (Q074)."},
+    {"id":"n2","label":"Air Power Generation Command\\n⚙️ Primary Group: AELG","details":"AELG keeps air‑defence assets available around the clock; supports rapid recovery (Q077)."},
+    {"id":"n3","label":"Air Combat Command\\n🛩️ Primary Group: FG","details":"FG ensures fighter aircrew reach a high level of proficiency to carry out their missions (Q063)."},
+    {"id":"n4","label":"Participation Command\\n🚁 Primary Group: HG","details":"HG raises, trains and sustains the helicopter force, maintains competency on each type (Q093, Q100)."},
+    {"id":"n5","label":"Unmanned Aerial Vehicle Command\\n🛸 Primary Group: UG","details":"UG runs UAV operations and development, maintains operator competency (Q105)."},
+    {"id":"n6","label":"Air Force Training Command\\n🎓 Primary Group: TG","details":"TG performs training for the transport force, ensures proficiency (Q064)."}
+  ],
+  "edges": [
+    {"from":"n1","to":"n2","label":"→"},
+    {"from":"n2","to":"n3","label":"→"},
+    {"from":"n3","to":"n4","label":"→"},
+    {"from":"n4","to":"n5","label":"→"},
+    {"from":"n5","to":"n6","label":"→"}
+  ],
+  "revealOrder": ["n1","n2","n3","n4","n5","n6"]
+}
+</script>
+
+<script>
+/* ── Diagram layout & edge calculation ────────────────────────────────*/
+const NODE_WIDTH = 180, NODE_HEIGHT = 70, ARROW_OFFSET = 10;
+const NS = "http://www.w3.org/2000/svg";
+
+function getEdgePoints(from, to) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  let sx, sy, ex, ey;
+  if (Math.abs(dy) > Math.abs(dx)) { // Vertical
+    sx = from.x;
+    sy = dy > 0 ? from.y + NODE_HEIGHT/2 : from.y - NODE_HEIGHT/2;
+    ex = to.x;
+    ey = dy > 0 ? to.y - NODE_HEIGHT/2 - ARROW_OFFSET : to.y + NODE_HEIGHT/2 + ARROW_OFFSET;
+  } else { // Horizontal
+    sx = dx > 0 ? from.x + NODE_WIDTH/2 : from.x - NODE_WIDTH/2;
+    sy = from.y;
+    ex = dx > 0 ? to.x - NODE_WIDTH/2 - ARROW_OFFSET : to.x + NODE_WIDTH/2 + ARROW_OFFSET;
+    ey = to.y;
+  }
+  return `M ${sx} ${sy} L ${ex} ${ey}`;
+}
+
+function buildEdges() {
+  const nodes = [
+    {id:"n1",x:100,y:300},
+    {id:"n2",x:300,y:300},
+    {id:"n3",x:500,y:300},
+    {id:"n4",x:700,y:300},
+    {id:"n5",x:900,y:300},
+    {id:"n6",x:1100,y:300}
+  ];
+  const svg = document.querySelector('#experiment svg');
+  svg.innerHTML = ''; // clear previous edges
+
+  nodes.forEach((n,i)=> {
+    if (i < nodes.length-1) {
+      const from = nodes[i], to = nodes[i+1];
+      const pathStr = getEdgePoints(from, to);
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', pathStr);
+      path.setAttribute('class','edge');
+      path.setAttribute('stroke','#aaa');
+      path.setAttribute('stroke-width','2');
+      path.setAttribute('fill','none');
+      path.setAttribute('marker-end','url(#arrow)');
+      svg.appendChild(path);
+    }
+  });
+}
+
+/* ── Reveal / stepper logic ───────────────────────────────────────────*/
+let activityState = {step: 1}; // current reveal step (1‑based)
+const revealOrder = JSON.parse(document.getElementById('widget-config').getAttribute('data-reveal') || '["n1","n2","n3","n4","n5","n6"]');
+// The revealOrder is stored in widget-config JSON; we read it from there.
+revealOrder = ["n1","n2","n3","n4","n5","n6"]; // fallback, will be overridden later
+
+function publishCurrentState() {
+  const obs = {
+    summary: `Step ${activityState.step} of ${revealOrder.length}: ${document.getElementById('node-'+revealOrder[activityState.step-1]).textContent.trim().split('<br')[0]}`,
+    state: {step: activityState.step}
+  };
+  const root = document.getElementById('experiment');
+  const script = root.querySelector('script[data-maic-observation]');
+  if (!script) {
+    const s = document.createElement('script');
+    s.type = 'application/json';
+    s.setAttribute('data-maic-observation', '');
+    root.appendChild(s);
+  }
+  script.textContent = JSON.stringify(obs);
+}
+
+function applyReveal(step) {
+  // hide all nodes first
+  document.querySelectorAll('#experiment .node').forEach(g => g.style.display = 'none');
+  // show nodes up to current step (cumulative)
+  for (let i = 0; i < step; i++) {
+    const nodeId = revealOrder[i];
+    const g = document.getElementById('node-'+nodeId);
+    if (g) { g.style.display = ''; g.style.opacity = '1'; }
+  }
+  publishCurrentState();
+}
+
+function advanceStep() {
+  if (activityState.step < revealOrder.length) {
+    activityState.step++;
+    applyReveal(activityState.step);
+  }
+}
+
+function revertStep() {
+  if (activityState.step > 1) {
+    activityState.step--;
+    applyReveal(activityState.step);
+  }
+}
+
+// initialise: hide all, show first node, publish initial state
+document.addEventListener('DOMContentLoaded', () => {
+  buildEdges(); // draw edges once layout known
+  // hide every node initially
+  document.querySelectorAll('#experiment .node').forEach(g => g.style.display = 'none');
+  // reveal first node
+  applyReveal(1);
+
+  // wire buttons
+  document.getElementById('next').addEventListener('click', advanceStep);
+  document.getElementById('prev').addEventListener('click', revertStep);
+
+  // node click → show details pane
+  document.querySelectorAll('#experiment .node').forEach(g => {
+    g.addEventListener('click', () => {
+      const txt = g.querySelector('text').textContent;
+      document.getElementById('details').style.display = 'block';
+      document.getElementById('details').textContent = g.getAttribute('data-details') || '';
+    });
+  });
+
+  // sidebar toggle on mobile
+  const sb = document.getElementById('sidebar');
+  const toggle = document.getElementById('sidebarToggle');
+  toggle.addEventListener('click', () => sb.classList.toggle('open'));
+});
+</script>
+
+<!-- Initial state observation script (required) -->
+<script type="application/json" data-maic-observation>
+{"summary":"Step 1 of 6: Air Defence & Operations Command","state":{"step":1}}
+</script>
+
+</body>
+</html>

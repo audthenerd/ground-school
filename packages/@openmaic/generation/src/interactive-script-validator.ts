@@ -1,5 +1,7 @@
 import { Script } from 'node:vm';
-import { parse, type DefaultTreeAdapterTypes } from 'parse5';
+import { parse as parseAcorn } from 'acorn';
+import { analyze } from 'eslint-scope';
+import { parse, html as parse5Html, type DefaultTreeAdapterTypes } from 'parse5';
 
 export interface InteractiveScriptSyntaxFailure {
   readonly scriptIndex: number;
@@ -130,6 +132,52 @@ function classicScriptSyntaxError(source: string): string | null {
 }
 
 /**
+ * First write to a `const` binding, found by static scope analysis. `const x = 1; x = 2;`
+ * compiles fine but throws a TypeError when it runs, which aborts the rest of the script.
+ * Only call this on source that already compiled as a classic Script.
+ */
+function constAssignmentError(source: string): string | null {
+  let ast: ReturnType<typeof parseAcorn>;
+  try {
+    ast = parseAcorn(source, { ecmaVersion: 'latest', sourceType: 'script', locations: true, ranges: true });
+  } catch {
+    // acorn is stricter than V8 about a few legacy constructs; the compile check already
+    // passed, so an unparseable script is not evidence of a const write.
+    return null;
+  }
+  let scopeManager: ReturnType<typeof analyze>;
+  try {
+    scopeManager = analyze(ast as never, {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      ignoreEval: true,
+    });
+  } catch {
+    // Fail open: an analyzer problem must not reject an otherwise valid widget.
+    return null;
+  }
+  let first: { name: string; line: number } | null = null;
+  for (const scope of scopeManager.scopes) {
+    for (const variable of scope.variables) {
+      const isConst = variable.defs.some(
+        (def) =>
+          def.type === 'Variable' &&
+          (def.parent as { kind?: string } | null | undefined)?.kind === 'const',
+      );
+      if (!isConst) continue;
+      for (const reference of variable.references) {
+        if (!reference.isWrite() || reference.init) continue;
+        const line = reference.identifier.loc?.start.line ?? 0;
+        if (!first || line < first.line) first = { name: variable.name, line };
+      }
+    }
+  }
+  return first
+    ? `Assignment to constant variable "${first.name}" (line ${first.line}). Declare it with let if it is reassigned.`
+    : null;
+}
+
+/**
  * Parse-check classic inline scripts without executing them.
  *
  * Script bodies come from parse5, so they match the HTML the browser would
@@ -149,8 +197,68 @@ export function findInteractiveScriptSyntaxFailure(
   for (let index = 0; index < scripts.length; index += 1) {
     const script = scripts[index]!;
     if (!isExecutableClassicInline(script) || !script.source.trim()) continue;
-    const message = classicScriptSyntaxError(script.source);
+    const message = classicScriptSyntaxError(script.source) ?? constAssignmentError(script.source);
     if (message) return { scriptIndex: index + 1, message };
   }
   return null;
+}
+
+/**
+ * Elements that exist only in the SVG namespace. Names that are also valid HTML
+ * (`a`, `title`, `style`, `script`, `text`, `image`, ...) are deliberately absent.
+ */
+const SVG_ONLY_TAGS = new Set([
+  'circle',
+  'clippath',
+  'defs',
+  'ellipse',
+  'foreignobject',
+  'g',
+  'line',
+  'lineargradient',
+  'marker',
+  'mask',
+  'path',
+  'pattern',
+  'polygon',
+  'polyline',
+  'radialgradient',
+  'rect',
+  'stop',
+  'symbol',
+  'tspan',
+  'use',
+]);
+
+export interface InteractiveMarkupFailure {
+  readonly message: string;
+}
+
+function findMisplacedSvgElement(
+  parent: DefaultTreeAdapterTypes.ParentNode,
+): DefaultTreeAdapterTypes.Element | null {
+  for (const child of parent.childNodes) {
+    if (!isElement(child)) continue;
+    if (child.namespaceURI === parse5Html.NS.HTML && SVG_ONLY_TAGS.has(child.tagName.toLowerCase())) {
+      return child;
+    }
+    const found = findMisplacedSvgElement(isTemplate(child) ? child.content : child);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Detect SVG-only elements (`<g>`, `<rect>`, `<path>`, ...) that the HTML parser left in the
+ * HTML namespace because they are not inside an `<svg>`. Browsers render those as nothing
+ * or as bare text, so diagram nodes placed after `</svg>` show up as a plain text list.
+ */
+export function findInteractiveMarkupFailure(markup: string): InteractiveMarkupFailure | null {
+  const element = findMisplacedSvgElement(parse(markup));
+  if (!element) return null;
+  const id = element.attrs.find((attribute) => attribute.name === 'id')?.value;
+  const label = id ? `<${element.tagName} id="${id}">` : `<${element.tagName}>`;
+  return {
+    message: `SVG element ${label} is outside an <svg> element, so it will not render as graphics. Put it inside the <svg>.`,
+  };
 }

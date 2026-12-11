@@ -1,6 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { findInteractiveScriptSyntaxFailure } from '../src/interactive-script-validator.js';
+import {
+  findInteractiveMarkupFailure,
+  findInteractiveScriptSyntaxFailure,
+} from '../src/interactive-script-validator.js';
+
+const script = (body: string) => `<html><body><script>${body}</script></body></html>`;
 
 describe('findInteractiveScriptSyntaxFailure', () => {
   it('accepts valid classic inline scripts', () => {
@@ -198,5 +204,81 @@ describe('findInteractiveScriptSyntaxFailure', () => {
       scriptIndex: 2,
       message: expect.stringMatching(/Unexpected identifier 'counts'/),
     });
+  });
+});
+
+describe('const assignment detection', () => {
+  it.each([
+    ['plain assignment', 'const a = [1];\na = [2];'],
+    ['compound assignment', 'const n = 0; n += 1;'],
+    ['increment', 'const n = 0; n++;'],
+    ['destructuring target', 'const a = 1; [a] = [2];'],
+    ['assignment inside a function', 'const step = 1; function next() { step = 2; }'],
+    ['for-of const binding assigned in the body', 'for (const i of [1]) { i = 2; }'],
+  ])('rejects %s', (_label, body) => {
+    expect(findInteractiveScriptSyntaxFailure(script(body))).toMatchObject({
+      scriptIndex: 1,
+      message: expect.stringMatching(/Assignment to constant variable/),
+    });
+  });
+
+  it('names the variable and line', () => {
+    expect(
+      findInteractiveScriptSyntaxFailure(script('const a = 1;\nconst b = 2;\nb = 3;')),
+    ).toMatchObject({ message: expect.stringContaining('"b" (line 3)') });
+  });
+
+  it.each([
+    ['let', 'let a = 1; a = 2;'],
+    ['var', 'var a = 1; a = 2;'],
+    ['mutating a const object', 'const o = {}; o.x = 1; const a = []; a[0] = 1; a.push(2);'],
+    ['a shadowing parameter', 'const a = 1; function f(a) { a = 2; return a; }'],
+    ['a shadowing block binding', 'const a = 1; { let a = 0; a = 5; }'],
+    ['a fresh const per loop iteration', 'for (const i of [1, 2]) { console.log(i); }'],
+    ['a global assigned through window', 'const a = 1; window.a = 2;'],
+  ])('accepts %s', (_label, body) => {
+    expect(findInteractiveScriptSyntaxFailure(script(body))).toBeNull();
+  });
+
+  it('rejects the stored RSAF diagram that reassigned revealOrder', () => {
+    const html = readFileSync(
+      new URL('./fixtures/interactive-validator/rsaf-diagram-const-reassign.html', import.meta.url),
+      'utf8',
+    );
+    expect(findInteractiveScriptSyntaxFailure(html)).toMatchObject({
+      message: expect.stringContaining('"revealOrder"'),
+    });
+  });
+});
+
+describe('findInteractiveMarkupFailure', () => {
+  it('rejects SVG nodes placed after the closing svg tag', () => {
+    expect(
+      findInteractiveMarkupFailure(
+        '<div><svg width="10" height="10"></svg><g id="node-n1"><rect></rect></g></div>',
+      ),
+    ).toMatchObject({ message: expect.stringContaining('<g id="node-n1">') });
+  });
+
+  it('accepts SVG nodes inside the svg', () => {
+    expect(
+      findInteractiveMarkupFailure(
+        '<div><svg><defs><marker id="a"><path d="M0,0"></path></marker></defs><g id="node-n1"><rect></rect><text>x</text></g></svg></div>',
+      ),
+    ).toBeNull();
+  });
+
+  it('does not flag names shared with HTML', () => {
+    expect(
+      findInteractiveMarkupFailure('<a href="#">x</a><title>t</title><style></style><text></text>'),
+    ).toBeNull();
+  });
+
+  it('flags the stored RSAF diagram', () => {
+    const html = readFileSync(
+      new URL('./fixtures/interactive-validator/rsaf-diagram-const-reassign.html', import.meta.url),
+      'utf8',
+    );
+    expect(findInteractiveMarkupFailure(html)).not.toBeNull();
   });
 });
