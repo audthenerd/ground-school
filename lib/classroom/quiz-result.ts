@@ -1,9 +1,16 @@
 /**
  * Pass/fail evaluation for a graded quiz attempt.
  *
- * Pure helpers; the pass mark is configured with `QUIZ_PASS_PERCENT` (0-100,
- * default 80).
+ * Pure helpers. Admins set the pass mark on the learners page; `QUIZ_PASS_PERCENT`
+ * is only the fallback until an admin saves a value (0-100, default 80).
  */
+
+/** Accept a pass mark of 0-100. Strings and non-finite numbers are rejected. */
+export function parsePassPercent(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  if (value < 0 || value > 100) return null;
+  return value;
+}
 
 export const DEFAULT_QUIZ_PASS_PERCENT = 80;
 

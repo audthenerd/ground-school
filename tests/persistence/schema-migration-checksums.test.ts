@@ -270,6 +270,13 @@ const SHIPPED: readonly (readonly [
     false,
     'cab5e7330f731d9cb0cf744f8f2cfe2751b3f5a589f6caad2e494e3877f4aebb',
   ],
+  [
+    'quiz-pass-settings',
+    1,
+    'baseline',
+    false,
+    '37f396dec1143e38d2ae90a394dcdd24f428d0bb65ca0d50ce26ceb0cff1aa3d',
+  ],
 ];
 
 /**

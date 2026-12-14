@@ -128,7 +128,15 @@
     "roleWingman": "Wingman",
     "statusLive": "Live",
     "charactersLink": "Characters",
-    "learnersNavLink": "Learners"
+    "learnersNavLink": "Learners",
+    "learnersPassMark": "Quiz pass mark",
+    "learnersPassMarkHint": "A quiz is marked passed in the result email when the score is at least this percentage.",
+    "learnersPassMarkSave": "Save",
+    "learnersPassMarkSaving": "Saving…",
+    "learnersPassMarkSaved": "Pass mark saved.",
+    "learnersPassMarkSaveFailed": "Could not save the pass mark.",
+    "learnersPassMarkInvalid": "Enter a percentage from 0 to 100.",
+    "learnersPassMarkFallback": "Using the default until you save"
   },
   "toolbar": {
     "pdfParser": "Analyseur",

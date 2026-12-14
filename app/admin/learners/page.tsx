@@ -63,6 +63,10 @@ export default function AdminLearnersPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
   const [showAdmins, setShowAdmins] = useState(false);
+  const [passPercent, setPassPercent] = useState('80');
+  const [passSource, setPassSource] = useState<'admin' | 'fallback' | null>(null);
+  const [passSaving, setPassSaving] = useState(false);
+  const [passMessage, setPassMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -110,10 +114,52 @@ export default function AdminLearnersPage() {
     }
   }, []);
 
+  const loadPassMark = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/quiz-settings', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const body = (await res.json()) as { passPercent?: number; source?: 'admin' | 'fallback' };
+      if (typeof body.passPercent === 'number') setPassPercent(String(body.passPercent));
+      if (body.source === 'admin' || body.source === 'fallback') setPassSource(body.source);
+    } catch {
+      // Keep the current field value if the read fails.
+    }
+  }, []);
+
+  const savePassMark = useCallback(async () => {
+    const value = Number(passPercent);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      setPassMessage(t('admin.learnersPassMarkInvalid'));
+      return;
+    }
+    setPassSaving(true);
+    setPassMessage(null);
+    try {
+      const res = await fetch('/api/admin/quiz-settings', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passPercent: value }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      const body = (await res.json()) as { passPercent: number };
+      setPassPercent(String(body.passPercent));
+      setPassSource('admin');
+      setPassMessage(t('admin.learnersPassMarkSaved'));
+    } catch {
+      setPassMessage(t('admin.learnersPassMarkSaveFailed'));
+    } finally {
+      setPassSaving(false);
+    }
+  }, [passPercent, t]);
+
   useEffect(() => {
-    if (authStatus === 'ready' && isAdmin) void load();
+    if (authStatus === 'ready' && isAdmin) {
+      void load();
+      void loadPassMark();
+    }
     if (authStatus === 'ready' && !isAdmin) router.replace('/');
-  }, [authStatus, isAdmin, load, router]);
+  }, [authStatus, isAdmin, load, loadPassMark, router]);
 
   const adminCount = useMemo(
     () => learners.filter((learner) => learner.isAdmin).length,
@@ -175,11 +221,11 @@ export default function AdminLearnersPage() {
             <Users className="size-6 text-primary" />
             {t('admin.learnersTitle')}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t('admin.learnersSubtitle')}
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.learnersSubtitle')}</p>
           {stageId ? (
-            <p className="mt-1 text-xs font-mono text-muted-foreground/80 truncate">stage {stageId}</p>
+            <p className="mt-1 text-xs font-mono text-muted-foreground/80 truncate">
+              stage {stageId}
+            </p>
           ) : null}
         </div>
         <button
@@ -194,6 +240,48 @@ export default function AdminLearnersPage() {
           <RefreshCw className="size-4" />
         </button>
       </div>
+
+      <form
+        className="mb-6 rounded-lg border border-border bg-background px-3 py-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void savePassMark();
+        }}
+      >
+        <label htmlFor="quiz-pass-percent" className="text-sm font-medium">
+          {t('admin.learnersPassMark')}
+        </label>
+        <p className="mt-1 text-xs text-muted-foreground">{t('admin.learnersPassMarkHint')}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            id="quiz-pass-percent"
+            type="number"
+            min={0}
+            max={100}
+            step="any"
+            value={passPercent}
+            onChange={(event) => {
+              setPassPercent(event.target.value);
+              setPassMessage(null);
+            }}
+            className="w-24 rounded-lg border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <span className="text-sm text-muted-foreground">%</span>
+          <button
+            type="submit"
+            disabled={passSaving}
+            className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50"
+          >
+            {passSaving ? t('admin.learnersPassMarkSaving') : t('admin.learnersPassMarkSave')}
+          </button>
+          {passSource === 'fallback' ? (
+            <span className="text-xs text-muted-foreground">
+              {t('admin.learnersPassMarkFallback')}
+            </span>
+          ) : null}
+        </div>
+        {passMessage ? <p className="mt-2 text-xs text-muted-foreground">{passMessage}</p> : null}
+      </form>
 
       {error ? (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-900 px-3 py-2 text-sm text-red-700 dark:text-red-300">
@@ -210,336 +298,337 @@ export default function AdminLearnersPage() {
         <p className="text-sm text-muted-foreground">{t('admin.learnersEmpty')}</p>
       ) : (
         <>
-        <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-          {(
-            [
-              ['all', t('admin.learnersFilterAll'), counts.total],
-              ['completed', t('admin.learnersStatusCompleted'), counts.completed],
-              ['in_progress', t('admin.learnersStatusInProgress'), counts.in_progress],
-              ['not_started', t('admin.learnersStatusNotStarted'), counts.not_started],
-            ] as const
-          ).map(([value, label, count]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setStatusFilter(value)}
-              aria-pressed={statusFilter === value}
-              className={cn(
-                'rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/60',
-                statusFilter === value ? 'border-primary bg-primary/5' : 'border-border',
-              )}
-            >
-              <div className="text-2xl font-semibold leading-none">{count}</div>
-              <div className="mt-1 text-xs text-muted-foreground">{label}</div>
-            </button>
-          ))}
-        </div>
-        <div className="relative mb-4">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('admin.learnersSearchPlaceholder')}
-            className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-          />
-        </div>
-        <label className="mb-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={showAdmins}
-            onChange={(e) => setShowAdmins(e.target.checked)}
-            className="size-4 rounded border-border accent-primary"
-          />
-          {t('admin.learnersShowAdmins')}
-          {adminCount > 0 ? <span className="text-xs">({adminCount})</span> : null}
-        </label>
-        {visibleLearners.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('admin.learnersNoMatches')}</p>
-        ) : null}
-        <ul className="space-y-2">
-          {visibleLearners.map((learner) => {
-            const open = expandedOwnerId === learner.ownerId;
-            const progress = learner.progress;
-            const status = learnerStatus(learner);
-            const visitedPct =
-              progress && progress.scenesTotal > 0
-                ? Math.round((progress.scenesVisited / progress.scenesTotal) * 100)
-                : 0;
-            return (
-              <li
-                key={learner.ownerId}
-                className="rounded-lg border border-border overflow-hidden"
+          <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+            {(
+              [
+                ['all', t('admin.learnersFilterAll'), counts.total],
+                ['completed', t('admin.learnersStatusCompleted'), counts.completed],
+                ['in_progress', t('admin.learnersStatusInProgress'), counts.in_progress],
+                ['not_started', t('admin.learnersStatusNotStarted'), counts.not_started],
+              ] as const
+            ).map(([value, label, count]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setStatusFilter(value)}
+                aria-pressed={statusFilter === value}
+                className={cn(
+                  'rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/60',
+                  statusFilter === value ? 'border-primary bg-primary/5' : 'border-border',
+                )}
               >
-                <button
-                  type="button"
-                  onClick={() => toggleOwner(learner.ownerId)}
-                  className="w-full flex items-start gap-3 px-3 py-3 text-left hover:bg-muted/60"
+                <div className="text-2xl font-semibold leading-none">{count}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{label}</div>
+              </button>
+            ))}
+          </div>
+          <div className="relative mb-4">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('admin.learnersSearchPlaceholder')}
+              className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+          </div>
+          <label className="mb-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={showAdmins}
+              onChange={(e) => setShowAdmins(e.target.checked)}
+              className="size-4 rounded border-border accent-primary"
+            />
+            {t('admin.learnersShowAdmins')}
+            {adminCount > 0 ? <span className="text-xs">({adminCount})</span> : null}
+          </label>
+          {visibleLearners.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('admin.learnersNoMatches')}</p>
+          ) : null}
+          <ul className="space-y-2">
+            {visibleLearners.map((learner) => {
+              const open = expandedOwnerId === learner.ownerId;
+              const progress = learner.progress;
+              const status = learnerStatus(learner);
+              const visitedPct =
+                progress && progress.scenesTotal > 0
+                  ? Math.round((progress.scenesVisited / progress.scenesTotal) * 100)
+                  : 0;
+              return (
+                <li
+                  key={learner.ownerId}
+                  className="rounded-lg border border-border overflow-hidden"
                 >
-                  {open ? (
-                    <ChevronDown className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
-                  ) : (
-                    <ChevronRight className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium">
-                          {learner.name || learner.email || t('admin.learnersUnknown')}
-                        </div>
-                        {learner.name && learner.email ? (
-                          <div className="truncate text-xs text-muted-foreground">
-                            {learner.email}
-                          </div>
-                        ) : null}
-                        <div className="font-mono text-[10px] text-muted-foreground/70 truncate">
-                          {learner.ownerId}
-                        </div>
-                      </div>
-                      {learner.isAdmin ? (
-                        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                          {t('admin.learnersAdminBadge')}
-                        </span>
-                      ) : null}
-                      <span
-                        className={cn(
-                          'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
-                          STATUS_STYLES[status],
-                        )}
-                      >
-                        {t(STATUS_LABEL_KEYS[status])}
-                      </span>
-                    </div>
-                    {progress ? (
-                      <div className="mt-2 space-y-1">
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={cn(
-                              'h-full rounded-full',
-                              progress.courseComplete ? 'bg-emerald-500' : 'bg-primary',
-                            )}
-                            style={{ width: `${visitedPct}%` }}
-                          />
-                        </div>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          <span>
-                            {t('admin.learnersScenes')}: {progress.scenesVisited}/
-                            {progress.scenesTotal}
-                          </span>
-                          <span>
-                            {t('admin.learnersQuizzesDone')}: {progress.quizzesCompleted}/
-                            {progress.quizzesTotal}
-                          </span>
-                          {progress.currentSceneIndex != null ? (
-                            <span className="min-w-0 truncate">
-                              {t('admin.learnersCurrentScene')}: {progress.currentSceneIndex}.{' '}
-                              {progress.currentSceneTitle}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    ) : null}
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span>
-                        {t('admin.learnersVisits')}: {learner.visitCount} (
-                        {formatDuration(learner.totalDwellMs)})
-                      </span>
-                      <span>
-                        {t('admin.learnersQuiz')}:{' '}
-                        {learner.latestQuizEarned != null && learner.latestQuizTotal != null
-                          ? `${learner.latestQuizEarned}/${learner.latestQuizTotal}`
-                          : '—'}
-                        {learner.quizCount > 1 ? ` ×${learner.quizCount}` : ''}
-                      </span>
-                      <span>
-                        {t('admin.learnersPrompts')}: {learner.promptCount}
-                      </span>
-                      <span>
-                        {t('admin.learnersLastActive')}:{' '}
-                        {learner.lastActiveAt
-                          ? new Date(learner.lastActiveAt).toLocaleString()
-                          : '—'}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-                {open ? (
-                  <div className="border-t border-border bg-muted/40 px-3 py-3">
-                    {sceneProgress.length > 0 ? (
-                      <div className="mb-4">
-                        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                          {t('admin.learnersChecklistTitle')}
-                        </div>
-                        <ol className="space-y-1">
-                          {sceneProgress.map((row) => {
-                            const isQuiz = row.type === 'quiz';
-                            const done = isQuiz ? row.quizCompleted === true : row.visited;
-                            const isCurrent =
-                              learner.progress?.currentSceneId === row.sceneId;
-                            return (
-                              <li
-                                key={row.sceneId}
-                                className={cn(
-                                  'flex items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm',
-                                  isCurrent ? 'border-primary' : 'border-border',
-                                )}
-                              >
-                                {done ? (
-                                  <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-                                ) : (
-                                  <Circle className="size-4 shrink-0 text-muted-foreground/50" />
-                                )}
-                                <span className="w-6 shrink-0 text-xs text-muted-foreground">
-                                  {row.index}
-                                </span>
-                                <span className="min-w-0 flex-1 truncate">{row.title}</span>
-                                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
-                                  {row.type}
-                                </span>
-                                <span className="shrink-0 text-xs text-muted-foreground">
-                                  {isQuiz
-                                    ? row.quizCompleted
-                                      ? `${row.quizEarned}/${row.quizTotal}${
-                                          (row.quizAttempts ?? 0) > 1
-                                            ? ` · ${row.quizAttempts} ${t('admin.learnersAttempts')}`
-                                            : ''
-                                        }`
-                                      : t('admin.learnersQuizPending')
-                                    : row.visited
-                                      ? formatDuration(row.dwellMs)
-                                      : t('admin.learnersNotVisited')}
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ol>
-                      </div>
-                    ) : null}
-                    {timelineLoading ? (
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Loader2 className="size-4 animate-spin" />
-                        {t('admin.learnersTimelineLoading')}
-                      </div>
-                    ) : timeline.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">{t('admin.learnersTimelineEmpty')}</p>
+                  <button
+                    type="button"
+                    onClick={() => toggleOwner(learner.ownerId)}
+                    className="w-full flex items-start gap-3 px-3 py-3 text-left hover:bg-muted/60"
+                  >
+                    {open ? (
+                      <ChevronDown className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
                     ) : (
-                      <ol className="space-y-2">
-                        {timeline.map((event) => (
-                          <li
-                            key={`${event.kind}-${event.id}`}
-                            className={cn(
-                              'rounded-md border border-border bg-card px-3 py-2 text-sm',
-                            )}
-                          >
-                            <div className="text-xs font-mono text-muted-foreground/80 mb-1">
-                              {new Date(event.at).toLocaleString()} · {event.kind}
-                              {event.sceneId ? ` · scene ${event.sceneId}` : ''}
+                      <ChevronRight className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium">
+                            {learner.name || learner.email || t('admin.learnersUnknown')}
+                          </div>
+                          {learner.name && learner.email ? (
+                            <div className="truncate text-xs text-muted-foreground">
+                              {learner.email}
                             </div>
-                            {event.kind === 'visit' ? (
-                              <div>
-                                {event.sceneType ?? 'scene'} · dwell{' '}
-                                {event.durationMs != null
-                                  ? formatDuration(event.durationMs)
-                                  : t('admin.learnersDwellOpen')}
-                              </div>
+                          ) : null}
+                          <div className="font-mono text-[10px] text-muted-foreground/70 truncate">
+                            {learner.ownerId}
+                          </div>
+                        </div>
+                        {learner.isAdmin ? (
+                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                            {t('admin.learnersAdminBadge')}
+                          </span>
+                        ) : null}
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+                            STATUS_STYLES[status],
+                          )}
+                        >
+                          {t(STATUS_LABEL_KEYS[status])}
+                        </span>
+                      </div>
+                      {progress ? (
+                        <div className="mt-2 space-y-1">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={cn(
+                                'h-full rounded-full',
+                                progress.courseComplete ? 'bg-emerald-500' : 'bg-primary',
+                              )}
+                              style={{ width: `${visitedPct}%` }}
+                            />
+                          </div>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                            <span>
+                              {t('admin.learnersScenes')}: {progress.scenesVisited}/
+                              {progress.scenesTotal}
+                            </span>
+                            <span>
+                              {t('admin.learnersQuizzesDone')}: {progress.quizzesCompleted}/
+                              {progress.quizzesTotal}
+                            </span>
+                            {progress.currentSceneIndex != null ? (
+                              <span className="min-w-0 truncate">
+                                {t('admin.learnersCurrentScene')}: {progress.currentSceneIndex}.{' '}
+                                {progress.currentSceneTitle}
+                              </span>
                             ) : null}
-                            {event.kind === 'quiz_score' ? (
-                              <div>
+                          </div>
+                        </div>
+                      ) : null}
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span>
+                          {t('admin.learnersVisits')}: {learner.visitCount} (
+                          {formatDuration(learner.totalDwellMs)})
+                        </span>
+                        <span>
+                          {t('admin.learnersQuiz')}:{' '}
+                          {learner.latestQuizEarned != null && learner.latestQuizTotal != null
+                            ? `${learner.latestQuizEarned}/${learner.latestQuizTotal}`
+                            : '—'}
+                          {learner.quizCount > 1 ? ` ×${learner.quizCount}` : ''}
+                        </span>
+                        <span>
+                          {t('admin.learnersPrompts')}: {learner.promptCount}
+                        </span>
+                        <span>
+                          {t('admin.learnersLastActive')}:{' '}
+                          {learner.lastActiveAt
+                            ? new Date(learner.lastActiveAt).toLocaleString()
+                            : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                  {open ? (
+                    <div className="border-t border-border bg-muted/40 px-3 py-3">
+                      {sceneProgress.length > 0 ? (
+                        <div className="mb-4">
+                          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t('admin.learnersChecklistTitle')}
+                          </div>
+                          <ol className="space-y-1">
+                            {sceneProgress.map((row) => {
+                              const isQuiz = row.type === 'quiz';
+                              const done = isQuiz ? row.quizCompleted === true : row.visited;
+                              const isCurrent = learner.progress?.currentSceneId === row.sceneId;
+                              return (
+                                <li
+                                  key={row.sceneId}
+                                  className={cn(
+                                    'flex items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm',
+                                    isCurrent ? 'border-primary' : 'border-border',
+                                  )}
+                                >
+                                  {done ? (
+                                    <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
+                                  ) : (
+                                    <Circle className="size-4 shrink-0 text-muted-foreground/50" />
+                                  )}
+                                  <span className="w-6 shrink-0 text-xs text-muted-foreground">
+                                    {row.index}
+                                  </span>
+                                  <span className="min-w-0 flex-1 truncate">{row.title}</span>
+                                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
+                                    {row.type}
+                                  </span>
+                                  <span className="shrink-0 text-xs text-muted-foreground">
+                                    {isQuiz
+                                      ? row.quizCompleted
+                                        ? `${row.quizEarned}/${row.quizTotal}${
+                                            (row.quizAttempts ?? 0) > 1
+                                              ? ` · ${row.quizAttempts} ${t('admin.learnersAttempts')}`
+                                              : ''
+                                          }`
+                                        : t('admin.learnersQuizPending')
+                                      : row.visited
+                                        ? formatDuration(row.dwellMs)
+                                        : t('admin.learnersNotVisited')}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        </div>
+                      ) : null}
+                      {timelineLoading ? (
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Loader2 className="size-4 animate-spin" />
+                          {t('admin.learnersTimelineLoading')}
+                        </div>
+                      ) : timeline.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          {t('admin.learnersTimelineEmpty')}
+                        </p>
+                      ) : (
+                        <ol className="space-y-2">
+                          {timeline.map((event) => (
+                            <li
+                              key={`${event.kind}-${event.id}`}
+                              className={cn(
+                                'rounded-md border border-border bg-card px-3 py-2 text-sm',
+                              )}
+                            >
+                              <div className="text-xs font-mono text-muted-foreground/80 mb-1">
+                                {new Date(event.at).toLocaleString()} · {event.kind}
+                                {event.sceneId ? ` · scene ${event.sceneId}` : ''}
+                              </div>
+                              {event.kind === 'visit' ? (
                                 <div>
-                                  {t('admin.learnersQuizScore')}: {event.earned}/{event.total}
+                                  {event.sceneType ?? 'scene'} · dwell{' '}
+                                  {event.durationMs != null
+                                    ? formatDuration(event.durationMs)
+                                    : t('admin.learnersDwellOpen')}
                                 </div>
-                                {event.bloomsBreakdown ? (
-                                  <div className="mt-2 text-xs">
-                                    <div className="font-medium text-foreground/80 mb-1">
-                                      {t('admin.bloomsBreakdown')}:
-                                    </div>
-                                    <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1">
-                                      {(
-                                        [
-                                          'remember',
-                                          'understand',
-                                          'apply',
-                                          'analyze',
-                                          'evaluate',
-                                          'create',
-                                        ] as const
-                                      ).map((level) => {
-                                        const data = event.bloomsBreakdown?.[level];
-                                        if (!data) return null;
-                                        return (
-                                          <div key={level} className="flex justify-between">
-                                            <span className="capitalize text-muted-foreground">
-                                              {level}:
+                              ) : null}
+                              {event.kind === 'quiz_score' ? (
+                                <div>
+                                  <div>
+                                    {t('admin.learnersQuizScore')}: {event.earned}/{event.total}
+                                  </div>
+                                  {event.bloomsBreakdown ? (
+                                    <div className="mt-2 text-xs">
+                                      <div className="font-medium text-foreground/80 mb-1">
+                                        {t('admin.bloomsBreakdown')}:
+                                      </div>
+                                      <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1">
+                                        {(
+                                          [
+                                            'remember',
+                                            'understand',
+                                            'apply',
+                                            'analyze',
+                                            'evaluate',
+                                            'create',
+                                          ] as const
+                                        ).map((level) => {
+                                          const data = event.bloomsBreakdown?.[level];
+                                          if (!data) return null;
+                                          return (
+                                            <div key={level} className="flex justify-between">
+                                              <span className="capitalize text-muted-foreground">
+                                                {level}:
+                                              </span>
+                                              <span
+                                                className={
+                                                  data.earned === data.total
+                                                    ? 'text-green-600'
+                                                    : 'text-foreground/90'
+                                                }
+                                              >
+                                                {data.earned}/{data.total}
+                                              </span>
+                                            </div>
+                                          );
+                                        })}
+                                        {event.bloomsBreakdown?.unclassified ? (
+                                          <div className="flex justify-between">
+                                            <span className="text-muted-foreground/80">
+                                              {t('admin.bloomsUnclassified')}:
                                             </span>
-                                            <span
-                                              className={
-                                                data.earned === data.total
-                                                  ? 'text-green-600'
-                                                  : 'text-foreground/90'
-                                              }
-                                            >
-                                              {data.earned}/{data.total}
+                                            <span className="text-foreground/90">
+                                              {event.bloomsBreakdown.unclassified.earned}/
+                                              {event.bloomsBreakdown.unclassified.total}
                                             </span>
                                           </div>
-                                        );
-                                      })}
-                                      {event.bloomsBreakdown?.unclassified ? (
-                                        <div className="flex justify-between">
-                                          <span className="text-muted-foreground/80">
-                                            {t('admin.bloomsUnclassified')}:
-                                          </span>
-                                          <span className="text-foreground/90">
-                                            {event.bloomsBreakdown.unclassified.earned}/
-                                            {event.bloomsBreakdown.unclassified.total}
-                                          </span>
-                                        </div>
-                                      ) : null}
+                                        ) : null}
+                                      </div>
                                     </div>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                              {event.kind === 'prompt' ? (
+                                <div className="space-y-2">
+                                  <div className="whitespace-pre-wrap break-words">
+                                    {event.promptText}
                                   </div>
-                                ) : null}
-                              </div>
-                            ) : null}
-                            {event.kind === 'prompt' ? (
-                              <div className="space-y-2">
-                                <div className="whitespace-pre-wrap break-words">
-                                  {event.promptText}
+                                  {event.answerText ? (
+                                    <div className="whitespace-pre-wrap break-words rounded-md bg-muted/60 px-2.5 py-2 text-foreground/90">
+                                      {event.answerText}
+                                    </div>
+                                  ) : null}
+                                  {event.sessionType ? (
+                                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground/80">
+                                      {event.sessionType}
+                                    </div>
+                                  ) : null}
                                 </div>
-                                {event.answerText ? (
-                                  <div className="whitespace-pre-wrap break-words rounded-md bg-muted/60 px-2.5 py-2 text-foreground/90">
-                                    {event.answerText}
+                              ) : null}
+                              {event.kind === 'probe_evidence' ? (
+                                <div>
+                                  <div className="font-medium">
+                                    {event.assessmentLevel} · {event.dimension}{' '}
+                                    {event.passed ? 'Pass' : 'Fail'}
                                   </div>
-                                ) : null}
-                                {event.sessionType ? (
-                                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground/80">
-                                    {event.sessionType}
+                                  <div className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
+                                    {event.subtitle}
                                   </div>
-                                ) : null}
-                              </div>
-                            ) : null}
-                            {event.kind === 'probe_evidence' ? (
-                              <div>
-                                <div className="font-medium">
-                                  {event.assessmentLevel} · {event.dimension}{' '}
-                                  {event.passed ? 'Pass' : 'Fail'}
+                                  <div className="mt-1 whitespace-pre-wrap break-words text-foreground/90">
+                                    {event.evidenceNote}
+                                  </div>
                                 </div>
-                                <div className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
-                                  {event.subtitle}
-                                </div>
-                                <div className="mt-1 whitespace-pre-wrap break-words text-foreground/90">
-                                  {event.evidenceNote}
-                                </div>
-                              </div>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
         </>
       )}
     </div>

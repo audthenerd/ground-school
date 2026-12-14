@@ -4,6 +4,7 @@
  * Best-effort: callers fire this without awaiting; it never throws.
  */
 import { computeQuizResult } from '@/lib/classroom/quiz-result';
+import { getQuizPassPercent } from '@/lib/server/quiz-pass-settings';
 import {
   claimQuizScoreEmail,
   releaseQuizScoreEmailClaim,
@@ -50,7 +51,11 @@ export async function sendQuizResultEmail(input: SendQuizResultEmailInput): Prom
       quizTitle,
       earned: input.earned,
       total: input.total,
-      result: computeQuizResult({ earned: input.earned, total: input.total }),
+      result: computeQuizResult({
+        earned: input.earned,
+        total: input.total,
+        passPercent: await getQuizPassPercent(),
+      }),
       classroomUrl: classroomUrl(input.stageId),
     });
     const sent = await sendMail({ to, ...email });

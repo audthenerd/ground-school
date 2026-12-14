@@ -5,6 +5,7 @@ const releaseQuizScoreEmailClaim = vi.fn();
 const sendMail = vi.fn();
 const isEmailConfigured = vi.fn();
 const readGoogleSession = vi.fn();
+const getQuizPassPercent = vi.fn();
 
 vi.mock('@/lib/persistence/classroom-quiz-scores', () => ({
   claimQuizScoreEmail: (...args: unknown[]) => claimQuizScoreEmail(...args),
@@ -19,6 +20,9 @@ vi.mock('@/lib/server/identity/host/google-session', () => ({
 }));
 vi.mock('@/lib/server/admin/release-scenes', () => ({
   loadReleaseScenes: async () => [{ id: 'quiz-1', type: 'quiz', title: 'Safety Quiz' }],
+}));
+vi.mock('@/lib/server/quiz-pass-settings', () => ({
+  getQuizPassPercent: () => getQuizPassPercent(),
 }));
 
 import { sendQuizResultEmail } from '@/lib/server/email/send-quiz-result';
@@ -41,6 +45,7 @@ beforeEach(() => {
   claimQuizScoreEmail.mockResolvedValue(true);
   releaseQuizScoreEmailClaim.mockResolvedValue(undefined);
   sendMail.mockResolvedValue(true);
+  getQuizPassPercent.mockResolvedValue(80);
 });
 
 describe('sendQuizResultEmail', () => {

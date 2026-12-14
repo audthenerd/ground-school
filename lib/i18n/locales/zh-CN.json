@@ -128,7 +128,15 @@
     "roleWingman": "Wingman",
     "statusLive": "Live",
     "charactersLink": "Characters",
-    "learnersNavLink": "Learners"
+    "learnersNavLink": "Learners",
+    "learnersPassMark": "测验及格线",
+    "learnersPassMarkHint": "成绩达到该百分比时，结果邮件会标记为及格。",
+    "learnersPassMarkSave": "保存",
+    "learnersPassMarkSaving": "保存中…",
+    "learnersPassMarkSaved": "及格线已保存。",
+    "learnersPassMarkSaveFailed": "无法保存及格线。",
+    "learnersPassMarkInvalid": "请输入 0 到 100 之间的百分比。",
+    "learnersPassMarkFallback": "保存前使用默认值"
   },
   "toolbar": {
     "pdfParser": "解析器",

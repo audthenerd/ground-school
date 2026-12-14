@@ -3,8 +3,24 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_QUIZ_PASS_PERCENT,
   computeQuizResult,
+  parsePassPercent,
   readPassPercent,
 } from '@/lib/classroom/quiz-result';
+
+describe('parsePassPercent', () => {
+  it('accepts percentages from 0 to 100', () => {
+    expect(parsePassPercent(0)).toBe(0);
+    expect(parsePassPercent(80)).toBe(80);
+    expect(parsePassPercent(100)).toBe(100);
+  });
+
+  it('rejects values outside 0-100 and non-numbers', () => {
+    expect(parsePassPercent(-1)).toBeNull();
+    expect(parsePassPercent(101)).toBeNull();
+    expect(parsePassPercent('80')).toBeNull();
+    expect(parsePassPercent(Number.NaN)).toBeNull();
+  });
+});
 
 describe('readPassPercent', () => {
   it('defaults to 80 when unset, blank, or invalid', () => {
