@@ -23,6 +23,8 @@ export interface ClassroomQuizScoreRow {
   total: number;
   results: QuestionResult[];
   createdAt: Date;
+  /** When a result email was claimed for this score; null if never claimed. */
+  emailSentAt: Date | null;
 }
 
 export const CLASSROOM_QUIZ_SCORES_SCHEMA = `
@@ -82,6 +84,7 @@ interface RawScore extends Record<string, unknown> {
   total: number | string;
   results: QuestionResult[] | string;
   created_at: Date | string;
+  email_sent_at?: Date | string | null;
 }
 
 function parseResults(raw: QuestionResult[] | string): QuestionResult[] {
@@ -105,6 +108,12 @@ function mapScore(row: RawScore): ClassroomQuizScoreRow {
     total: Number(row.total),
     results: parseResults(row.results),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
+    emailSentAt:
+      row.email_sent_at == null
+        ? null
+        : row.email_sent_at instanceof Date
+          ? row.email_sent_at
+          : new Date(row.email_sent_at),
   };
 }
 
@@ -124,7 +133,7 @@ export async function appendClassroomQuizScore(input: {
     `INSERT INTO classroom_quiz_scores
        (id, stage_id, owner_id, scene_id, attempt_id, earned, total, results)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-     RETURNING id, stage_id, owner_id, scene_id, attempt_id, earned, total, results, created_at`,
+     RETURNING id, stage_id, owner_id, scene_id, attempt_id, earned, total, results, created_at, email_sent_at`,
     [
       id,
       input.stageId,
@@ -200,7 +209,7 @@ export async function listClassroomQuizScores(input: {
 
   params.push(limit, offset);
   const result = await db.query<RawScore>(
-    `SELECT id, stage_id, owner_id, scene_id, attempt_id, earned, total, results, created_at
+    `SELECT id, stage_id, owner_id, scene_id, attempt_id, earned, total, results, created_at, email_sent_at
        FROM classroom_quiz_scores
       WHERE stage_id = $1${ownerClause}
       ORDER BY created_at DESC
@@ -209,6 +218,20 @@ export async function listClassroomQuizScores(input: {
   );
 
   return { scores: result.rows.map(mapScore), total };
+}
+
+/** One score row, or null when it does not exist. */
+export async function getClassroomQuizScore(
+  scoreId: string,
+): Promise<ClassroomQuizScoreRow | null> {
+  const db = await scoresDb();
+  const result = await db.query<RawScore>(
+    `SELECT id, stage_id, owner_id, scene_id, attempt_id, earned, total, results, created_at, email_sent_at
+       FROM classroom_quiz_scores
+      WHERE id = $1`,
+    [scoreId],
+  );
+  return result.rows[0] ? mapScore(result.rows[0]) : null;
 }
 
 export interface ClassroomQuizSceneResult {

@@ -317,4 +317,6 @@ When a learner signed in with Google finishes a quiz, they are emailed their sco
 
 Admins set the pass mark on the Learners page. Until they save one, emails use `QUIZ_PASS_PERCENT`, or 80 if that is unset.
 
-Leave both unset to disable emails. Gmail allows about 500 recipients per day on personal accounts and about 2000 on Google Workspace. Each graded attempt sends one email (a retry sends another). Learner email addresses and names are processed and stored for this feature, so include it in your data-handling notes.
+The Learners page lists three email types: unfinished-quiz reminders for learners who have not finished every quiz, individual quiz reminders for one chosen learner, and quiz result emails sent after grading. Admins can send either reminder type, and they can resend a result email when the first send failed or never went out. Reminder and resend mail use the stored learner email, not the admin's session.
+
+Leave both unset to disable emails. Gmail allows about 500 recipients per day on personal accounts and about 2000 on Google Workspace. Each graded attempt sends one email (a retry sends another). Reminder sends count toward the same daily cap. Learner email addresses and names are processed and stored for this feature, so include it in your data-handling notes.

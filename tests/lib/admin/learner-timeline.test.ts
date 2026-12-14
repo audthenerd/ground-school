@@ -28,6 +28,7 @@ describe('mergeLearnerTimeline', () => {
           total: 3,
           results: [],
           createdAt: new Date('2026-01-01T10:05:00Z'),
+          emailSentAt: null,
         },
       ],
       prompts: [

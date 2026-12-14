@@ -6,10 +6,18 @@ const sendMail = vi.fn();
 const isEmailConfigured = vi.fn();
 const readGoogleSession = vi.fn();
 const getQuizPassPercent = vi.fn();
+const insertClassroomEmailNotification = vi.fn();
 
 vi.mock('@/lib/persistence/classroom-quiz-scores', () => ({
   claimQuizScoreEmail: (...args: unknown[]) => claimQuizScoreEmail(...args),
   releaseQuizScoreEmailClaim: (...args: unknown[]) => releaseQuizScoreEmailClaim(...args),
+  getClassroomQuizScore: vi.fn(),
+}));
+vi.mock('@/lib/persistence/classroom-email-notifications', () => ({
+  insertClassroomEmailNotification: (...args: unknown[]) => insertClassroomEmailNotification(...args),
+}));
+vi.mock('@/lib/persistence/classroom-learner-profiles', () => ({
+  listClassroomLearnerProfiles: vi.fn(),
 }));
 vi.mock('@/lib/server/email/mailer', () => ({
   isEmailConfigured: () => isEmailConfigured(),
@@ -46,6 +54,7 @@ beforeEach(() => {
   releaseQuizScoreEmailClaim.mockResolvedValue(undefined);
   sendMail.mockResolvedValue(true);
   getQuizPassPercent.mockResolvedValue(80);
+  insertClassroomEmailNotification.mockResolvedValue({});
 });
 
 describe('sendQuizResultEmail', () => {
@@ -55,6 +64,9 @@ describe('sendQuizResultEmail', () => {
     const message = sendMail.mock.calls[0]![0] as { to: string; subject: string };
     expect(message.to).toBe('ada@gmail.com');
     expect(message.subject).toContain('Safety Quiz');
+    expect(insertClassroomEmailNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'quiz_result', status: 'sent', scoreId: 'score-1' }),
+    );
   });
 
   it('does not send when the score email was already claimed', async () => {

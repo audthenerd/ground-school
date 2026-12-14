@@ -17,6 +17,11 @@ import {
 } from '@/lib/admin/learner-progress';
 import { buildLearnerSummaries, mergeLearnerTimeline } from '@/lib/admin/learner-timeline';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import {
+  listClassroomEmailNotifications,
+  listLatestQuizResultNotifications,
+  summarizeClassroomLearnerEmails,
+} from '@/lib/persistence/classroom-email-notifications';
 import { listClassroomLearnerProfiles } from '@/lib/persistence/classroom-learner-profiles';
 import {
   listClassroomPrompts,
@@ -35,6 +40,7 @@ import {
 import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
 import { listClassroomProbeResultsForLearner } from '@/lib/persistence/classroom-probe-results';
 import { loadReleaseScenes } from '@/lib/server/admin/release-scenes';
+import { isEmailConfigured } from '@/lib/server/email/mailer';
 import { isAdminEmail } from '@/lib/server/identity/admin-emails';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
@@ -52,7 +58,13 @@ export async function GET(req: NextRequest) {
     const release = await getCurriculumRelease(CURRICULUM_SLOT_RSAF_COMMANDS);
     if (!release) {
       return NextResponse.json(
-        { stageId: null, learners: [], timeline: [], total: 0 },
+        {
+          stageId: null,
+          learners: [],
+          timeline: [],
+          total: 0,
+          emailConfigured: isEmailConfigured(),
+        },
         { status: 200, headers: responseHeaders },
       );
     }
@@ -67,37 +79,54 @@ export async function GET(req: NextRequest) {
     const scenes = await loadReleaseScenes(principal, release.stageId);
 
     if (ownerId) {
-      const [visits, scores, prompts, probeResults, sceneVisits, quizResults, profiles] =
-        await Promise.all([
-          listClassroomSceneVisits({
-            stageId: release.stageId,
-            ownerId,
-            limit: safeLimit,
-            offset: safeOffset,
-          }),
-          listClassroomQuizScores({
-            stageId: release.stageId,
-            ownerId,
-            limit: safeLimit,
-            offset: safeOffset,
-          }),
-          listClassroomPrompts({
-            stageId: release.stageId,
-            ownerId,
-            limit: safeLimit,
-            offset: safeOffset,
-          }),
-          listClassroomProbeResultsForLearner(ownerId),
-          summarizeClassroomSceneVisitsByScene({ stageId: release.stageId, ownerId }),
-          listClassroomQuizSceneResults({ stageId: release.stageId, ownerId }),
-          listClassroomLearnerProfiles([ownerId]),
-        ]);
+      const [
+        visits,
+        scores,
+        prompts,
+        probeResults,
+        sceneVisits,
+        quizResults,
+        profiles,
+        notifications,
+        latestResults,
+      ] = await Promise.all([
+        listClassroomSceneVisits({
+          stageId: release.stageId,
+          ownerId,
+          limit: safeLimit,
+          offset: safeOffset,
+        }),
+        listClassroomQuizScores({
+          stageId: release.stageId,
+          ownerId,
+          limit: safeLimit,
+          offset: safeOffset,
+        }),
+        listClassroomPrompts({
+          stageId: release.stageId,
+          ownerId,
+          limit: safeLimit,
+          offset: safeOffset,
+        }),
+        listClassroomProbeResultsForLearner(ownerId),
+        summarizeClassroomSceneVisitsByScene({ stageId: release.stageId, ownerId }),
+        listClassroomQuizSceneResults({ stageId: release.stageId, ownerId }),
+        listClassroomLearnerProfiles([ownerId]),
+        listClassroomEmailNotifications({ stageId: release.stageId, ownerId, limit: 50 }),
+        listLatestQuizResultNotifications({ stageId: release.stageId, ownerId }),
+      ]);
+
+      const latestResultByScore = new Map(
+        latestResults.map((row) => [row.scoreId, row.status] as const),
+      );
 
       const timeline = mergeLearnerTimeline({
         visits: visits.visits,
         scores: scores.scores,
         prompts: prompts.prompts,
         probeResults,
+        notifications,
+        latestResultByScore,
       });
 
       const progressInput = { scenes, visits: sceneVisits, quizResults };
@@ -116,18 +145,21 @@ export async function GET(req: NextRequest) {
             scores: scores.total,
             prompts: prompts.total,
             probeResults: probeResults.length,
+            notifications: notifications.length,
           },
+          emailConfigured: isEmailConfigured(),
         },
         { status: 200, headers: responseHeaders },
       );
     }
 
-    const [visits, scores, prompts, sceneVisits, quizResults] = await Promise.all([
+    const [visits, scores, prompts, sceneVisits, quizResults, emailByOwner] = await Promise.all([
       summarizeClassroomSceneVisits({ stageId: release.stageId }),
       summarizeClassroomQuizScores({ stageId: release.stageId }),
       summarizeClassroomPrompts({ stageId: release.stageId }),
       summarizeClassroomSceneVisitsByScene({ stageId: release.stageId }),
       listClassroomQuizSceneResults({ stageId: release.stageId }),
+      summarizeClassroomLearnerEmails({ stageId: release.stageId }),
     ]);
 
     const ownerIds = new Set<string>([
@@ -155,8 +187,8 @@ export async function GET(req: NextRequest) {
       profiles,
       progressByOwner,
       // The signed-in admin's own activity counts even before a profile exists.
-      isAdminLearner: ({ ownerId: id, email }) =>
-        id === principal.ownerId || isAdminEmail(email),
+      isAdminLearner: ({ ownerId: id, email }) => id === principal.ownerId || isAdminEmail(email),
+      emailByOwner,
     });
 
     return NextResponse.json(
@@ -168,6 +200,7 @@ export async function GET(req: NextRequest) {
           scenesTotal: scenes.length,
           quizzesTotal: scenes.filter((scene) => scene.type === 'quiz').length,
         },
+        emailConfigured: isEmailConfigured(),
       },
       { status: 200, headers: responseHeaders },
     );

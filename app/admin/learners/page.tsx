@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Circle,
   Loader2,
+  Mail,
   RefreshCw,
   Search,
   Users,
@@ -46,6 +47,44 @@ function learnerStatus(learner: LearnerSummary): LearnerProgressStatus {
   return learner.progress?.status ?? 'not_started';
 }
 
+function quizzesUnfinished(learner: LearnerSummary): boolean {
+  const progress = learner.progress;
+  return (
+    progress != null &&
+    progress.quizzesTotal > 0 &&
+    progress.quizzesCompleted < progress.quizzesTotal
+  );
+}
+
+function reminderDeliveryLabel(
+  status: LearnerSummary['incompleteReminderStatus'],
+  sentAt: string | null,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (status === 'sent' && sentAt) {
+    return t('admin.learnersEmailReceivedAt', { time: new Date(sentAt).toLocaleString() });
+  }
+  if (status === 'sent') return t('admin.learnersEmailReceived');
+  if (status === 'failed') return t('admin.learnersEmailDeliveryFailed');
+  if (status === 'skipped') return t('admin.learnersEmailDeliverySkipped');
+  return t('admin.learnersEmailNotReceived');
+}
+
+function reminderKindLabel(
+  kind:
+    | LearnerSummary['reminderLastKind']
+    | Extract<LearnerTimelineEvent, { kind: 'email' }>['emailKind']
+    | null,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (kind === 'quiz_reminder_individual') return t('admin.learnersEmailKindIndividualReminder');
+  if (kind === 'quiz_result') return t('admin.learnersEmailKindResult');
+  if (kind === 'quiz_reminder_incomplete' || kind === 'quiz_reminder') {
+    return t('admin.learnersEmailKindIncompleteReminder');
+  }
+  return t('admin.learnersEmailKindReminder');
+}
+
 export default function AdminLearnersPage() {
   const { t } = useI18n();
   const router = useRouter();
@@ -67,6 +106,9 @@ export default function AdminLearnersPage() {
   const [passSource, setPassSource] = useState<'admin' | 'fallback' | null>(null);
   const [passSaving, setPassSaving] = useState(false);
   const [passMessage, setPassMessage] = useState<string | null>(null);
+  const [emailConfigured, setEmailConfigured] = useState(true);
+  const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [emailMessage, setEmailMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -80,9 +122,11 @@ export default function AdminLearnersPage() {
       const body = (await res.json()) as {
         stageId: string | null;
         learners?: LearnerSummary[];
+        emailConfigured?: boolean;
       };
       setStageId(body.stageId);
       setLearners(body.learners ?? []);
+      setEmailConfigured(body.emailConfigured !== false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load');
     } finally {
@@ -189,6 +233,125 @@ export default function AdminLearnersPage() {
     });
   }, [shownLearners, statusFilter, query]);
 
+  const incompleteLearners = useMemo(
+    () =>
+      shownLearners.filter((learner) => {
+        const progress = learner.progress;
+        return (
+          progress != null &&
+          progress.quizzesTotal > 0 &&
+          progress.quizzesCompleted < progress.quizzesTotal
+        );
+      }),
+    [shownLearners],
+  );
+
+  const sendReminders = useCallback(
+    async (input: { audience?: 'incomplete'; ownerIds?: string[] }) => {
+      if (!emailConfigured) {
+        setEmailMessage(t('admin.learnersEmailDisabled'));
+        return;
+      }
+      const key = input.audience === 'incomplete' ? 'bulk' : (input.ownerIds?.[0] ?? 'one');
+      setSendingKey(key);
+      setEmailMessage(null);
+      try {
+        const res = await fetch('/api/admin/emails/reminders', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        if (res.status === 403) {
+          router.replace('/');
+          return;
+        }
+        if (!res.ok) throw new Error('send failed');
+        const body = (await res.json()) as { sent?: number; skipped?: number; failed?: number };
+        setEmailMessage(
+          t('admin.learnersEmailSendSummary', {
+            sent: body.sent ?? 0,
+            skipped: body.skipped ?? 0,
+            failed: body.failed ?? 0,
+          }),
+        );
+        await load();
+        if (expandedOwnerId) await loadTimeline(expandedOwnerId);
+      } catch {
+        setEmailMessage(t('admin.learnersEmailSendFailed'));
+      } finally {
+        setSendingKey(null);
+      }
+    },
+    [emailConfigured, expandedOwnerId, load, loadTimeline, router, t],
+  );
+
+  const sendIndividualReminder = useCallback(
+    (learner: LearnerSummary) => {
+      const confirmed = window.confirm(
+        t('admin.learnersSendIndividualConfirm', {
+          name: learner.name || learner.email || t('admin.learnersUnknown'),
+        }),
+      );
+      if (!confirmed) return;
+      void sendReminders({ ownerIds: [learner.ownerId] });
+    },
+    [sendReminders, t],
+  );
+
+  const sendBulkReminders = useCallback(() => {
+    const withEmail = incompleteLearners.filter((learner) => learner.email).length;
+    const missingEmail = incompleteLearners.length - withEmail;
+    const confirmed = window.confirm(
+      t('admin.learnersSendRemindersConfirm', {
+        total: incompleteLearners.length,
+        withEmail,
+        missingEmail,
+      }),
+    );
+    if (!confirmed) return;
+    void sendReminders({ audience: 'incomplete' });
+  }, [incompleteLearners, sendReminders, t]);
+
+  const resendResult = useCallback(
+    async (scoreId: string) => {
+      if (!emailConfigured) {
+        setEmailMessage(t('admin.learnersEmailDisabled'));
+        return;
+      }
+      setSendingKey(`score:${scoreId}`);
+      setEmailMessage(null);
+      try {
+        const res = await fetch('/api/admin/emails/quiz-results', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scoreId }),
+        });
+        if (res.status === 403) {
+          router.replace('/');
+          return;
+        }
+        if (!res.ok) throw new Error('resend failed');
+        const body = (await res.json()) as { sent?: number; skipped?: number; failed?: number };
+        setEmailMessage(
+          t('admin.learnersEmailSendSummary', {
+            sent: body.sent ?? 0,
+            skipped: body.skipped ?? 0,
+            failed: body.failed ?? 0,
+          }),
+        );
+        await load();
+        if (expandedOwnerId) await loadTimeline(expandedOwnerId);
+      } catch {
+        setEmailMessage(t('admin.learnersEmailSendFailed'));
+      } finally {
+        setSendingKey(null);
+      }
+    },
+    [emailConfigured, expandedOwnerId, load, loadTimeline, router, t],
+  );
+
   const toggleOwner = (ownerId: string) => {
     if (expandedOwnerId === ownerId) {
       setExpandedOwnerId(null);
@@ -224,7 +387,7 @@ export default function AdminLearnersPage() {
           <p className="mt-1 text-sm text-muted-foreground">{t('admin.learnersSubtitle')}</p>
           {stageId ? (
             <p className="mt-1 text-xs font-mono text-muted-foreground/80 truncate">
-              stage {stageId}
+              {t('admin.learnersClassroomId', { id: stageId })}
             </p>
           ) : null}
         </div>
@@ -240,6 +403,61 @@ export default function AdminLearnersPage() {
           <RefreshCw className="size-4" />
         </button>
       </div>
+      {!emailConfigured ? (
+        <p className="mb-4 text-xs text-muted-foreground">{t('admin.learnersEmailDisabled')}</p>
+      ) : null}
+      {emailMessage ? <p className="mb-4 text-sm text-muted-foreground">{emailMessage}</p> : null}
+
+      <section className="mb-6 rounded-lg border border-border bg-background px-3 py-3">
+        <h2 className="text-sm font-medium">{t('admin.learnersEmailTypesTitle')}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{t('admin.learnersEmailTypesHint')}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t('admin.learnersEmailNeedHint')}</p>
+        <div className="mt-3 grid gap-2 md:grid-cols-3">
+          <div className="rounded-lg border border-border px-3 py-2">
+            <div className="text-sm font-medium">{t('admin.learnersEmailTypeIncompleteTitle')}</div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('admin.learnersEmailTypeIncompleteHint')}
+            </p>
+            <p className="mt-1 text-xs font-medium text-foreground/80">
+              {t('admin.learnersEmailNeedOptionalWhenUnfinished')}
+            </p>
+            <button
+              type="button"
+              onClick={sendBulkReminders}
+              disabled={
+                !emailConfigured || sendingKey === 'bulk' || incompleteLearners.length === 0
+              }
+              className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50"
+              data-testid="admin-send-quiz-reminders"
+            >
+              {sendingKey === 'bulk' ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Mail className="size-4" />
+              )}
+              {t('admin.learnersSendReminders')}
+            </button>
+          </div>
+          <div className="rounded-lg border border-border px-3 py-2">
+            <div className="text-sm font-medium">{t('admin.learnersEmailTypeIndividualTitle')}</div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('admin.learnersEmailTypeIndividualHint')}
+            </p>
+            <p className="mt-1 text-xs font-medium text-foreground/80">
+              {t('admin.learnersEmailNeedOptional')}
+            </p>
+          </div>
+          <div className="rounded-lg border border-border px-3 py-2">
+            <div className="text-sm font-medium">{t('admin.learnersEmailTypeResultTitle')}</div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('admin.learnersEmailTypeResultHint')}
+            </p>
+            <p className="mt-1 text-xs font-medium text-foreground/80">
+              {t('admin.learnersEmailNeedRequiredAfterGrade')}
+            </p>
+          </div>
+        </div>
+      </section>
 
       <form
         className="mb-6 rounded-lg border border-border bg-background px-3 py-3"
@@ -359,98 +577,193 @@ export default function AdminLearnersPage() {
                   key={learner.ownerId}
                   className="rounded-lg border border-border overflow-hidden"
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleOwner(learner.ownerId)}
-                    className="w-full flex items-start gap-3 px-3 py-3 text-left hover:bg-muted/60"
-                  >
-                    {open ? (
-                      <ChevronDown className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
-                    ) : (
-                      <ChevronRight className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium">
-                            {learner.name || learner.email || t('admin.learnersUnknown')}
-                          </div>
-                          {learner.name && learner.email ? (
-                            <div className="truncate text-xs text-muted-foreground">
-                              {learner.email}
+                  <div className="flex items-start">
+                    <button
+                      type="button"
+                      onClick={() => toggleOwner(learner.ownerId)}
+                      className="min-w-0 flex-1 flex items-start gap-3 px-3 py-3 text-left hover:bg-muted/60"
+                    >
+                      {open ? (
+                        <ChevronDown className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
+                      ) : (
+                        <ChevronRight className="size-4 mt-0.5 shrink-0 text-muted-foreground/80" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium">
+                              {learner.name || learner.email || t('admin.learnersUnknown')}
                             </div>
-                          ) : null}
-                          <div className="font-mono text-[10px] text-muted-foreground/70 truncate">
-                            {learner.ownerId}
-                          </div>
-                        </div>
-                        {learner.isAdmin ? (
-                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                            {t('admin.learnersAdminBadge')}
-                          </span>
-                        ) : null}
-                        <span
-                          className={cn(
-                            'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
-                            STATUS_STYLES[status],
-                          )}
-                        >
-                          {t(STATUS_LABEL_KEYS[status])}
-                        </span>
-                      </div>
-                      {progress ? (
-                        <div className="mt-2 space-y-1">
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                            <div
-                              className={cn(
-                                'h-full rounded-full',
-                                progress.courseComplete ? 'bg-emerald-500' : 'bg-primary',
-                              )}
-                              style={{ width: `${visitedPct}%` }}
-                            />
-                          </div>
-                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                            <span>
-                              {t('admin.learnersScenes')}: {progress.scenesVisited}/
-                              {progress.scenesTotal}
-                            </span>
-                            <span>
-                              {t('admin.learnersQuizzesDone')}: {progress.quizzesCompleted}/
-                              {progress.quizzesTotal}
-                            </span>
-                            {progress.currentSceneIndex != null ? (
-                              <span className="min-w-0 truncate">
-                                {t('admin.learnersCurrentScene')}: {progress.currentSceneIndex}.{' '}
-                                {progress.currentSceneTitle}
-                              </span>
+                            {learner.name && learner.email ? (
+                              <div className="truncate text-xs text-muted-foreground">
+                                {learner.email}
+                              </div>
                             ) : null}
+                            <div className="font-mono text-[10px] text-muted-foreground/70 truncate">
+                              {learner.ownerId}
+                            </div>
                           </div>
+                          {learner.isAdmin ? (
+                            <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                              {t('admin.learnersAdminBadge')}
+                            </span>
+                          ) : null}
+                          <span
+                            className={cn(
+                              'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+                              STATUS_STYLES[status],
+                            )}
+                          >
+                            {t(STATUS_LABEL_KEYS[status])}
+                          </span>
                         </div>
-                      ) : null}
-                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                        <span>
-                          {t('admin.learnersVisits')}: {learner.visitCount} (
-                          {formatDuration(learner.totalDwellMs)})
-                        </span>
-                        <span>
-                          {t('admin.learnersQuiz')}:{' '}
-                          {learner.latestQuizEarned != null && learner.latestQuizTotal != null
-                            ? `${learner.latestQuizEarned}/${learner.latestQuizTotal}`
-                            : '—'}
-                          {learner.quizCount > 1 ? ` ×${learner.quizCount}` : ''}
-                        </span>
-                        <span>
-                          {t('admin.learnersPrompts')}: {learner.promptCount}
-                        </span>
-                        <span>
-                          {t('admin.learnersLastActive')}:{' '}
-                          {learner.lastActiveAt
-                            ? new Date(learner.lastActiveAt).toLocaleString()
-                            : '—'}
-                        </span>
+                        {progress ? (
+                          <div className="mt-2 space-y-1">
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                              <div
+                                className={cn(
+                                  'h-full rounded-full',
+                                  progress.courseComplete ? 'bg-emerald-500' : 'bg-primary',
+                                )}
+                                style={{ width: `${visitedPct}%` }}
+                              />
+                            </div>
+                            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                              <span>
+                                {t('admin.learnersScenes')}: {progress.scenesVisited}/
+                                {progress.scenesTotal}
+                              </span>
+                              <span>
+                                {t('admin.learnersQuizzesDone')}: {progress.quizzesCompleted}/
+                                {progress.quizzesTotal}
+                              </span>
+                              {progress.currentSceneIndex != null ? (
+                                <span className="min-w-0 truncate">
+                                  {t('admin.learnersCurrentScene')}: {progress.currentSceneIndex}.{' '}
+                                  {progress.currentSceneTitle}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                          <span>
+                            {t('admin.learnersVisits')}: {learner.visitCount} (
+                            {formatDuration(learner.totalDwellMs)})
+                          </span>
+                          <span>
+                            {t('admin.learnersQuiz')}:{' '}
+                            {learner.latestQuizEarned != null && learner.latestQuizTotal != null
+                              ? `${learner.latestQuizEarned}/${learner.latestQuizTotal}`
+                              : '—'}
+                            {learner.quizCount > 1 ? ` ×${learner.quizCount}` : ''}
+                          </span>
+                          <span>
+                            {t('admin.learnersPrompts')}: {learner.promptCount}
+                          </span>
+                          <span>
+                            {t('admin.learnersLastActive')}:{' '}
+                            {learner.lastActiveAt
+                              ? new Date(learner.lastActiveAt).toLocaleString()
+                              : '—'}
+                          </span>
+                        </div>
+                        <ul className="mt-2 space-y-1">
+                          {(
+                            [
+                              {
+                                title: t('admin.learnersEmailTypeIncompleteTitle'),
+                                need: quizzesUnfinished(learner)
+                                  ? t('admin.learnersEmailNeedNeeded')
+                                  : t('admin.learnersEmailNeedNotNeeded'),
+                                delivery: learner.email
+                                  ? reminderDeliveryLabel(
+                                      learner.incompleteReminderStatus,
+                                      learner.incompleteReminderSentAt,
+                                      t,
+                                    )
+                                  : t('admin.learnersNoEmail'),
+                                tone:
+                                  learner.incompleteReminderStatus === 'sent'
+                                    ? 'sent'
+                                    : quizzesUnfinished(learner)
+                                      ? 'pending'
+                                      : 'idle',
+                              },
+                              {
+                                title: t('admin.learnersEmailTypeIndividualTitle'),
+                                need: t('admin.learnersEmailNeedOptional'),
+                                delivery: learner.email
+                                  ? reminderDeliveryLabel(
+                                      learner.individualReminderStatus,
+                                      learner.individualReminderSentAt,
+                                      t,
+                                    )
+                                  : t('admin.learnersNoEmail'),
+                                tone: learner.individualReminderStatus === 'sent' ? 'sent' : 'idle',
+                              },
+                              {
+                                title: t('admin.learnersEmailTypeResultTitle'),
+                                need:
+                                  (learner.quizCount ?? 0) > 0
+                                    ? t('admin.learnersEmailNeedRequired')
+                                    : t('admin.learnersEmailNeedNotYet'),
+                                delivery:
+                                  (learner.quizCount ?? 0) === 0
+                                    ? t('admin.learnersEmailNotRequiredYet')
+                                    : learner.resultEmailsPending > 0
+                                      ? t('admin.learnersEmailResultPending', {
+                                          pending: learner.resultEmailsPending,
+                                          sent: learner.resultEmailsSent ?? 0,
+                                        })
+                                      : t('admin.learnersEmailResultReceived', {
+                                          sent: learner.resultEmailsSent ?? 0,
+                                        }),
+                                tone:
+                                  (learner.quizCount ?? 0) === 0
+                                    ? 'idle'
+                                    : learner.resultEmailsPending > 0
+                                      ? 'pending'
+                                      : 'sent',
+                              },
+                            ] as const
+                          ).map((row) => (
+                            <li
+                              key={row.title}
+                              className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground"
+                            >
+                              <span className="font-medium text-foreground/80">{row.title}</span>
+                              <span>{row.need}</span>
+                              <span
+                                className={cn(
+                                  row.tone === 'pending'
+                                    ? 'text-amber-800 dark:text-amber-300'
+                                    : row.tone === 'sent'
+                                      ? 'text-emerald-700 dark:text-emerald-300'
+                                      : undefined,
+                                )}
+                              >
+                                {row.delivery}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
+                    </button>
+                    <div className="px-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() => sendIndividualReminder(learner)}
+                        disabled={!emailConfigured || sendingKey === learner.ownerId}
+                        className="rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                        data-testid="admin-send-learner-reminder"
+                      >
+                        {sendingKey === learner.ownerId
+                          ? t('admin.learnersSendingReminder')
+                          : t('admin.learnersSendReminder')}
+                      </button>
                     </div>
-                  </button>
+                  </div>
                   {open ? (
                     <div className="border-t border-border bg-muted/40 px-3 py-3">
                       {sceneProgress.length > 0 ? (
@@ -534,8 +847,31 @@ export default function AdminLearnersPage() {
                               ) : null}
                               {event.kind === 'quiz_score' ? (
                                 <div>
-                                  <div>
-                                    {t('admin.learnersQuizScore')}: {event.earned}/{event.total}
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span>
+                                      {t('admin.learnersQuizScore')}: {event.earned}/{event.total}
+                                    </span>
+                                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                                      {event.resultEmailStatus === 'sent'
+                                        ? t('admin.learnersResultEmailSent')
+                                        : event.resultEmailStatus === 'failed'
+                                          ? t('admin.learnersResultEmailFailed')
+                                          : t('admin.learnersResultEmailPending')}
+                                    </span>
+                                    {event.resultEmailStatus !== 'sent' ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => void resendResult(event.id)}
+                                        disabled={
+                                          !emailConfigured || sendingKey === `score:${event.id}`
+                                        }
+                                        className="rounded-lg border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-50"
+                                      >
+                                        {sendingKey === `score:${event.id}`
+                                          ? t('admin.learnersResendingResult')
+                                          : t('admin.learnersResendResult')}
+                                      </button>
+                                    ) : null}
                                   </div>
                                   {event.bloomsBreakdown ? (
                                     <div className="mt-2 text-xs">
@@ -584,6 +920,25 @@ export default function AdminLearnersPage() {
                                           </div>
                                         ) : null}
                                       </div>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                              {event.kind === 'email' ? (
+                                <div>
+                                  <div>
+                                    {reminderKindLabel(event.emailKind, t)}
+                                    {' · '}
+                                    {event.status === 'sent'
+                                      ? t('admin.learnersEmailStatusSent')
+                                      : event.status === 'failed'
+                                        ? t('admin.learnersEmailStatusFailed')
+                                        : t('admin.learnersEmailStatusSkipped')}
+                                    {event.recipientEmail ? ` · ${event.recipientEmail}` : ''}
+                                  </div>
+                                  {event.error ? (
+                                    <div className="mt-1 text-xs text-muted-foreground">
+                                      {event.error}
                                     </div>
                                   ) : null}
                                 </div>

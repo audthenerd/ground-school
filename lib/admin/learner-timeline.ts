@@ -5,6 +5,11 @@
 import type { LearnerProgress } from '@/lib/admin/learner-progress';
 import type { ClassroomPromptRow } from '@/lib/persistence/classroom-prompts';
 import type { ClassroomProbeResultRow } from '@/lib/persistence/classroom-probe-results';
+import type {
+  ClassroomEmailNotificationRow,
+  EmailNotificationStatus,
+  LearnerEmailSummary,
+} from '@/lib/persistence/classroom-email-notifications';
 import type { ClassroomQuizScoreRow } from '@/lib/persistence/classroom-quiz-scores';
 import type { ClassroomSceneVisitRow } from '@/lib/persistence/classroom-scene-visits';
 
@@ -29,6 +34,19 @@ export type LearnerTimelineEvent =
       total: number;
       /** Per-Bloom's-level breakdown of scores. */
       bloomsBreakdown?: BloomsScoreBreakdown;
+      emailSentAt?: string | null;
+      resultEmailStatus?: 'sent' | 'failed' | 'skipped' | 'pending';
+    }
+  | {
+      kind: 'email';
+      id: string;
+      at: string;
+      sceneId: string | null;
+      emailKind: ClassroomEmailNotificationRow['kind'];
+      status: EmailNotificationStatus;
+      recipientEmail: string | null;
+      scoreId: string | null;
+      error: string | null;
     }
   | {
       kind: 'prompt';
@@ -82,6 +100,26 @@ export interface LearnerSummary {
   lastActiveAt: string | null;
   /** Classroom progress; null when the released classroom's scenes are unavailable. */
   progress: LearnerProgress | null;
+  reminderLastSentAt: string | null;
+  reminderLastStatus: EmailNotificationStatus | null;
+  reminderLastKind: ClassroomEmailNotificationRow['kind'] | null;
+  incompleteReminderStatus: EmailNotificationStatus | null;
+  incompleteReminderSentAt: string | null;
+  individualReminderStatus: EmailNotificationStatus | null;
+  individualReminderSentAt: string | null;
+  resultEmailsSent: number;
+  resultEmailsPending: number;
+}
+
+export function quizResultEmailStatus(input: {
+  emailSentAt: Date | null;
+  latestStatus?: EmailNotificationStatus | null;
+}): 'sent' | 'failed' | 'skipped' | 'pending' {
+  if (input.latestStatus === 'sent') return 'sent';
+  if (input.latestStatus === 'failed' || input.latestStatus === 'skipped')
+    return input.latestStatus;
+  if (input.emailSentAt) return 'sent';
+  return 'pending';
 }
 
 export function mergeLearnerTimeline(input: {
@@ -89,6 +127,8 @@ export function mergeLearnerTimeline(input: {
   scores: ClassroomQuizScoreRow[];
   prompts: ClassroomPromptRow[];
   probeResults?: ClassroomProbeResultRow[];
+  notifications?: ClassroomEmailNotificationRow[];
+  latestResultByScore?: ReadonlyMap<string, EmailNotificationStatus>;
 }): LearnerTimelineEvent[] {
   const events: LearnerTimelineEvent[] = [];
 
@@ -115,6 +155,25 @@ export function mergeLearnerTimeline(input: {
       earned: score.earned,
       total: score.total,
       bloomsBreakdown: computeBloomsBreakdown(score.results),
+      emailSentAt: score.emailSentAt?.toISOString() ?? null,
+      resultEmailStatus: quizResultEmailStatus({
+        emailSentAt: score.emailSentAt,
+        latestStatus: input.latestResultByScore?.get(score.id) ?? null,
+      }),
+    });
+  }
+
+  for (const notification of input.notifications ?? []) {
+    events.push({
+      kind: 'email',
+      id: notification.id,
+      at: (notification.sentAt ?? notification.createdAt).toISOString(),
+      sceneId: notification.sceneId,
+      emailKind: notification.kind,
+      status: notification.status,
+      recipientEmail: notification.recipientEmail,
+      scoreId: notification.scoreId,
+      error: notification.error,
     });
   }
 
@@ -192,6 +251,7 @@ export function buildLearnerSummaries(input: {
   progressByOwner?: ReadonlyMap<string, LearnerProgress>;
   /** Decide whether a learner is an admin; defaults to nobody. */
   isAdminLearner?: (learner: { ownerId: string; email: string | null }) => boolean;
+  emailByOwner?: ReadonlyMap<string, LearnerEmailSummary>;
 }): LearnerSummary[] {
   const byOwner = new Map<string, LearnerSummary>();
 
@@ -211,6 +271,15 @@ export function buildLearnerSummaries(input: {
         latestQuizTotal: null,
         promptCount: 0,
         lastActiveAt: null,
+        reminderLastSentAt: null,
+        reminderLastStatus: null,
+        reminderLastKind: null,
+        incompleteReminderStatus: null,
+        incompleteReminderSentAt: null,
+        individualReminderStatus: null,
+        individualReminderSentAt: null,
+        resultEmailsSent: 0,
+        resultEmailsPending: 0,
       };
       byOwner.set(ownerId, row);
     }
@@ -259,6 +328,22 @@ export function buildLearnerSummaries(input: {
   if (input.progressByOwner) {
     for (const row of byOwner.values()) {
       row.progress = input.progressByOwner.get(row.ownerId) ?? null;
+    }
+  }
+
+  if (input.emailByOwner) {
+    for (const row of byOwner.values()) {
+      const email = input.emailByOwner.get(row.ownerId);
+      if (!email) continue;
+      row.reminderLastSentAt = email.reminderLastSentAt;
+      row.reminderLastStatus = email.reminderLastStatus;
+      row.reminderLastKind = email.reminderLastKind;
+      row.incompleteReminderStatus = email.incompleteReminderStatus;
+      row.incompleteReminderSentAt = email.incompleteReminderSentAt;
+      row.individualReminderStatus = email.individualReminderStatus;
+      row.individualReminderSentAt = email.individualReminderSentAt;
+      row.resultEmailsSent = email.resultEmailsSent;
+      row.resultEmailsPending = email.resultEmailsPending;
     }
   }
 
