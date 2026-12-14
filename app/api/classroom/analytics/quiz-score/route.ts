@@ -9,6 +9,7 @@ import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
 import { appendClassroomQuizScore } from '@/lib/persistence/classroom-quiz-scores';
 import type { QuestionResult } from '@/lib/quiz/grading';
 import { recordLearnerProfileFromRequest } from '@/lib/server/classroom-learner-profile';
+import { sendQuizResultEmailSafe } from '@/lib/server/email/send-quiz-result';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
 export const runtime = 'nodejs';
@@ -77,6 +78,15 @@ export async function POST(req: NextRequest) {
         earned,
         total,
         results,
+      });
+      sendQuizResultEmailSafe({
+        headers: req.headers,
+        principal,
+        scoreId: score.id,
+        stageId,
+        sceneId,
+        earned,
+        total,
       });
       return NextResponse.json(
         { id: score.id, createdAt: score.createdAt.toISOString() },

@@ -128,7 +128,15 @@
     "roleWingman": "Wingman",
     "statusLive": "Live",
     "charactersLink": "Characters",
-    "learnersNavLink": "Learners"
+    "learnersNavLink": "Learners",
+    "learnersPassMark": "测验及格线",
+    "learnersPassMarkHint": "成绩达到该百分比时，结果邮件会标记为及格。",
+    "learnersPassMarkSave": "保存",
+    "learnersPassMarkSaving": "保存中…",
+    "learnersPassMarkSaved": "及格线已保存。",
+    "learnersPassMarkSaveFailed": "无法保存及格线。",
+    "learnersPassMarkInvalid": "请输入 0 到 100 之间的百分比。",
+    "learnersPassMarkFallback": "保存前使用默认值"
   },
   "toolbar": {
     "pdfParser": "解析器",
@@ -924,7 +932,7 @@
     "totalPrefix": "共",
     "pointsSuffix": "分",
     "startQuiz": "开始答题",
-    "scoreRecordedNotice": "提交后，你的成绩将被记录。",
+    "scoreRecordedNotice": "提交后，你的成绩将被记录。如果你使用 Google 账号登录，结果也会通过电子邮件发送给你。",
     "multipleChoiceHint": "（多选题，请选择所有正确答案）",
     "inputPlaceholder": "请在此输入你的回答...",
     "charCount": "字",

@@ -128,7 +128,15 @@
     "roleWingman": "Wingman",
     "statusLive": "Live",
     "charactersLink": "Characters",
-    "learnersNavLink": "Learners"
+    "learnersNavLink": "Learners",
+    "learnersPassMark": "Quiz pass mark",
+    "learnersPassMarkHint": "A quiz is marked passed in the result email when the score is at least this percentage.",
+    "learnersPassMarkSave": "Save",
+    "learnersPassMarkSaving": "Saving…",
+    "learnersPassMarkSaved": "Pass mark saved.",
+    "learnersPassMarkSaveFailed": "Could not save the pass mark.",
+    "learnersPassMarkInvalid": "Enter a percentage from 0 to 100.",
+    "learnersPassMarkFallback": "Using the default until you save"
   },
   "toolbar": {
     "pdfParser": "Analisador",
@@ -924,7 +932,7 @@
     "totalPrefix": "",
     "pointsSuffix": "pts",
     "startQuiz": "Iniciar Questionário",
-    "scoreRecordedNotice": "Your score will be recorded when you submit.",
+    "scoreRecordedNotice": "Your score will be recorded once your answers are graded. If you are signed in with Google, your result will also be emailed to you.",
     "multipleChoiceHint": "(Múltipla escolha — selecione todas as alternativas corretas)",
     "inputPlaceholder": "Digite sua resposta aqui...",
     "charCount": "caracteres",

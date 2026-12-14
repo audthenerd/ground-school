@@ -128,7 +128,15 @@
     "roleWingman": "Wingman",
     "statusLive": "Live",
     "charactersLink": "Characters",
-    "learnersNavLink": "Learners"
+    "learnersNavLink": "Learners",
+    "learnersPassMark": "Quiz pass mark",
+    "learnersPassMarkHint": "A quiz is marked passed in the result email when the score is at least this percentage.",
+    "learnersPassMarkSave": "Save",
+    "learnersPassMarkSaving": "Saving…",
+    "learnersPassMarkSaved": "Pass mark saved.",
+    "learnersPassMarkSaveFailed": "Could not save the pass mark.",
+    "learnersPassMarkInvalid": "Enter a percentage from 0 to 100.",
+    "learnersPassMarkFallback": "Using the default until you save"
   },
   "toolbar": {
     "pdfParser": "파서",
@@ -924,7 +932,7 @@
     "totalPrefix": "",
     "pointsSuffix": "점",
     "startQuiz": "퀴즈 시작",
-    "scoreRecordedNotice": "Your score will be recorded when you submit.",
+    "scoreRecordedNotice": "Your score will be recorded once your answers are graded. If you are signed in with Google, your result will also be emailed to you.",
     "multipleChoiceHint": "(복수 선택 — 정답을 모두 고르세요)",
     "inputPlaceholder": "여기에 답을 입력하세요...",
     "charCount": "자",
