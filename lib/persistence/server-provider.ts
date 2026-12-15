@@ -19,6 +19,7 @@ import { resolveAssetQuotaBytes } from '@/lib/persistence/asset-quota';
 import { ensureClassroomPromptsSchema } from '@/lib/persistence/classroom-prompts';
 import { ensureClassroomEmailNotificationsSchema } from '@/lib/persistence/classroom-email-notifications';
 import { ensureClassroomQuizScoresSchema } from '@/lib/persistence/classroom-quiz-scores';
+import { ensurePromptSettingsSchema } from '@/lib/persistence/prompt-settings';
 import { ensureQuizPassSettingsSchema } from '@/lib/persistence/quiz-pass-settings';
 import { ensureClassroomSceneVisitsSchema } from '@/lib/persistence/classroom-scene-visits';
 import { ensureCurriculumSchema } from '@/lib/persistence/curriculum';
@@ -97,6 +98,7 @@ async function createServerPersistenceProvider(
       await ensureClassroomQuizScoresSchema(locked);
       await ensureClassroomEmailNotificationsSchema(locked);
       await ensureQuizPassSettingsSchema(locked);
+      await ensurePromptSettingsSchema(locked);
     });
     const withTransaction = nodePostgresTransaction(queryable);
     const byteStore = configuredLazyAssetByteStore(queryable);

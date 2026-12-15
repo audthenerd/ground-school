@@ -52,6 +52,7 @@ import {
   type ClassroomPromptSessionType,
 } from '@/lib/persistence/classroom-prompts';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import { refreshGenerationSystemPromptCache } from '@/lib/server/prompt-settings';
 import type { StatelessEvent } from '@/lib/types/chat';
 
 const log = createLogger('Pi Chat API');
@@ -146,6 +147,8 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     if (!body.storeState) {
       return apiError('MISSING_REQUIRED_FIELD', 400, 'Missing required field: storeState');
     }
+
+    await refreshGenerationSystemPromptCache();
 
     if (!body.config || body.config.agentIds == null) {
       return apiError('MISSING_REQUIRED_FIELD', 400, 'Missing required field: config.agentIds');

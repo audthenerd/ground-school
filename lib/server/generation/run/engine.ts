@@ -74,6 +74,7 @@ import type { SpeechAction } from '@/lib/types/action';
 import type { ImageMapping, PdfImage, UserRequirements } from '@/lib/types/generation';
 import { storeGeneratedAsset } from '@/lib/server/store-generated-asset';
 import { getGenerationRunHooks } from '@/lib/server/generation-run-hooks/registry';
+import { refreshGenerationSystemPromptCache } from '@/lib/server/prompt-settings';
 import {
   classifyHostFailure,
   isNonRetryableHostFailure,
@@ -425,6 +426,7 @@ async function executeClaimedRun(
   claim: ClaimedRun,
   options: ExecuteRunOptions,
 ): Promise<RunExecutionOutcome> {
+  await refreshGenerationSystemPromptCache();
   const { lease } = claim;
   const { services, signal } = options;
   let run: StoredRun = claim.run;
@@ -866,10 +868,7 @@ async function executeClaimedRun(
     const normalized = normalizeSceneOutlines(result.outlines);
     if (!normalized.ok) throw new Error(`The generated outline is unusable: ${normalized.message}`);
     const outlines = isSortieRequirement(input.requirement)
-      ? normalizeSortieOutlines(
-          normalized.value,
-          assessmentLevelFromRequirement(input.requirement),
-        )
+      ? normalizeSortieOutlines(normalized.value, assessmentLevelFromRequirement(input.requirement))
       : normalized.value;
     result = { ...result, outlines };
     const confirmed: GenerationRunOutline = {

@@ -9,6 +9,7 @@ import { modelAuthorizationResponse } from '@/lib/server/api-response';
 import { NextRequest } from 'next/server';
 import { callLLM } from '@/lib/ai/llm';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
+import { refreshGenerationSystemPromptCache } from '@/lib/server/prompt-settings';
 import { createLogger } from '@/lib/logger';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
@@ -53,6 +54,7 @@ export async function POST(req: NextRequest) {
     } = await resolveModelFromRequest(req, body, 'quiz-grade');
 
     const isZh = language === 'zh-CN';
+    await refreshGenerationSystemPromptCache();
 
     // Domain brief (§9): RSAF Commands quiz is an actual assessment; explain,
     // do not just mark.

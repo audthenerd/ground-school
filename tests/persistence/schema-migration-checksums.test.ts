@@ -291,6 +291,13 @@ const SHIPPED: readonly (readonly [
     false,
     '37f396dec1143e38d2ae90a394dcdd24f428d0bb65ca0d50ce26ceb0cff1aa3d',
   ],
+  [
+    'prompt-settings',
+    1,
+    'baseline',
+    false,
+    'bf2216ec1691da0086d5b8cfef383d4fdfd1822c25890b1e35e10034b1abc8f1',
+  ],
 ];
 
 /**

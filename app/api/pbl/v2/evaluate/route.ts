@@ -31,6 +31,7 @@ import type { NextRequest } from 'next/server';
 
 import { createLogger } from '@/lib/logger';
 import { apiError } from '@/lib/server/api-response';
+import { refreshGenerationSystemPromptCache } from '@/lib/server/prompt-settings';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 
 import { createSSEResponse } from '@/lib/pbl/v2/api/sse';
@@ -89,6 +90,7 @@ export async function POST(req: NextRequest) {
   }
   const { model, thinkingConfig, modelInfo } = resolved;
   const hasVision = !!modelInfo?.capabilities?.vision;
+  await refreshGenerationSystemPromptCache();
 
   if (body.kind === 'task') {
     return createSSEResponse(

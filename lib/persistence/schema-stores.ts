@@ -21,6 +21,7 @@ import { OWNER_AGENT_MIGRATIONS } from '@/lib/server/agents/store';
 import { CLASSROOM_EMAIL_NOTIFICATIONS_MIGRATIONS } from './classroom-email-notifications';
 import { CLASSROOM_PROMPTS_MIGRATIONS } from './classroom-prompts';
 import { CLASSROOM_QUIZ_SCORES_MIGRATIONS } from './classroom-quiz-scores';
+import { PROMPT_SETTINGS_MIGRATIONS } from './prompt-settings';
 import { QUIZ_PASS_SETTINGS_MIGRATIONS } from './quiz-pass-settings';
 import { CLASSROOM_SCENE_VISITS_MIGRATIONS } from './classroom-scene-visits';
 import { CURRICULUM_MIGRATIONS } from './curriculum';
@@ -55,4 +56,5 @@ export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   CLASSROOM_QUIZ_SCORES_MIGRATIONS,
   CLASSROOM_EMAIL_NOTIFICATIONS_MIGRATIONS,
   QUIZ_PASS_SETTINGS_MIGRATIONS,
+  PROMPT_SETTINGS_MIGRATIONS,
 ];

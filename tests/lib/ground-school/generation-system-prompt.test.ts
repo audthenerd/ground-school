@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   loadGenerationSystemPrompt,
+  resetGenerationSystemPromptCache,
   withGenerationSystemPrompt,
 } from '@/lib/ground-school/generation-system-prompt';
 import {
@@ -12,6 +13,10 @@ import {
 } from '@/lib/ground-school/question-bank';
 
 describe('generation system prompt', () => {
+  beforeEach(() => {
+    resetGenerationSystemPromptCache();
+  });
+
   it('loads the Ground School domain brief from disk', () => {
     const brief = loadGenerationSystemPrompt();
     expect(brief).toContain('AUDIENCE');
@@ -48,6 +53,10 @@ describe('generation system prompt', () => {
 });
 
 describe('question bank', () => {
+  beforeEach(() => {
+    resetGenerationSystemPromptCache();
+  });
+
   it('loads the exported bank', () => {
     const bank = loadQuestionBank();
     expect(bank.length).toBeGreaterThan(100);

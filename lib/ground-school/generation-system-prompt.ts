@@ -38,12 +38,32 @@ function promptPath(): string {
   return path.join(process.cwd(), 'lib', 'ground-school', PROMPT_FILENAME);
 }
 
+/** Admin-saved brief, when a request has already refreshed the cache. */
+let cachedAdminBrief: string | null = null;
+
+export function setCachedGenerationSystemPrompt(text: string | null): void {
+  cachedAdminBrief = text;
+}
+
+export function resetGenerationSystemPromptCache(): void {
+  cachedAdminBrief = null;
+}
+
 /**
- * Load the full generation system brief from disk.
+ * Load the built-in generation system brief from disk.
  * Throws if the file is missing — generation must not run without it.
  */
-export function loadGenerationSystemPrompt(): string {
+export function loadBuiltinGenerationSystemPrompt(): string {
   return fs.readFileSync(promptPath(), 'utf-8').trim();
+}
+
+/**
+ * Load the full generation system brief.
+ * Prefers an admin-saved override after {@link setCachedGenerationSystemPrompt}.
+ * Throws if the file is missing and no override is cached.
+ */
+export function loadGenerationSystemPrompt(): string {
+  return cachedAdminBrief ?? loadBuiltinGenerationSystemPrompt();
 }
 
 /**
