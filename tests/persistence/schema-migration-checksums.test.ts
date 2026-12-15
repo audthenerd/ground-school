@@ -271,6 +271,20 @@ const SHIPPED: readonly (readonly [
     'cab5e7330f731d9cb0cf744f8f2cfe2751b3f5a589f6caad2e494e3877f4aebb',
   ],
   [
+    'classroom-email-notifications',
+    1,
+    'baseline',
+    false,
+    'a64da141e593471e42b7f58c859e84149fbb254bc256f9cc866445fd006021bf',
+  ],
+  [
+    'classroom-email-notifications',
+    2,
+    'reminder_kinds',
+    false,
+    '6381af606aaeafd0331d28b8f99a4bd38176e02ac5c751c3ceb50d411b8ecae5',
+  ],
+  [
     'quiz-pass-settings',
     1,
     'baseline',

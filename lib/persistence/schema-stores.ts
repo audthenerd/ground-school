@@ -18,6 +18,7 @@ import { USER_SKILL_PG_MIGRATIONS } from '@openmaic/storage/skill/pg';
 
 import { OWNER_AGENT_MIGRATIONS } from '@/lib/server/agents/store';
 
+import { CLASSROOM_EMAIL_NOTIFICATIONS_MIGRATIONS } from './classroom-email-notifications';
 import { CLASSROOM_PROMPTS_MIGRATIONS } from './classroom-prompts';
 import { CLASSROOM_QUIZ_SCORES_MIGRATIONS } from './classroom-quiz-scores';
 import { QUIZ_PASS_SETTINGS_MIGRATIONS } from './quiz-pass-settings';
@@ -52,5 +53,6 @@ export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   CLASSROOM_PROMPTS_MIGRATIONS,
   CLASSROOM_SCENE_VISITS_MIGRATIONS,
   CLASSROOM_QUIZ_SCORES_MIGRATIONS,
+  CLASSROOM_EMAIL_NOTIFICATIONS_MIGRATIONS,
   QUIZ_PASS_SETTINGS_MIGRATIONS,
 ];
