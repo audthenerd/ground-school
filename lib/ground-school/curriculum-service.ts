@@ -37,7 +37,7 @@ import {
   summarizeCandidateActivity,
   type CandidateActivityLine,
 } from '@/lib/ground-school/candidate-progress';
-import { buildSortieRequirement } from '@/lib/ground-school/sortie-briefing';
+import { resolveSortieRequirement } from '@/lib/server/prompt-settings';
 import { createLogger } from '@/lib/logger';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
 import { parseRunInput } from '@/lib/server/generation/run/input';
@@ -253,7 +253,11 @@ export async function createCurriculumCandidates(input: {
   /** Optional `provider:model` from the deployment allowlist. */
   model?: string;
   assessmentLevel?: AssessmentLevel;
-}): Promise<{ candidates: CurriculumCandidateView[]; model: string | null; level: AssessmentLevel }> {
+}): Promise<{
+  candidates: CurriculumCandidateView[];
+  model: string | null;
+  level: AssessmentLevel;
+}> {
   const count = Math.min(Math.max(input.count ?? 2, 1), 5);
   const level = parseAssessmentLevel(input.assessmentLevel, 'L1');
   const { ownerId } = input.principal;
@@ -273,7 +277,7 @@ export async function createCurriculumCandidates(input: {
   }
 
   const parsed = parseRunInput({
-    requirement: buildSortieRequirement(level),
+    requirement: await resolveSortieRequirement(level),
     materialIds: [],
     outlineReview: 'auto',
     ...(appliedModel ? { llmModel: appliedModel } : {}),
