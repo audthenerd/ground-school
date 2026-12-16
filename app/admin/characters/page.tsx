@@ -3,7 +3,17 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronDown, ExternalLink, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ChevronDown,
+  CircleAlert,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import { toast } from 'sonner';
 
 import {
   CharacterVoicePicker,
@@ -77,6 +87,7 @@ function AdminCharactersPageInner() {
   const [loading, setLoading] = useState(true);
   const [castLoading, setCastLoading] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [regeneratingSpeech, setRegeneratingSpeech] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
@@ -181,6 +192,8 @@ function AdminCharactersPageInner() {
     void loadCast(selectedCandidateId);
   }, [selectedCandidateId, loadCast]);
 
+  const busy = regenerating || regeneratingSpeech;
+
   const regenerate = async () => {
     if (!selectedCandidateId) return;
     const isLive = selectedCandidateId === liveRelease?.candidateId;
@@ -217,6 +230,58 @@ function AdminCharactersPageInner() {
     }
   };
 
+  const regenerateSpeech = async () => {
+    if (!selectedCandidateId || !cast?.stageId) return;
+    const isLive = selectedCandidateId === liveRelease?.candidateId;
+    const message = isLive
+      ? t('admin.regenerateLessonAudioLiveConfirm')
+      : t('admin.regenerateLessonAudioConfirm');
+    if (!window.confirm(message)) return;
+
+    setRegeneratingSpeech(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/curriculum/rsaf-commands/regenerate-speech', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ candidateId: selectedCandidateId }),
+      });
+      if (res.status === 403) {
+        router.replace('/');
+        return;
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+        throw new Error(body.message ?? body.error ?? t('admin.regenerateLessonAudioFailed'));
+      }
+      const body = (await res.json()) as {
+        stageId?: string;
+        generated?: number;
+        failed?: number;
+      };
+      if (body.stageId) invalidateWarmStageDocument(body.stageId);
+      const generated = body.generated ?? 0;
+      const failed = body.failed ?? 0;
+      const failedSuffix =
+        failed > 0
+          ? t('admin.regenerateLessonAudioFailedSuffix', { failed: String(failed) })
+          : '';
+      toast.success(
+        t('admin.regenerateLessonAudioSuccess', {
+          generated: String(generated),
+          failedSuffix,
+        }),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('admin.regenerateLessonAudioFailed');
+      setError(message);
+      toast.error(message);
+    } finally {
+      setRegeneratingSpeech(false);
+    }
+  };
+
   const saveVoice = async (agentId: string, selection: CharacterVoiceSelection) => {
     if (!selectedCandidateId) return;
     const res = await fetch('/api/admin/curriculum/rsaf-commands/agent-voices', {
@@ -240,6 +305,7 @@ function AdminCharactersPageInner() {
     const body = (await res.json()) as CastView;
     if (body.stageId) invalidateWarmStageDocument(body.stageId);
     setCast(body);
+    toast.success(t('admin.charactersVoiceSaved'));
   };
 
   if (authStatus === 'loading' || (authStatus === 'ready' && !isAdmin && loading)) {
@@ -290,6 +356,10 @@ function AdminCharactersPageInner() {
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {t('admin.charactersSubtitle')}
           </p>
+          <div className="mt-4 flex max-w-2xl gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-3 text-sm leading-5 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <p>{t('admin.charactersVoiceAudioNote')}</p>
+          </div>
         </div>
 
         {error ? (
@@ -363,7 +433,7 @@ function AdminCharactersPageInner() {
                 ) : null}
                 <button
                   type="button"
-                  disabled={!selectedCandidateId || regenerating}
+                  disabled={!selectedCandidateId || busy}
                   onClick={() => void regenerate()}
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -375,6 +445,24 @@ function AdminCharactersPageInner() {
                   {selectedIsLive
                     ? t('admin.regenerateCharactersLive')
                     : t('admin.regenerateCharacters')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="admin-regenerate-lesson-audio"
+                  disabled={!selectedCandidateId || !cast?.stageId || busy}
+                  onClick={() => void regenerateSpeech()}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {regeneratingSpeech ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Volume2 className="size-4" />
+                  )}
+                  {regeneratingSpeech
+                    ? t('admin.regeneratingLessonAudio')
+                    : selectedIsLive
+                      ? t('admin.regenerateLessonAudioLive')
+                      : t('admin.regenerateLessonAudio')}
                 </button>
               </div>
             </div>

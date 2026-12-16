@@ -598,14 +598,22 @@ export default function AdminCurriculumPage() {
                       {t('admin.preview')}
                       <ExternalLink className="size-3.5" />
                     </Link>
-                    <Link
-                      href={`/admin/characters?candidateId=${encodeURIComponent(liveRelease.candidateId)}`}
-                      data-testid="admin-regenerate-characters-live"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
-                    >
-                      <UserRound className="size-3.5" />
-                      {t('admin.manageCharacters')}
-                    </Link>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Link
+                          href={`/admin/characters?candidateId=${encodeURIComponent(liveRelease.candidateId)}`}
+                          data-testid="admin-regenerate-characters-live"
+                          title={t('admin.manageCharactersHint')}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
+                        >
+                          <UserRound className="size-3.5" />
+                          {t('admin.manageCharacters')}
+                        </Link>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6} className="max-w-xs text-left">
+                        {t('admin.manageCharactersHint')}
+                      </TooltipContent>
+                    </Tooltip>
                     <button
                       type="button"
                       data-testid="admin-delete-live"
@@ -863,14 +871,26 @@ export default function AdminCurriculumPage() {
                           ) : null}
                           {candidate.stageId &&
                           (candidate.status === 'ready' || candidate.status === 'superseded') ? (
-                            <Link
-                              href={`/admin/characters?candidateId=${encodeURIComponent(candidate.id)}`}
-                              data-testid={`admin-regenerate-characters-${candidate.id}`}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted"
-                            >
-                              <UserRound className="size-3.5" />
-                              {t('admin.manageCharacters')}
-                            </Link>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Link
+                                  href={`/admin/characters?candidateId=${encodeURIComponent(candidate.id)}`}
+                                  data-testid={`admin-regenerate-characters-${candidate.id}`}
+                                  title={t('admin.manageCharactersHint')}
+                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted"
+                                >
+                                  <UserRound className="size-3.5" />
+                                  {t('admin.manageCharacters')}
+                                </Link>
+                              </TooltipTrigger>
+                              <TooltipContent
+                                side="bottom"
+                                sideOffset={6}
+                                className="max-w-xs text-left"
+                              >
+                                {t('admin.manageCharactersHint')}
+                              </TooltipContent>
+                            </Tooltip>
                           ) : null}
                           {candidate.status === 'failed' ? (
                             <button
