@@ -363,9 +363,8 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
       sceneActions: async (owner, input, ctx) => {
         if (input.outline.id === 'o3') midway = await readGenerationRunEvents(run.id, 0);
         const result = await base.services.sceneActions(owner, input, ctx);
-        const scene: Scene = result.scene;
-        if (input.outline.id === 'o1' && scene.content.type === 'slide') {
-          scene.content.canvas.elements.push({
+        if (input.outline.id === 'o1' && result.scene.content.type === 'slide') {
+          result.scene.content.canvas.elements.push({
             id: 'synthetic-facts',
             type: 'text',
             content:
