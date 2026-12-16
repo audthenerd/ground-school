@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ExternalLink, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { ChevronDown, ExternalLink, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 
 import {
   CharacterVoicePicker,
@@ -317,56 +317,66 @@ function AdminCharactersPageInner() {
         </div>
 
         <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <div className="min-w-0 flex-1">
-              <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {t('admin.charactersClassroom')}
-              </label>
-              <select
-                value={selectedCandidateId}
-                onChange={(event) => setSelectedCandidateId(event.target.value)}
-                className="mt-2 h-10 w-full max-w-xl rounded-xl border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                {manageableCandidates.length === 0 ? (
-                  <option value="">{t('admin.charactersNoClassrooms')}</option>
-                ) : (
-                  manageableCandidates.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {(candidate.outlineTitle || candidate.label || candidate.id) +
-                        (candidate.id === liveRelease?.candidateId
-                          ? ` (${t('admin.statusLive')})`
-                          : ` (${candidate.status})`)}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {cast?.stageId ? (
-                <Link
-                  href={`/classroom/${encodeURIComponent(cast.stageId)}?fresh=1`}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-sm font-medium text-foreground/80 transition hover:bg-muted"
+          <div className="space-y-2">
+            <label
+              htmlFor="admin-characters-classroom"
+              className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+            >
+              {t('admin.charactersClassroom')}
+            </label>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <select
+                  id="admin-characters-classroom"
+                  value={selectedCandidateId}
+                  onChange={(event) => setSelectedCandidateId(event.target.value)}
+                  className="h-10 w-full appearance-none rounded-xl border border-border bg-card py-2 pl-3 pr-10 text-sm font-medium text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                 >
-                  <ExternalLink className="size-4" />
-                  {t('admin.previewRegeneratedCast')}
-                </Link>
-              ) : null}
-              <button
-                type="button"
-                disabled={!selectedCandidateId || regenerating}
-                onClick={() => void regenerate()}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {regenerating ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Sparkles className="size-4" />
-                )}
-                {selectedIsLive
-                  ? t('admin.regenerateCharactersLive')
-                  : t('admin.regenerateCharacters')}
-              </button>
+                  {manageableCandidates.length === 0 ? (
+                    <option value="">{t('admin.charactersNoClassrooms')}</option>
+                  ) : (
+                    manageableCandidates.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {(candidate.outlineTitle || candidate.label || candidate.id) +
+                          (candidate.id === liveRelease?.candidateId
+                            ? ` (${t('admin.statusLive')})`
+                            : ` (${candidate.status})`)}
+                      </option>
+                    ))
+                  )}
+                </select>
+                <ChevronDown
+                  aria-hidden
+                  className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {cast?.stageId ? (
+                  <Link
+                    href={`/classroom/${encodeURIComponent(cast.stageId)}?fresh=1`}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-sm font-medium text-foreground/80 transition hover:bg-muted"
+                  >
+                    <ExternalLink className="size-4" />
+                    {t('admin.previewRegeneratedCast')}
+                  </Link>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={!selectedCandidateId || regenerating}
+                  onClick={() => void regenerate()}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {regenerating ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-4" />
+                  )}
+                  {selectedIsLive
+                    ? t('admin.regenerateCharactersLive')
+                    : t('admin.regenerateCharacters')}
+                </button>
+              </div>
             </div>
           </div>
 
