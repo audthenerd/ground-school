@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -9,7 +9,6 @@ import {
   Layers,
   Loader2,
   RotateCcw,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -17,14 +16,15 @@ import {
   FLASHCARD_NOTES,
   SAMPLE_FLASHCARDS,
   type Flashcard,
+  type FlashcardDeck,
   type FlashcardResult,
 } from '@/lib/classroom/flashcards';
-import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { Button } from '@/components/ui/button';
 
 interface FlashcardsSectionProps {
   readonly open: boolean;
   readonly stageId?: string;
+  readonly generationComplete?: boolean;
   readonly onBackToLesson: () => void;
   readonly onOpenSourceSlide?: (slideId: string) => void;
 }
@@ -32,21 +32,22 @@ interface FlashcardsSectionProps {
 export function FlashcardsSection({
   open,
   stageId,
+  generationComplete,
   onBackToLesson,
   onOpenSourceSlide,
 }: FlashcardsSectionProps) {
-  const { session } = useAuthSession();
-  const canGenerate = session?.authenticated === true && session.isAdmin && Boolean(stageId);
   const [deck, setDeck] = useState<readonly Flashcard[]>([]);
   const [round, setRound] = useState<readonly Flashcard[]>([]);
   const [position, setPosition] = useState(0);
   const [finished, setFinished] = useState(false);
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [results, setResults] = useState<Record<string, FlashcardResult>>({});
-  const [generating, setGenerating] = useState(false);
-  const [generationError, setGenerationError] = useState<string | null>(null);
-  const [slideCount, setSlideCount] = useState<number | null>(null);
-  const generationRef = useRef<AbortController | null>(null);
+  const [deckMethod, setDeckMethod] = useState<FlashcardDeck['method'] | null>(null);
+  const [loadState, setLoadState] = useState<'idle' | 'loading' | 'pending' | 'empty' | 'error'>(
+    'idle',
+  );
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const loadedStage = useRef<string | null>(null);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
   const correctButtonRef = useRef<HTMLButtonElement>(null);
   const focusRatingRef = useRef(false);
@@ -59,8 +60,6 @@ export function FlashcardsSection({
   const unmarkedCount = deck.length - recalledCount - missed.length;
   const lastCard = position === round.length - 1;
 
-  useEffect(() => () => generationRef.current?.abort(), []);
-
   useEffect(() => {
     if (open) primaryActionRef.current?.focus({ preventScroll: true });
   }, [open, deck.length, finished, round]);
@@ -72,20 +71,52 @@ export function FlashcardsSection({
     }
   }, [open, revealed]);
 
-  function startRound(cards: readonly Flashcard[]) {
+  const startRound = useCallback((cards: readonly Flashcard[]) => {
     setRound(cards);
     setPosition(0);
     setFinished(false);
     setRevealedIds(new Set());
-  }
+  }, []);
 
-  function loadDeck(cards: readonly Flashcard[], sourceCount: number | null = null) {
-    setDeck(cards);
-    setResults({});
-    setGenerationError(null);
-    setSlideCount(sourceCount);
-    startRound(cards);
-  }
+  const loadDeck = useCallback(
+    (cards: readonly Flashcard[], method: FlashcardDeck['method'] | null = null) => {
+      setDeck(cards);
+      setResults({});
+      setDeckMethod(method);
+      startRound(cards);
+    },
+    [startRound],
+  );
+
+  useEffect(() => {
+    if (!open || !stageId || loadedStage.current === stageId) return;
+    const controller = new AbortController();
+
+    async function loadClassroomDeck(id: string) {
+      setLoadState('loading');
+      try {
+        const response = await fetch('/api/stages/' + encodeURIComponent(id) + '/flashcards', {
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Flashcard deck unavailable');
+        const result: { deck?: FlashcardDeck; pending?: true } = await response.json();
+        if (controller.signal.aborted) return;
+        if (result.pending) {
+          setLoadState('pending');
+          return;
+        }
+        if (!result.deck) throw new Error('Flashcard deck missing');
+        loadedStage.current = id;
+        setLoadState(result.deck.cards.length > 0 ? 'idle' : 'empty');
+        if (result.deck.cards.length > 0) loadDeck(result.deck.cards, result.deck.method);
+      } catch {
+        if (!controller.signal.aborted) setLoadState('error');
+      }
+    }
+
+    void loadClassroomDeck(stageId);
+    return () => controller.abort();
+  }, [open, stageId, generationComplete, loadAttempt, loadDeck]);
 
   function markCard(rating: FlashcardResult) {
     if (!card || !revealed) return;
@@ -100,36 +131,6 @@ export function FlashcardsSection({
 
   function moveCard(offset: -1 | 1) {
     setPosition((current) => Math.max(0, Math.min(round.length - 1, current + offset)));
-  }
-
-  async function generateFromSlides() {
-    if (!canGenerate || !stageId || generationRef.current) return;
-    const controller = new AbortController();
-    generationRef.current = controller;
-    setGenerating(true);
-    setGenerationError(null);
-    try {
-      const response = await fetch('/api/admin/flashcards/slides', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stageId }),
-        signal: controller.signal,
-      });
-      const result = await response.json();
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        setGenerationError(result.error);
-        return;
-      }
-      loadDeck(result.cards, result.slideCount);
-    } catch {
-      if (!controller.signal.aborted) setGenerationError('generation_failed');
-    } finally {
-      if (generationRef.current === controller) {
-        generationRef.current = null;
-        if (!controller.signal.aborted) setGenerating(false);
-      }
-    }
   }
 
   return (
@@ -151,8 +152,11 @@ export function FlashcardsSection({
               Flashcards
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {slideCount !== null
-                ? `Classroom slides · ${deck.length} of ${slideCount} slides`
+              {deckMethod
+                ? (deckMethod === 'ai' ? 'AI-generated classroom deck' : 'Classroom deck') +
+                  ' · ' +
+                  deck.length +
+                  (deck.length === 1 ? ' card' : ' cards')
                 : deck.length
                   ? 'Sample study deck · Study skills'
                   : 'Study from your classroom slides'}
@@ -176,39 +180,48 @@ export function FlashcardsSection({
                 through the deck or revise a mark.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {canGenerate && (
-                <Button
-                  ref={primaryActionRef}
-                  disabled={generating}
-                  onClick={() => void generateFromSlides()}
-                >
-                  {generating ? (
-                    <Loader2 className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Sparkles aria-hidden="true" />
-                  )}
-                  {generating ? 'Generating…' : 'Generate from slides'}
-                </Button>
-              )}
-              <Button
-                ref={canGenerate ? undefined : primaryActionRef}
-                variant={canGenerate ? 'outline' : 'default'}
-                disabled={generating}
-                onClick={() => loadDeck(SAMPLE_FLASHCARDS)}
-              >
-                Start sample deck
-              </Button>
-            </div>
-            {generationError && (
-              <p role="alert" className="text-sm text-destructive">
-                {generationError === 'classroom_not_found'
-                  ? 'The saved classroom is unavailable. Reopen it and try again.'
-                  : generationError === 'no_recall_cards'
-                    ? 'No study questions could be made from the saved slide text.'
-                    : 'Couldn’t create the slide deck. Try again or start the sample deck.'}
+            {loadState === 'loading' && (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Loading classroom deck…
               </p>
             )}
+            {loadState === 'pending' && (
+              <p role="status" className="text-sm text-muted-foreground">
+                The shared deck will be available when the classroom finishes generating.
+              </p>
+            )}
+            {loadState === 'empty' && (
+              <p role="status" className="text-sm text-muted-foreground">
+                This classroom has no study cards yet.
+              </p>
+            )}
+            {loadState === 'error' && (
+              <p role="alert" className="text-sm text-destructive">
+                The classroom deck couldn’t be loaded.
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {(loadState === 'error' || loadState === 'pending') && (
+                <Button
+                  ref={primaryActionRef}
+                  onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                >
+                  Check for classroom deck
+                </Button>
+              )}
+              {loadState !== 'loading' && (
+                <Button
+                  ref={
+                    loadState === 'error' || loadState === 'pending' ? undefined : primaryActionRef
+                  }
+                  variant={stageId ? 'outline' : 'default'}
+                  onClick={() => loadDeck(SAMPLE_FLASHCARDS)}
+                >
+                  Start sample deck
+                </Button>
+              )}
+            </div>
           </div>
         ) : card ? (
           <>
@@ -322,22 +335,12 @@ export function FlashcardsSection({
               <Button
                 ref={missed.length === 0 ? primaryActionRef : undefined}
                 variant={missed.length ? 'outline' : 'default'}
-                onClick={() => loadDeck(deck, slideCount)}
+                onClick={() => loadDeck(deck, deckMethod)}
               >
                 Review all cards
               </Button>
               <Button variant="ghost" onClick={() => setFinished(false)}>
                 Back to cards
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setDeck([]);
-                  setRound([]);
-                  setSlideCount(null);
-                }}
-              >
-                Choose another deck
               </Button>
             </div>
           </div>

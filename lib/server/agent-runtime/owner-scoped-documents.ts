@@ -9,6 +9,7 @@ import type { AppStage } from '@/lib/document-store/persistence-types';
 import { validateAppScene, validateAppStage } from '@/lib/document-store/validators';
 import {
   createOwnerBoundDocumentStore,
+  type ClassroomFlashcardReader,
   type CreateOnlyDocumentStore,
 } from '@/lib/persistence/owner-bound-document-store';
 import { canonicalizeOwner, isOwnerRetiredError } from '@/lib/persistence/owner-merges';
@@ -24,7 +25,8 @@ import type { Queryable } from '@openmaic/storage/document/pg';
 export type OwnerScopedDocumentStore = DocumentStore<AppScene, AppStage> &
   DocumentFolderStore &
   StageFreshnessManifestStore &
-  CreateOnlyDocumentStore<AppScene, AppStage>;
+  CreateOnlyDocumentStore<AppScene, AppStage> &
+  ClassroomFlashcardReader<AppScene, AppStage>;
 
 /**
  * The owner-bound document store for one HTTP request.

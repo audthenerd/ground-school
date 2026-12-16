@@ -213,6 +213,7 @@ export class MockApi {
         runUpdatedAt?: string | null;
         activity?: Array<{ ts: string; type: string; summary: string }>;
       }>;
+      generatedStageIds?: readonly string[];
       prompts?: Array<{
         id: string;
         ownerId: string;
@@ -280,20 +281,25 @@ export class MockApi {
       if (path === '/api/admin/curriculum/rsaf-commands/candidates' && method === 'POST') {
         const body = request.postDataJSON() as Record<string, unknown>;
         generateCalls.push(body);
-        const created = {
-          id: `cand-${generateCalls.length}`,
-          stageId: null,
-          runId: `run-cand-${generateCalls.length}`,
-          label: `Candidate ${generateCalls.length}`,
-          status: 'generating' as const,
-          runState: 'preparing',
-          scenesCompleted: 0,
-          scenesTotal: 2,
-          outlineTitle: null,
-          createdAt: new Date().toISOString(),
-        };
-        candidates = [created, ...candidates];
-        return route.fulfill({ status: 202, json: { candidates: [created] } });
+        const count = typeof body.count === 'number' ? body.count : 1;
+        const created = Array.from({ length: count }, (_, index) => {
+          const sequence = generateCalls.length + '-' + (index + 1);
+          const stageId = options.generatedStageIds?.[index] ?? null;
+          return {
+            id: 'cand-' + sequence,
+            stageId,
+            runId: 'run-cand-' + sequence,
+            label: 'Candidate ' + (index + 1),
+            status: stageId ? ('ready' as const) : ('generating' as const),
+            runState: stageId ? 'completed' : 'preparing',
+            scenesCompleted: stageId ? 11 : 0,
+            scenesTotal: 11,
+            outlineTitle: stageId ? 'Synthetic study lesson' : null,
+            createdAt: new Date().toISOString(),
+          };
+        });
+        candidates = [...created, ...candidates];
+        return route.fulfill({ status: 202, json: { candidates: created } });
       }
       if (path === '/api/admin/curriculum/rsaf-commands/approve' && method === 'POST') {
         const body = request.postDataJSON() as { candidateId?: string };
