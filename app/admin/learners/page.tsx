@@ -104,7 +104,7 @@ export default function AdminLearnersPage() {
   const [sceneProgress, setSceneProgress] = useState<SceneProgressRow[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
-  const [showAdmins, setShowAdmins] = useState(false);
+  const [showAdmins, setShowAdmins] = useState(true);
   const [passPercent, setPassPercent] = useState('80');
   const [passSource, setPassSource] = useState<'admin' | 'fallback' | null>(null);
   const [passSaving, setPassSaving] = useState(false);
