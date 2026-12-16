@@ -141,6 +141,9 @@ slots:
   # document services mostly have none to pick).
   # webSearch: tavily
   # image: openai-image:gpt-image-2
+  # Primary classroom TTS: MERaLiON Singapore English. Keep ElevenLabs keyed
+  # for automatic failover when MERaLiON is down or rate-limited.
+  # tts: meralion-tts
   # tts: minimax:speech-2.8-turbo
 
   # null turns a capability off by default; users may still turn it on

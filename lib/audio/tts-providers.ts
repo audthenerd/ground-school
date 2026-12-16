@@ -337,6 +337,9 @@ export async function generateTTS(
       case 'google-tts':
         return await generateGoogleTTS(config, text, signal);
 
+      case 'meralion-tts':
+        return await generateMeralionTTS(config, text, signal);
+
       case 'lemonade-tts':
         return await generateLemonadeTTS(config, text, signal);
 
@@ -1292,6 +1295,73 @@ function sampleRateFromL16Mime(mime: unknown): number {
   const match = /(?:^|[;\s])rate=(\d+)/i.exec(mime);
   const rate = match ? Number(match[1]) : NaN;
   return Number.isFinite(rate) && rate > 0 ? rate : 24_000;
+}
+
+/**
+ * MERaLiON hosted TTS (Singapore English / Hokkien).
+ * Response is JSON with base64 WAV — experimental API may change.
+ * https://api.meralion.ai/v1/docs
+ */
+async function generateMeralionTTS(
+  config: TTSModelConfig,
+  text: string,
+  signal: AbortSignal,
+): Promise<TTSGenerationResult> {
+  const baseUrl = (config.baseUrl || TTS_PROVIDERS['meralion-tts'].defaultBaseUrl || '').replace(
+    /\/$/,
+    '',
+  );
+  const language = config.modelId === 'hokkien' ? 'hokkien' : 'sg-english';
+  const voice = config.voice?.trim();
+  const speed = config.speed;
+
+  const body: Record<string, unknown> = {
+    language,
+    text,
+  };
+  // Omit the placeholder default so the API uses its built-in voice.
+  if (voice && voice !== 'default') {
+    body.voice = voice;
+  }
+  if (typeof speed === 'number' && Number.isFinite(speed) && speed !== 1) {
+    body.speed = Math.min(2, Math.max(0.5, speed));
+  }
+
+  const response = await ttsFetch(config, `${baseUrl}/audio/speech`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      'X-API-Key': config.apiKey!,
+      'Content-Type': 'application/json; charset=utf-8',
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!response.ok) {
+    throwIfTtsRateLimited('MERaLiON', response.status, response.headers?.get('retry-after'));
+    const errorText = await response.text().catch(() => response.statusText);
+    throw new Error(`MERaLiON TTS API error: ${errorText || response.statusText}`);
+  }
+
+  const payload = (await response.json().catch(() => null)) as {
+    audio_base64?: unknown;
+    sample_rate?: unknown;
+  } | null;
+  const audioBase64 = typeof payload?.audio_base64 === 'string' ? payload.audio_base64.trim() : '';
+  if (!audioBase64) {
+    throw new TTSInvalidResponseError(
+      'MERaLiON',
+      'MERaLiON TTS returned no audio_base64 in the response',
+    );
+  }
+
+  const audio = new Uint8Array(Buffer.from(audioBase64, 'base64'));
+  if (audio.byteLength === 0) {
+    throw new TTSInvalidResponseError('MERaLiON', 'MERaLiON TTS returned empty audio');
+  }
+
+  return { audio, format: 'wav' };
 }
 
 /**

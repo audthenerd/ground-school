@@ -102,6 +102,7 @@ export function ttsEndpointPath(providerId: string): string {
     case 'openai-tts':
     case 'glm-tts':
     case 'lemonade-tts':
+    case 'meralion-tts':
       return '/audio/speech';
     case 'azure-tts':
       return '/cognitiveservices/v1';

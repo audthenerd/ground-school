@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   generateTTS: vi.fn(),
   resolveMediaSlot: vi.fn(),
   recordGenerationUsage: vi.fn(),
+  isServerConfiguredProvider: vi.fn(),
+  isServerTTSProviderDisabled: vi.fn(),
+  resolveTTSApiKey: vi.fn(),
+  resolveTTSBaseUrl: vi.fn(),
 }));
 
 vi.mock('@/lib/audio/tts-providers', async (importOriginal) => ({
@@ -23,6 +27,13 @@ vi.mock('@/lib/server/model-config/media', async (importOriginal) => ({
 }));
 vi.mock('@/lib/server/usage-storage', () => ({
   recordGenerationUsage: mocks.recordGenerationUsage,
+}));
+vi.mock('@/lib/server/provider-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/server/provider-config')>()),
+  isServerConfiguredProvider: mocks.isServerConfiguredProvider,
+  isServerTTSProviderDisabled: mocks.isServerTTSProviderDisabled,
+  resolveTTSApiKey: mocks.resolveTTSApiKey,
+  resolveTTSBaseUrl: mocks.resolveTTSBaseUrl,
 }));
 
 const connection: MediaConnection = {
@@ -57,6 +68,14 @@ describe('narration step', () => {
     mocks.resolveMediaSlot.mockReset();
     mocks.resolveMediaSlot.mockResolvedValue(connection);
     mocks.recordGenerationUsage.mockReset();
+    mocks.isServerConfiguredProvider.mockReset();
+    mocks.isServerConfiguredProvider.mockReturnValue(false);
+    mocks.isServerTTSProviderDisabled.mockReset();
+    mocks.isServerTTSProviderDisabled.mockReturnValue(false);
+    mocks.resolveTTSApiKey.mockReset();
+    mocks.resolveTTSApiKey.mockReturnValue('');
+    mocks.resolveTTSBaseUrl.mockReset();
+    mocks.resolveTTSBaseUrl.mockReturnValue('https://api.elevenlabs.io/v1');
   });
 
   it('uses the connection default voice while preserving explicit requests', async () => {
@@ -181,5 +200,138 @@ describe('narration step', () => {
       errorCode: 'MISSING_API_KEY',
       error: 'No API key configured for TTS provider: openai-tts',
     });
+  });
+
+  it('falls back to ElevenLabs when MERaLiON fails and ElevenLabs is keyed', async () => {
+    setDeploymentConfigForTests({
+      layer: {
+        source: 'deployment',
+        config: {
+          providers: {
+            'meralion-tts': { preset: 'meralion-tts', apiKey: 'meralion-key' },
+            'elevenlabs-tts': { preset: 'elevenlabs-tts', apiKey: 'eleven-key' },
+          },
+          slots: { tts: 'meralion-tts' },
+        },
+      },
+      legacy: false,
+      notices: [],
+    });
+    const meralion: MediaConnection = {
+      providerId: 'meralion-tts',
+      modelId: 'sg-english',
+      apiKey: 'meralion-key',
+      managed: true,
+      userEndpoint: false,
+      origin: 'configuration',
+    };
+    mocks.generateTTS
+      .mockRejectedValueOnce(new Error('MERaLiON TTS API error: 503'))
+      .mockResolvedValueOnce({ audio: new Uint8Array([9, 9, 9]), format: 'mp3' });
+    mocks.isServerConfiguredProvider.mockImplementation(
+      (_section: string, providerId: string) => providerId === 'elevenlabs-tts',
+    );
+    mocks.resolveTTSApiKey.mockImplementation((providerId: string) =>
+      providerId === 'elevenlabs-tts' ? 'eleven-key' : '',
+    );
+
+    const result = await synthesizeNarration(
+      { text: 'Hello SG', audioId: 'a-sg', connection: meralion, requestedVoice: 'default' },
+      { log: testLogger() },
+    );
+
+    expect(result).toEqual({
+      audio: new Uint8Array([9, 9, 9]),
+      format: 'mp3',
+      providerId: 'elevenlabs-tts',
+      modelId: 'eleven_multilingual_v2',
+    });
+    expect(mocks.generateTTS).toHaveBeenCalledTimes(2);
+    expect(mocks.generateTTS.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ providerId: 'meralion-tts', voice: 'default' }),
+    );
+    expect(mocks.generateTTS.mock.calls[1][0]).toEqual(
+      expect.objectContaining({
+        providerId: 'elevenlabs-tts',
+        apiKey: 'eleven-key',
+        voice: 'EXAVITQu4vr4xnSDxMaL',
+      }),
+    );
+    expect(mocks.recordGenerationUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ providerId: 'elevenlabs-tts', quantity: 'Hello SG'.length }),
+    );
+  });
+
+  it('does not fall back when the caller aborted', async () => {
+    setDeploymentConfigForTests({
+      layer: {
+        source: 'deployment',
+        config: {
+          providers: {
+            'meralion-tts': { preset: 'meralion-tts', apiKey: 'meralion-key' },
+            'elevenlabs-tts': { preset: 'elevenlabs-tts', apiKey: 'eleven-key' },
+          },
+          slots: { tts: 'meralion-tts' },
+        },
+      },
+      legacy: false,
+      notices: [],
+    });
+    const meralion: MediaConnection = {
+      providerId: 'meralion-tts',
+      modelId: 'sg-english',
+      apiKey: 'meralion-key',
+      managed: true,
+      userEndpoint: false,
+      origin: 'configuration',
+    };
+    const controller = new AbortController();
+    controller.abort();
+    mocks.generateTTS.mockRejectedValueOnce(new Error('aborted'));
+    mocks.isServerConfiguredProvider.mockReturnValue(true);
+    mocks.resolveTTSApiKey.mockReturnValue('eleven-key');
+
+    await expect(
+      synthesizeNarration(
+        { text: 'Hello', audioId: 'a1', connection: meralion, requestedVoice: 'default' },
+        { log: testLogger(), signal: controller.signal },
+      ),
+    ).rejects.toThrow(/aborted/);
+    expect(mocks.generateTTS).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fall back when the primary provider is already ElevenLabs', async () => {
+    setDeploymentConfigForTests({
+      layer: {
+        source: 'deployment',
+        config: {
+          providers: {
+            'elevenlabs-tts': { preset: 'elevenlabs-tts', apiKey: 'eleven-key' },
+          },
+          slots: { tts: 'elevenlabs-tts:eleven_multilingual_v2' },
+        },
+      },
+      legacy: false,
+      notices: [],
+    });
+    const eleven: MediaConnection = {
+      providerId: 'elevenlabs-tts',
+      modelId: 'eleven_multilingual_v2',
+      apiKey: 'eleven-key',
+      managed: true,
+      userEndpoint: false,
+      origin: 'configuration',
+    };
+    mocks.generateTTS.mockRejectedValueOnce(new Error('ElevenLabs down'));
+    mocks.isServerConfiguredProvider.mockReturnValue(true);
+    mocks.resolveTTSApiKey.mockReturnValue('eleven-key');
+
+    await expect(
+      synthesizeNarration(
+        { text: 'Hello', audioId: 'a1', connection: eleven, requestedVoice: 'EXAVITQu4vr4xnSDxMaL' },
+        { log: testLogger() },
+      ),
+    ).rejects.toThrow(/ElevenLabs down/);
+    expect(mocks.generateTTS).toHaveBeenCalledTimes(1);
   });
 });
