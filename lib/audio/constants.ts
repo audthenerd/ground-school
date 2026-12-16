@@ -1209,6 +1209,30 @@ export const TTS_PROVIDERS: Record<BuiltInTTSProviderId, TTSProviderConfig> = {
     supportsSpeed: false,
   },
 
+  'meralion-tts': {
+    id: 'meralion-tts',
+    name: 'MERaLiON TTS',
+    requiresApiKey: true,
+    defaultBaseUrl: 'https://api.meralion.ai/v1',
+    models: [
+      { id: 'sg-english', name: 'Singapore English' },
+      { id: 'hokkien', name: 'Singapore Hokkien' },
+    ],
+    defaultModelId: 'sg-english',
+    // Built-in IMDA NSC voice; the public API accepts omitting `voice`.
+    voices: [
+      {
+        id: 'default',
+        name: 'Singapore English',
+        language: 'en-SG',
+        gender: 'neutral',
+        description: 'Built-in Singapore English voice (IMDA NSC)',
+      },
+    ],
+    supportedFormats: ['wav'],
+    speedRange: { min: 0.5, max: 2.0, default: 1.0 },
+  },
+
   'browser-native-tts': {
     id: 'browser-native-tts',
     name: '浏览器原生 (Web Speech API)',
@@ -1580,6 +1604,7 @@ export const DEFAULT_TTS_VOICES: Record<BuiltInTTSProviderId, string> = {
   'elevenlabs-tts': 'EXAVITQu4vr4xnSDxMaL',
   'minimax-tts': 'female-yujie',
   'google-tts': 'Kore',
+  'meralion-tts': 'default',
   'lemonade-tts': 'af_heart',
   'browser-native-tts': 'default',
 };
@@ -1594,6 +1619,7 @@ export const DEFAULT_TTS_MODELS: Record<BuiltInTTSProviderId, string> = {
   'elevenlabs-tts': 'eleven_multilingual_v2',
   'minimax-tts': 'speech-2.8-hd',
   'google-tts': 'gemini-3.1-flash-tts-preview',
+  'meralion-tts': 'sg-english',
   'lemonade-tts': 'kokoro-v1',
   'browser-native-tts': '',
 };

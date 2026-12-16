@@ -61,7 +61,7 @@ Then edit `.env.local` so at least these are set:
    DATABASE_URL=postgres://ground_school:ground_school-dev@127.0.0.1:5432/ground_school
    ```
 
-2. **LLM keys that match your `openmaic.yml`.** The team operator config typically needs `NVIDIA_API_KEY`, and may also use `TTS_ELEVENLABS_API_KEY` and `GOOGLE_API_KEY`. If you keep the example `openmaic.yml`, set `OPENAI_API_KEY` (or change the file to a provider you have).
+2. **LLM keys that match your `openmaic.yml`.** The team operator config typically needs `NVIDIA_API_KEY`, and may also use `TTS_MERALION_API_KEY` (primary classroom TTS), `TTS_ELEVENLABS_API_KEY` (automatic failover), and `GOOGLE_API_KEY`. If you keep the example `openmaic.yml`, set `OPENAI_API_KEY` (or change the file to a provider you have).
 
 3. **Google sign-in** (all four together, or leave all unset):
 

@@ -90,6 +90,7 @@ export type BuiltInTTSProviderId =
   | 'elevenlabs-tts'
   | 'minimax-tts'
   | 'google-tts'
+  | 'meralion-tts'
   | 'lemonade-tts'
   | 'browser-native-tts';
 

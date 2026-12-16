@@ -4,17 +4,40 @@ import { configuredDefaultVoice } from '@/lib/audio/provider-default-voice';
  * Moved from POST /api/generate/tts, which keeps resolving the slot (with the
  * request's deprecated provider fields) and mapping provider errors to its
  * responses.
+ *
+ * When the slot is MERaLiON and synthesis fails (quota, 5xx, timeout), retry
+ * once with ElevenLabs if that provider is server-configured. TTS slots cannot
+ * declare YAML fallbacks (LLM-only), so this is the classroom failover path.
  */
 import { authorizeMediaModel } from '@/lib/server/model-config/media';
-import { generateTTS, type TTSGenerationResult } from '@/lib/audio/tts-providers';
-import { TTS_PROVIDERS, DEFAULT_TTS_VOICES, isQwenCloneVoice } from '@/lib/audio/constants';
-import type { TTSProviderId } from '@/lib/audio/types';
+import {
+  generateTTS,
+  TTSRequestTimeoutError,
+  type TTSGenerationResult,
+} from '@/lib/audio/tts-providers';
+import {
+  TTS_PROVIDERS,
+  DEFAULT_TTS_MODELS,
+  DEFAULT_TTS_VOICES,
+  isQwenCloneVoice,
+} from '@/lib/audio/constants';
+import type { TTSModelConfig, TTSProviderId } from '@/lib/audio/types';
 import { VOXCPM_AUTO_VOICE_ID, VOXCPM_TTS_PROVIDER_ID } from '@/lib/audio/voxcpm';
 import { recordGenerationUsage } from '@/lib/server/usage-storage';
-import { resolveTTSModel, slotTTSModel } from '@/lib/server/provider-config';
+import {
+  isServerConfiguredProvider,
+  isServerTTSProviderDisabled,
+  resolveTTSApiKey,
+  resolveTTSBaseUrl,
+  resolveTTSModel,
+  slotTTSModel,
+} from '@/lib/server/provider-config';
 import { adapterOptions, type MediaConnection } from '@/lib/server/model-config/media';
 
 import { StepRefusal, type StepContext } from './context';
+
+const MERALION_TTS_PROVIDER_ID = 'meralion-tts' as const;
+const ELEVENLABS_TTS_FALLBACK_ID = 'elevenlabs-tts' as const;
 
 export interface NarrationInput {
   text: string;
@@ -157,15 +180,75 @@ export async function synthesizeNarration(
 
   // Generate audio
   authorizeMediaModel(connection, 'tts', config.modelId);
-  const { audio, format } = await generateTTS(config, text);
+  try {
+    const { audio, format } = await generateTTS(config, text);
+    void recordGenerationUsage({
+      kind: 'tts',
+      unit: 'character',
+      providerId: ttsProviderId,
+      modelId: config.modelId,
+      quantity: text.length,
+    });
+    return { audio, format, providerId: ttsProviderId, modelId: config.modelId };
+  } catch (error) {
+    if (ctx.signal?.aborted || !isMeralionFailoverError(error)) throw error;
+    const fallback = elevenLabsFallbackConfig(ttsProviderId, requestedSpeed, ctx.signal);
+    if (!fallback) throw error;
 
-  void recordGenerationUsage({
-    kind: 'tts',
-    unit: 'character',
-    providerId: ttsProviderId,
-    modelId: config.modelId,
-    quantity: text.length,
-  });
+    ctx.log.warn(
+      `MERaLiON TTS failed; falling back to ElevenLabs: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    const { audio, format } = await generateTTS(fallback, text);
+    void recordGenerationUsage({
+      kind: 'tts',
+      unit: 'character',
+      providerId: ELEVENLABS_TTS_FALLBACK_ID,
+      modelId: fallback.modelId,
+      quantity: text.length,
+    });
+    return {
+      audio,
+      format,
+      providerId: ELEVENLABS_TTS_FALLBACK_ID,
+      modelId: fallback.modelId,
+    };
+  }
+}
 
-  return { audio, format, providerId: ttsProviderId, modelId: config.modelId };
+/** Failures from MERaLiON that should try ElevenLabs (not cancel / step refusals). */
+export function isMeralionFailoverError(error: unknown): boolean {
+  if (error instanceof StepRefusal) return false;
+  if (error instanceof TTSRequestTimeoutError) return true;
+  return error instanceof Error || typeof error === 'string';
+}
+
+/**
+ * ElevenLabs config for a MERaLiON primary failure, or null when failover is
+ * unavailable (wrong primary, disabled, or unkeyed).
+ */
+function elevenLabsFallbackConfig(
+  primaryProviderId: string,
+  speed: number,
+  signal?: AbortSignal,
+): TTSModelConfig | null {
+  if (primaryProviderId !== MERALION_TTS_PROVIDER_ID) return null;
+  if (isServerTTSProviderDisabled(ELEVENLABS_TTS_FALLBACK_ID)) return null;
+  if (!isServerConfiguredProvider('tts', ELEVENLABS_TTS_FALLBACK_ID)) return null;
+  const apiKey = resolveTTSApiKey(ELEVENLABS_TTS_FALLBACK_ID);
+  if (!apiKey) return null;
+
+  const voice = DEFAULT_TTS_VOICES[ELEVENLABS_TTS_FALLBACK_ID];
+  return {
+    providerId: ELEVENLABS_TTS_FALLBACK_ID,
+    modelId: DEFAULT_TTS_MODELS[ELEVENLABS_TTS_FALLBACK_ID],
+    voice,
+    speed: Math.min(1.2, Math.max(0.7, speed)),
+    apiKey,
+    baseUrl: resolveTTSBaseUrl(ELEVENLABS_TTS_FALLBACK_ID),
+    publicOnly: false,
+    managed: true,
+    signal,
+  };
 }
