@@ -68,9 +68,10 @@ export async function GET(req: NextRequest, { params }: Params) {
     );
   }
 
-  return withRequestOwner(req, async ({ ownerId }, responseHeaders) => {
+  return withRequestOwner(req, async (principal, responseHeaders) => {
     const { id } = await params;
-    const store = await getOwnerScopedDocumentStore(ownerId);
+    // The principal, not just its id: an admin reads assessor content whole.
+    const store = await getOwnerScopedDocumentStore(principal);
     const document = await store.loadDocument(id);
     if (!document) return ownerNotFound(responseHeaders);
     const wanted = new Set(requested);

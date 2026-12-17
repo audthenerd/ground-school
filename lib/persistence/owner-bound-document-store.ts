@@ -21,13 +21,14 @@ import { DocumentWriteRefusedError } from '@openmaic/storage';
 import type { FlashcardDeck } from '@/lib/classroom/flashcards';
 import { readClassroomFlashcardDeckIn } from '@/lib/persistence/classroom-flashcards';
 import type { EndedGenerationRun } from '@/lib/server/generation/run/store';
-import type { OwnerPrincipal } from '@/lib/server/identity/types';
+import { OWNER_ROLES, principalHasRole, type OwnerPrincipal } from '@/lib/server/identity/types';
 import { getPersistenceHooks } from '@/lib/server/persistence-hooks/registry';
 import type {
   CreateDecision,
   DocumentActor,
   PersistenceHooks,
 } from '@/lib/server/persistence-hooks/types';
+import { redactAssessorScene, redactAssessorScenes } from '@/lib/server/redact-assessor-content';
 import { sanitizeSceneContent } from '@/lib/server/sanitize-scene-content';
 
 import { assetReferencePrincipalsForOwner } from './owner-assets';
@@ -164,6 +165,11 @@ export interface PendingOperation {
    * ownership row's mirror of that flag is set in the same transaction.
    */
   completesGeneration?: boolean;
+  /**
+   * Set by a read's gate: the owner its `stage_meta` row names. A read by
+   * anyone else (and not an admin) has its assessor-only content removed.
+   */
+  observedOwnerId?: string;
 }
 
 /**
@@ -305,6 +311,8 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
     private readonly ownerId: string,
     /** The same store, pinned to one already-open transaction. See its use. */
     private readonly pinnedToTransaction: (queryable: Queryable) => PgDocumentStore<TScene, TStage>,
+    /** A request by an admin: reads foreign courses whole, rubrics included. */
+    private readonly readerIsAdmin: boolean,
   ) {}
 
   /**
@@ -479,12 +487,12 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
   }
 
   async loadDocument(stageId: string): Promise<MaicDocument<TScene, TStage> | null> {
-    const doc = await this.readGated(stageId, () => this.inner.loadDocument(stageId));
-    return doc && sanitizedDocument(doc);
+    const read = await this.readGatedWithOwner(stageId, () => this.inner.loadDocument(stageId));
+    return read && read.value && this.readerView(sanitizedDocument(read.value), read.ownerId);
   }
 
-  readClassroomFlashcards(stageId: string) {
-    return this.readGated(stageId, () =>
+  async readClassroomFlashcards(stageId: string) {
+    const read = await this.readGatedWithOwner(stageId, () =>
       this.runTransaction(async (tx) => {
         // Both paths run on the same transaction holding the course access lock.
         const deck = await readClassroomFlashcardDeckIn(tx, stageId);
@@ -493,11 +501,50 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
         return document ? { document: sanitizedDocument(document) } : null;
       }),
     );
+    if (!read || !read.value) return null;
+    const source = read.value;
+    if ('deck' in source) return source;
+    return { document: this.readerView(source.document, read.ownerId) };
   }
 
   async getScene(stageId: string, sceneId: string): Promise<TScene | null> {
-    const scene = await this.readGated(stageId, () => this.inner.getScene(stageId, sceneId));
-    return scene && sanitizeSceneContent(scene);
+    const read = await this.readGatedWithOwner(stageId, () =>
+      this.inner.getScene(stageId, sceneId),
+    );
+    if (!read || !read.value) return null;
+    const scene = sanitizeSceneContent(read.value);
+    return this.mayReadAssessorContent(read.ownerId) ? scene : redactAssessorScene(scene);
+  }
+
+  /**
+   * Whether this reader sees assessor-only content (probe rubrics) of a course
+   * whose `stage_meta` row names `courseOwnerId`: its owner and admins do.
+   */
+  private mayReadAssessorContent(courseOwnerId: string | undefined): boolean {
+    return this.readerIsAdmin || (courseOwnerId !== undefined && courseOwnerId === this.ownerId);
+  }
+
+  private readerView(
+    doc: MaicDocument<TScene, TStage>,
+    courseOwnerId: string | undefined,
+  ): MaicDocument<TScene, TStage> {
+    if (this.mayReadAssessorContent(courseOwnerId)) return doc;
+    return { ...doc, scenes: redactAssessorScenes(doc.scenes) };
+  }
+
+  /** {@link readGated}, also returning the owner the read's gate found. */
+  private async readGatedWithOwner<T>(
+    stageId: string,
+    body: () => Promise<T>,
+  ): Promise<{ value: T; ownerId: string | undefined } | null> {
+    const operation: PendingOperation = { stageId, mode: 'read' };
+    try {
+      const value = await this.tagged(operation, body);
+      return { value, ownerId: operation.observedOwnerId };
+    } catch (error) {
+      if (error instanceof StageAccessError) return null;
+      throw error;
+    }
   }
 
   /** The trigger-maintained freshness manifest is a read: capability-by-id. */
@@ -615,6 +662,7 @@ export function createOwnerBoundDocumentStore<
             throw new StageIdTakenError(operation.stageId);
           }
           if (row) {
+            if (operation.mode === 'read') operation.observedOwnerId = row.owner_id;
             if (operation.mode !== 'read' && row.owner_id !== options.ownerId) {
               throw new StageAccessError(operation.stageId, options.ownerId, 'foreign');
             }
@@ -730,5 +778,6 @@ export function createOwnerBoundDocumentStore<
     withTransaction,
     options.ownerId,
     pinnedToTransaction,
+    options.principal ? principalHasRole(options.principal, OWNER_ROLES.admin) : false,
   );
 }
