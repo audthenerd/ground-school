@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play } from 'lucide-react';
+import { BriefingFrame, BriefingSlide, readBriefing } from './briefing-slide';
+import { useCanvasStore } from '@/lib/store';
+
 import { cn } from '@/lib/utils';
 import { SceneRenderer } from '@/components/stage/scene-renderer';
 import { SceneProvider } from '@/lib/contexts/scene-context';
@@ -78,6 +80,17 @@ export function CanvasArea({
   const { t } = useI18n();
   const inWorkbenchPanel = useInWorkbenchPanel();
   const showControls = mode === 'playback' && !whiteboardOpen;
+  const laser = useCanvasStore.use.laserElementId();
+  const spotlight = useCanvasStore.use.spotlightElementId();
+  const highlights = useCanvasStore.use.highlightedElementIds();
+  const zoom = useCanvasStore.use.zoomTarget();
+  const slidePlayback = showControls && currentScene?.type === 'slide';
+  const parsed = useMemo(() => readBriefing(currentScene), [currentScene]);
+  const briefing =
+    slidePlayback && !elementPickActive && !laser && !spotlight && !highlights.length && !zoom
+      ? parsed
+      : undefined;
+
   const showPlayHint =
     showControls &&
     engineState !== 'playing' &&
@@ -109,6 +122,31 @@ export function CanvasArea({
     [showControls, isLiveSession, onPlayPause, currentScene?.type],
   );
 
+  const briefingProps = {
+    number: currentSceneIndex + 1,
+    playLabel: t('export.htmlPlayer.play'),
+    onPlay: showPlayHint && !elementPickActive ? onPlayPause : undefined,
+  };
+  const sceneContent = currentScene && !whiteboardOpen && !briefing && (
+    <div className="absolute inset-0">
+      <SceneProvider>
+        <SceneRenderer scene={currentScene} mode={mode} />
+      </SceneProvider>
+      {elementPickActive &&
+        !whiteboardOpen &&
+        onPickElement &&
+        onCancelElementPick &&
+        currentScene?.type === 'slide' &&
+        currentScene.content.type === 'slide' && (
+          <SlideElementPickOverlay
+            scene={currentScene}
+            onPick={onPickElement}
+            onCancel={onCancelElementPick}
+          />
+        )}
+    </div>
+  );
+
   return (
     <div className="w-full h-full flex flex-col bg-gray-50 dark:bg-gray-900 group/canvas">
       {/* Slide area — takes remaining space */}
@@ -125,6 +163,7 @@ export function CanvasArea({
           interactive={currentScene?.type === 'interactive'}
           className={cn(
             'bg-white dark:bg-gray-800 shadow-2xl rounded-lg overflow-hidden relative transition-all duration-700',
+
             showControls && !isLiveSession && currentScene?.type === 'slide' && 'cursor-pointer',
             currentScene?.type === 'interactive'
               ? 'shadow-blue-200/50 dark:shadow-blue-900/50 ring-1 ring-blue-900/5 dark:ring-blue-500/10'
@@ -147,26 +186,13 @@ export function CanvasArea({
           </div>
 
           {/* Scene Content */}
-          {currentScene && !whiteboardOpen && (
-            <div className="absolute inset-0">
-              <SceneProvider>
-                <SceneRenderer scene={currentScene} mode={mode} />
-              </SceneProvider>
-            </div>
+          {briefing ? (
+            <BriefingSlide key={currentScene?.id} data={briefing} {...briefingProps} />
+          ) : showControls && currentScene ? (
+            <BriefingFrame {...briefingProps}>{sceneContent}</BriefingFrame>
+          ) : (
+            sceneContent
           )}
-
-          {elementPickActive &&
-            !whiteboardOpen &&
-            onPickElement &&
-            onCancelElementPick &&
-            currentScene?.type === 'slide' &&
-            currentScene.content.type === 'slide' && (
-              <SlideElementPickOverlay
-                scene={currentScene}
-                onPick={onPickElement}
-                onCancel={onCancelElementPick}
-              />
-            )}
 
           {/* Pending Scene Loading / Completion Overlay */}
           <AnimatePresence>
@@ -239,54 +265,6 @@ export function CanvasArea({
                     </motion.span>
                   </div>
                 )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Scene Number Badge */}
-          {currentScene && (
-            <div className="absolute top-4 right-4 text-gray-200 dark:text-gray-700 font-black text-4xl opacity-50 pointer-events-none select-none mix-blend-multiply dark:mix-blend-screen">
-              {(currentSceneIndex + 1).toString().padStart(2, '0')}
-            </div>
-          )}
-
-          {/* Play hint — breathing button when idle or paused (slides only) */}
-          <AnimatePresence>
-            {showPlayHint && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.3 }}
-                className="absolute inset-0 z-[102] flex items-center justify-center pointer-events-none"
-              >
-                <motion.div
-                  className="opacity-50 group-hover/canvas:opacity-100 transition-opacity duration-300 pointer-events-auto cursor-pointer"
-                  exit={{ pointerEvents: 'none' }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onPlayPause();
-                  }}
-                >
-                  <motion.div
-                    initial={{ scale: 0.85 }}
-                    animate={{ scale: [1, 1.06] }}
-                    exit={{ scale: 1.15, opacity: 0 }}
-                    transition={{
-                      default: { duration: 0.3, ease: [0.4, 0, 0.2, 1] },
-                      scale: {
-                        repeat: Infinity,
-                        repeatType: 'mirror',
-                        duration: 1,
-                        ease: 'easeInOut',
-                      },
-                    }}
-                    className="w-20 h-20 rounded-full bg-white/95 dark:bg-gray-800/95 flex items-center justify-center shadow-[0_4px_30px_rgba(147,51,234,0.15),inset_0_0_0_1px_rgba(233,213,255,0.5)] dark:shadow-[0_4px_30px_rgba(147,51,234,0.3),inset_0_0_0_1px_rgba(126,34,206,0.3)]"
-                    style={{ willChange: 'transform' }}
-                  >
-                    <Play className="w-7 h-7 text-primary dark:text-primary/70 fill-primary/90 dark:fill-primary/90 ml-0.5" />
-                  </motion.div>
-                </motion.div>
               </motion.div>
             )}
           </AnimatePresence>
