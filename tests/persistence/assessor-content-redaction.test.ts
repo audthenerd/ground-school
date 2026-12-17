@@ -154,7 +154,8 @@ describe('redactAssessorScene', () => {
   });
 
   it('keeps the probe stems and blanks the rubric', () => {
-    const probes = probeCourse('s').scenes[1];
+    type ProbeScene = { content: { probes: Array<Record<string, unknown>> } };
+    const probes = probeCourse('s').scenes[1] as unknown as ProbeScene;
     const redacted = redactAssessorScene(probes);
     expect(redacted.content.probes[0]).toEqual({
       id: 'p1',
