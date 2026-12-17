@@ -649,6 +649,19 @@ function ScoreBanner({
   );
 }
 
+/**
+ * The question as the review shows it: a learner's copy of the quiz carries no
+ * answer key, so the key and explanation come from the server's graded result.
+ */
+function withAnswerKey(question: QuizQuestion, result?: QuestionResult): QuizQuestion {
+  if (!result) return question;
+  return {
+    ...question,
+    ...(result.answerKey ? { answer: result.answerKey } : {}),
+    ...(result.analysis ? { analysis: result.analysis } : {}),
+  };
+}
+
 // ─── Main Component ─────────────────────────────────────────────────────────
 
 export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
@@ -1029,11 +1042,12 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
 
               {questions.map((q, i) => {
                 const r = resultMap[q.id];
+                const reviewQuestion = withAnswerKey(q, r);
                 if (q.type === 'single') {
                   return (
                     <SingleChoiceQuestion
                       key={q.id}
-                      question={q}
+                      question={reviewQuestion}
                       index={i}
                       value={answers[q.id] as string | undefined}
                       onChange={() => {}}
@@ -1046,7 +1060,7 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
                   return (
                     <MultipleChoiceQuestion
                       key={q.id}
-                      question={q}
+                      question={reviewQuestion}
                       index={i}
                       value={answers[q.id] as string[] | undefined}
                       onChange={() => {}}
@@ -1058,7 +1072,7 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
                 return (
                   <ShortAnswerQuestion
                     key={q.id}
-                    question={q}
+                    question={reviewQuestion}
                     index={i}
                     value={answers[q.id] as string | undefined}
                     onChange={() => {}}

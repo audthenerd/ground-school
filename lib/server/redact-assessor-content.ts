@@ -7,6 +7,13 @@
  * authored. Hiding the rubric in the UI is not enough: it would still be in
  * the JSON the learner's browser receives, in the Downloads export, and in
  * whatever an agent run reads on the learner's behalf.
+ *
+ * Two kinds of scene carry it:
+ * - a probe pack's rubric (`goodLooksLike`, `notesForAssessor`);
+ * - a quiz's answer key (`answer`, `analysis`, `commentPrompt`). The server
+ *   grades a submission against the stored quiz and returns the key with the
+ *   results (`/api/classroom/quiz-submit`), so a learner sees it only after
+ *   submitting.
  */
 
 interface ProbeLike {
@@ -31,17 +38,27 @@ function redactProbe(probe: unknown): unknown {
   return { ...rest, goodLooksLike: '' };
 }
 
+function redactQuestion(question: unknown): unknown {
+  if (!isRecord(question)) return question;
+  const { answer: _answer, analysis: _analysis, commentPrompt: _prompt, ...rest } = question;
+  return rest;
+}
+
 /** One scene with its assessor-only fields removed; other scenes pass through untouched. */
 export function redactAssessorScene<T>(scene: T): T {
   if (!isRecord(scene)) return scene;
   const content = (scene as SceneLikeWithContent).content;
-  if (!isRecord(content) || content.type !== 'probe_pack' || !Array.isArray(content.probes)) {
-    return scene;
+  if (!isRecord(content)) return scene;
+  if (content.type === 'probe_pack' && Array.isArray(content.probes)) {
+    return { ...scene, content: { ...content, probes: content.probes.map(redactProbe) } } as T;
   }
-  return {
-    ...scene,
-    content: { ...content, probes: content.probes.map(redactProbe) },
-  } as T;
+  if (content.type === 'quiz' && Array.isArray(content.questions)) {
+    return {
+      ...scene,
+      content: { ...content, questions: content.questions.map(redactQuestion) },
+    } as T;
+  }
+  return scene;
 }
 
 /** Every scene of a list, redacted (see {@link redactAssessorScene}). */

@@ -105,7 +105,7 @@ vi.mock('@/lib/server/agent-runtime/owner-scoped-documents', async (original) =>
   ...(await original<typeof import('@/lib/server/agent-runtime/owner-scoped-documents')>()),
   // quiz-submit reads the stored quiz; give it one short-answer item to grade.
   getOwnerScopedDocumentStore: async () => ({
-    getScene: async () => ({
+    getSceneForGrading: async () => ({
       id: 'scene-q',
       type: 'quiz',
       content: {

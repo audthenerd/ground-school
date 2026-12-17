@@ -18,7 +18,7 @@ vi.mock('@/lib/server/identity/with-owner', () => ({
   ) => handler({ ownerId: 'google:learner-1' }, new Headers()),
 }));
 vi.mock('@/lib/server/agent-runtime/owner-scoped-documents', () => ({
-  getOwnerScopedDocumentStore: async () => ({ getScene: mocks.getScene }),
+  getOwnerScopedDocumentStore: async () => ({ getSceneForGrading: mocks.getScene }),
 }));
 vi.mock('@/lib/persistence/classroom-quiz-scores', () => ({
   appendClassroomQuizScore: mocks.append,

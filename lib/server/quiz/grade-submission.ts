@@ -100,8 +100,18 @@ export async function gradeQuizSubmission(
 
   const byId = new Map<string, QuestionResult>();
   for (const r of [...choiceResults, ...shortResults]) byId.set(r.questionId, r);
+  // The key goes back with the results: the learner's copy of the quiz has
+  // none, and the review shows it once the attempt is graded.
   const results = questions
-    .map((q) => byId.get(q.id))
+    .map((q): QuestionResult | undefined => {
+      const result = byId.get(q.id);
+      if (!result) return undefined;
+      return {
+        ...result,
+        ...(q.answer?.length ? { answerKey: [...q.answer] } : {}),
+        ...(q.analysis ? { analysis: q.analysis } : {}),
+      };
+    })
     .filter((r): r is QuestionResult => r !== undefined);
   const earned = results.reduce((sum, r) => sum + r.earned, 0);
   const total = questions.reduce((sum, q) => sum + (q.points ?? 1), 0);

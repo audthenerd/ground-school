@@ -148,6 +148,40 @@ describe('assessor content redaction (PGlite)', () => {
 });
 
 describe('redactAssessorScene', () => {
+  it('removes a quiz’s answer key, explanation and grading guidance', () => {
+    const quiz = {
+      id: 'q',
+      type: 'quiz',
+      content: {
+        type: 'quiz',
+        questions: [
+          {
+            id: 'q1',
+            type: 'single',
+            question: 'Which command handles air defence?',
+            options: [{ value: 'A', label: 'ADOC' }],
+            answer: ['A'],
+            analysis: 'ADOC runs the picture.',
+            points: 1,
+          },
+          { id: 'q2', type: 'short_answer', question: 'Why?', commentPrompt: 'Look for X.' },
+        ],
+      },
+    };
+    const redacted = redactAssessorScene(quiz);
+    expect(redacted.content.questions).toEqual([
+      {
+        id: 'q1',
+        type: 'single',
+        question: 'Which command handles air defence?',
+        options: [{ value: 'A', label: 'ADOC' }],
+        points: 1,
+      },
+      { id: 'q2', type: 'short_answer', question: 'Why?' },
+    ]);
+    expect(quiz.content.questions[0].answer).toEqual(['A']);
+  });
+
   it('leaves non-probe scenes untouched', () => {
     const slide = courseDocument('s').scenes[0];
     expect(redactAssessorScene(slide)).toBe(slide);

@@ -73,7 +73,8 @@ export async function POST(req: NextRequest) {
     const language = typeof record.language === 'string' ? record.language : undefined;
 
     const store = await getOwnerScopedDocumentStore(principal);
-    const questions = quizQuestions(await store.getScene(stageId, sceneId));
+    // The stored quiz whole: a learner's reads omit the answer key it grades against.
+    const questions = quizQuestions(await store.getSceneForGrading(stageId, sceneId));
     if (!questions) {
       return NextResponse.json(
         { error: 'quiz_not_found' },

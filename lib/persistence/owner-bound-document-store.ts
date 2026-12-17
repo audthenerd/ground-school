@@ -215,6 +215,15 @@ export interface ClassroomFlashcardReader<TScene extends SceneLike, TStage exten
   ): Promise<{ deck: FlashcardDeck } | { document: MaicDocument<TScene, TStage> } | null>;
 }
 
+/**
+ * A scene read with its assessor-only content (quiz answer key, probe rubric)
+ * kept whatever the reader: for the server's own use, such as grading a
+ * learner's quiz submission. Never return what it reads to a client.
+ */
+export interface AssessorSceneReader<TScene extends SceneLike> {
+  getSceneForGrading(stageId: string, sceneId: string): Promise<TScene | null>;
+}
+
 /** What a scene write may add to its transaction. */
 export interface MutationOptions {
   /**
@@ -302,7 +311,8 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
     DocumentStore<TScene, TStage>,
     DocumentFolderStore,
     CreateOnlyDocumentStore<TScene, TStage>,
-    ClassroomFlashcardReader<TScene, TStage>
+    ClassroomFlashcardReader<TScene, TStage>,
+    AssessorSceneReader<TScene>
 {
   constructor(
     private readonly inner: PgDocumentStore<TScene, TStage>,
@@ -516,6 +526,12 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
     return this.mayReadAssessorContent(read.ownerId) ? scene : redactAssessorScene(scene);
   }
 
+  /** See {@link AssessorSceneReader}: gated like `getScene`, never redacted. */
+  async getSceneForGrading(stageId: string, sceneId: string): Promise<TScene | null> {
+    const scene = await this.readGated(stageId, () => this.inner.getScene(stageId, sceneId));
+    return scene && sanitizeSceneContent(scene);
+  }
+
   /**
    * Whether this reader sees assessor-only content (probe rubrics) of a course
    * whose `stage_meta` row names `courseOwnerId`: its owner and admins do.
@@ -610,7 +626,8 @@ export function createOwnerBoundDocumentStore<
 ): DocumentStore<TScene, TStage> &
   DocumentFolderStore &
   CreateOnlyDocumentStore<TScene, TStage> &
-  ClassroomFlashcardReader<TScene, TStage> {
+  ClassroomFlashcardReader<TScene, TStage> &
+  AssessorSceneReader<TScene> {
   const operations = new OperationScope();
   if (options.principal && options.principal.ownerId !== options.ownerId) {
     throw new Error('createOwnerBoundDocumentStore: principal does not match ownerId');

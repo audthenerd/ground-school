@@ -13,6 +13,7 @@ const questions: QuizQuestion[] = [
       { value: 'B', label: 'AFTC' },
     ],
     answer: ['A'],
+    analysis: 'ADOC runs the air defence picture.',
     points: 1,
     bloomsLevel: 'remember',
   },
@@ -73,6 +74,17 @@ describe('gradeQuizSubmission', () => {
       bloomsLevel: 'understand',
     });
     expect(grader).toHaveBeenCalledWith(questions[2], 'ADOC defends; APGC generates air power.');
+  });
+
+  it('returns each question’s answer key and explanation with its result', async () => {
+    const graded = await gradeQuizSubmission(questions, { qa: 'B' }, vi.fn());
+    expect(graded.results[0]).toMatchObject({
+      status: 'incorrect',
+      answerKey: ['A'],
+      analysis: 'ADOC runs the air defence picture.',
+    });
+    expect(graded.results[1]).toMatchObject({ answerKey: ['A', 'B'] });
+    expect(graded.results[2]).not.toHaveProperty('answerKey');
   });
 
   it('scores wrong and missing answers at zero', async () => {
