@@ -101,6 +101,28 @@ vi.mock('@/lib/persistence/workspace-model-config', async (original) => ({
     mocks.saved = config;
   },
 }));
+vi.mock('@/lib/server/agent-runtime/owner-scoped-documents', async (original) => ({
+  ...(await original<typeof import('@/lib/server/agent-runtime/owner-scoped-documents')>()),
+  // quiz-submit reads the stored quiz; give it one short-answer item to grade.
+  getOwnerScopedDocumentStore: async () => ({
+    getScene: async () => ({
+      id: 'scene-q',
+      type: 'quiz',
+      content: {
+        type: 'quiz',
+        questions: [{ id: 'q1', type: 'short_answer', question: 'Q', points: 1 }],
+      },
+    }),
+  }),
+}));
+vi.mock('@/lib/persistence/classroom-quiz-scores', () => ({
+  findClassroomQuizScoreForAttempt: async () => null,
+  appendClassroomQuizScore: async () => ({ id: 'score-1' }),
+}));
+vi.mock('@/lib/server/email/send-quiz-result', () => ({ sendQuizResultEmailSafe: () => {} }));
+vi.mock('@/lib/server/classroom-learner-profile', () => ({
+  recordLearnerProfileFromRequest: () => {},
+}));
 vi.mock('@/lib/server/materials/extractor-wake', () => ({ wakeOwnerMaterialExtractor: () => {} }));
 vi.mock('@/lib/server/generation/run/runner', () => ({ wakeGenerationRunner: () => {} }));
 vi.mock('@/lib/server/generation/run/store', async (original) => ({
@@ -260,6 +282,23 @@ const ROUTES: RouteCase[] = [
         request(
           '/api/quiz-grade',
           { model: `openai:${m}`, question: 'Q', userAnswer: 'A', points: 1 },
+          { 'x-model': `openai:${m}` },
+        ),
+      ),
+  },
+  {
+    path: 'classroom/quiz-submit',
+    invoke: async (m) =>
+      (await import('@/app/api/classroom/quiz-submit/route')).POST(
+        request(
+          '/api/classroom/quiz-submit',
+          {
+            model: `openai:${m}`,
+            stageId: 'stage-1',
+            sceneId: 'scene-q',
+            attemptId: `attempt-${m}`,
+            answers: { q1: 'An answer' },
+          },
           { 'x-model': `openai:${m}` },
         ),
       ),

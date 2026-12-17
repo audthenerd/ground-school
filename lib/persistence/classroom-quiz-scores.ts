@@ -148,6 +148,26 @@ export async function appendClassroomQuizScore(input: {
   return mapScore(result.rows[0]!);
 }
 
+/** The score already recorded for one attempt of this owner, if any. */
+export async function findClassroomQuizScoreForAttempt(input: {
+  stageId: string;
+  ownerId: string;
+  sceneId: string;
+  attemptId: string;
+}): Promise<ClassroomQuizScoreRow | null> {
+  const db = await scoresDb();
+  const result = await db.query<RawScore>(
+    `SELECT id, stage_id, owner_id, scene_id, attempt_id, earned, total, results, created_at, email_sent_at
+       FROM classroom_quiz_scores
+      WHERE stage_id = $1 AND owner_id = $2 AND scene_id = $3 AND attempt_id = $4
+      ORDER BY created_at ASC
+      LIMIT 1`,
+    [input.stageId, input.ownerId, input.sceneId, input.attemptId],
+  );
+  const row = result.rows[0];
+  return row ? mapScore(row) : null;
+}
+
 export function appendClassroomQuizScoreSafe(input: {
   stageId: string;
   ownerId: string;
