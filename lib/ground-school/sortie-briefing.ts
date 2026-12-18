@@ -61,8 +61,9 @@ function scenesSection(level: AssessmentLevel): string {
      sortie (name which IDs each slide unlocks).
      Scene 9: three things to retain, phrased as the learner would use them
      on the quiz.
-10. Exactly one type "interactive" page (diagram or simulation) as a light
-    concept check — keep Apply/Analyse light; L1 certification is the quiz.
+10. Exactly one type "interactive" page as a light concept check — keep
+    Apply/Analyse light; L1 certification is the quiz. Its format (diagram or
+    game) is assigned automatically; describe what it should check.
 11. Exactly one type "quiz" scene last, with quizConfig.questionCount: 20.
 Never put AI grounding rules, Bloom weights, or agent-role policy on slides.
 Do not insert mid-lesson quizzes. Do not add PBL or probe_pack scenes.`;
@@ -70,7 +71,9 @@ Do not insert mid-lesson quizzes. Do not add PBL or probe_pack scenes.`;
 
   return `SCENES — fixed shape (exactly 11 scenes; do not add or omit)
 1–8. Exactly eight type "slide" lecture scenes at this level's Bloom ceiling.
-9. Exactly one type "interactive" scenario page for Apply/Analyse practice.
+9. Exactly one type "interactive" page for Apply/Analyse practice. Its
+   format (scenario game, diagram or matching) is assigned automatically;
+   describe what it should practise.
 10. Exactly one type "quiz" practice scene, quizConfig.questionCount: 20.
     Title it with "Practice" — it does NOT certify Capable / Lead-Capable.
 11. Exactly one type "probe_pack" assessor instrument last (E, M, I probes).
