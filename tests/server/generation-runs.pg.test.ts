@@ -73,6 +73,8 @@ import {
 } from '@openmaic/storage/server/reference';
 import type { SceneOutline } from '@/lib/types/generation';
 import type { Scene } from '@/lib/types/stage';
+import type { SpeechAction } from '@openmaic/dsl';
+import { auditNarration } from '@/lib/ground-school/narration-audit';
 
 const contractUrl = process.env.PG_CONTRACT_URL;
 const TEST_SCHEMA = 'openmaic_generation_runs_test';
@@ -239,7 +241,9 @@ function fakeServices(overrides: Partial<RunStepServices> = {}) {
         kind: 'audio',
         fence: input.fence,
       });
-      return stored.status === 'stored' ? stored.assetId : null;
+      return stored.status === 'stored'
+        ? { assetId: stored.assetId, providerId: input.target.providerId }
+        : null;
     },
     releaseAssets: async (owner, ids, ctx) => {
       calls.releasedClips.push(...ids);
@@ -1609,6 +1613,56 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
       calls.releasedClips,
     ]);
     expect(entries.rows).toEqual([]);
+  });
+
+  it('records which provider voiced each line, and the lines a failing voice left silent', async () => {
+    // The shape of a MERaLiON failure partway through a run: the first scene is
+    // voiced by the slot's provider, the second by the ElevenLabs fallback, and
+    // the third gets no clip at all once the fallback fails too (a quota refusal).
+    const base = fakeServices({ research: async () => null });
+    let clips = 0;
+    const { services } = fakeServices({
+      research: async () => null,
+      narrateClip: async (owner, input, ctx) => {
+        clips += 1;
+        if (clips === 3) {
+          throw Object.assign(new Error('quota exhausted'), { httpStatus: 402 });
+        }
+        const clip = await base.services.narrateClip(owner, input, ctx);
+        return clip && clips === 2 ? { ...clip, providerId: 'elevenlabs-tts' } : clip;
+      },
+    });
+    const run = await start(runInput({ outlineReview: 'auto' }));
+    expect(await drive(run.id, services)).toBe('completed');
+
+    const stageId = (await readGenerationRun(run.id, OWNER))!.stageId!;
+    const document = await documentStore(OWNER).loadDocument(stageId);
+    const speeches = [...document!.scenes]
+      .sort((a, b) => a.order - b.order)
+      .map((scene) => scene.actions!.find((action) => action.type === 'speech') as SpeechAction);
+    expect(speeches.map((speech) => speech.audioProvider)).toEqual([
+      'openai-tts',
+      'elevenlabs-tts',
+      undefined,
+    ]);
+    expect(speeches.map((speech) => typeof speech.audioId)).toEqual([
+      'string',
+      'string',
+      'undefined',
+    ]);
+    const { rows } = await pool.query(
+      'SELECT narration_unvoiced FROM generation_runs WHERE id = $1',
+      [run.id],
+    );
+    expect(rows[0].narration_unvoiced).toBe(1);
+
+    // The admin's audit names both: the silent slide and the one in another voice.
+    const audit = await auditNarration(stageId, document!.scenes);
+    expect(audit).toMatchObject({
+      silentSlides: [3],
+      providers: { 'openai-tts': 1, 'elevenlabs-tts': 1 },
+      otherVoiceSlides: [2],
+    });
   });
 
   it('caps the run streams one owner holds', async () => {

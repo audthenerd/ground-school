@@ -90,6 +90,12 @@ import { resolveWebSearchConnection } from '@/lib/server/web-search-config';
 import { ownerAssetExists } from './media';
 import type { RunNarrationTarget } from './narration-voice';
 
+/** A stored narration clip and the TTS provider that produced it. */
+export interface NarratedClip {
+  assetId: string;
+  providerId: string;
+}
+
 export interface NarrateClipInput {
   target: RunNarrationTarget;
   stageId: string;
@@ -208,8 +214,16 @@ export interface RunStepServices {
   ): Promise<SceneActionsResult>;
   /** The tts slot when it narrates on the server; null when it is off or browser speech. */
   narrationTarget(ownerId: string): Promise<RunNarrationTarget | null>;
-  /** Synthesize and store one clip; its asset id, or null when the asset store had no room. */
-  narrateClip(ownerId: string, input: NarrateClipInput, ctx: StepContext): Promise<string | null>;
+  /**
+   * Synthesize and store one clip: its asset id and the provider that voiced
+   * it (a fallback provider when the slot's failed), or null when the asset
+   * store had no room.
+   */
+  narrateClip(
+    ownerId: string,
+    input: NarrateClipInput,
+    ctx: StepContext,
+  ): Promise<NarratedClip | null>;
   /** Release allocations no commit names (a narration attempt's clips, unused material images). */
   releaseAssets(ownerId: string, assetIds: readonly string[], ctx: StepContext): Promise<void>;
   /** The slots the media pass generates with, read once per pass. */
@@ -541,7 +555,7 @@ export const defaultRunStepServices: RunStepServices = {
       ctx.log.warn(`Asset storage is full; leaving ${input.audioId} unvoiced`);
       return null;
     }
-    return stored.assetId;
+    return { assetId: stored.assetId, providerId: narration.providerId };
   },
 
   async releaseAssets(ownerId, assetIds, ctx) {

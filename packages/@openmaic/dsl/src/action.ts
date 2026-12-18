@@ -57,6 +57,12 @@ export interface SpeechAction extends ActionBase {
   audioId?: AssetRef;
   /** Prevent legacy derived-id fallback after an edit invalidates old narration. */
   audioInvalidated?: boolean;
+  /**
+   * The TTS provider that produced `audioId`'s clip (for example `meralion-tts`,
+   * or `elevenlabs-tts` when a MERaLiON failure fell back to it). Absent on
+   * lines voiced before this was recorded, and on lines with no clip.
+   */
+  audioProvider?: string;
   voice?: string;
   speed?: number; // default 1.0
 }

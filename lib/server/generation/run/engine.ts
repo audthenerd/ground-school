@@ -133,7 +133,7 @@ import {
 import { STEP_DEADLINES_MS, withDeadline } from './deadline';
 import { runFailureCode, type RunFailureCode } from './failure-code';
 import { reportCommittedRunEvents } from './hook-events';
-import type { RunMaterialImage, RunStepServices } from './services';
+import type { NarratedClip, RunMaterialImage, RunStepServices } from './services';
 import {
   commitGenerationRun,
   commitGenerationRunIn,
@@ -1040,13 +1040,15 @@ async function executeClaimedRun(
     const allocated: string[] = [];
     // Clips left silent: the asset store refused them, or the voice is not the slot's.
     let unvoiced = 0;
+    // Clips voiced by a fallback provider because the slot's provider failed.
+    let fallbackVoiced = 0;
     const fence = (tx: Queryable) => fenceGenerationRunWriteIn(tx, lease);
 
     const narrate = async (
       action: SpeechAction,
       override?: ResolvedVoice,
       hops = 0,
-    ): Promise<string | null> => {
+    ): Promise<NarratedClip | null> => {
       const chosen = clipVoice({
         target,
         preference: input.voice,
@@ -1118,10 +1120,12 @@ async function executeClaimedRun(
       }
     };
     const narrateOne = async (action: SpeechAction) => {
-      const assetId = await narrate(action);
-      if (assetId) {
-        allocated.push(assetId);
-        action.audioId = assetId;
+      const clip = await narrate(action);
+      if (clip) {
+        allocated.push(clip.assetId);
+        action.audioId = clip.assetId;
+        action.audioProvider = clip.providerId;
+        if (clip.providerId !== target.providerId) fallbackVoiced += 1;
       } else {
         unvoiced += 1;
       }
@@ -1143,6 +1147,12 @@ async function executeClaimedRun(
       }
       if (unvoiced > 0) {
         log.warn(`run ${run.id}: ${stepId} left ${unvoiced} speech clip(s) unvoiced`);
+      }
+      if (fallbackVoiced > 0) {
+        log.warn(
+          `run ${run.id}: ${stepId} voiced ${fallbackVoiced} speech clip(s) with a fallback ` +
+            `provider because ${target.providerId} failed`,
+        );
       }
       await appendScene(sceneIndex, stepId, scene, unvoiced);
     } catch (error) {

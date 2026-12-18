@@ -19,6 +19,7 @@ import {
   Sparkles,
   Trash2,
   UserRound,
+  Volume2,
 } from 'lucide-react';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -107,6 +108,20 @@ interface PromptRow {
   createdAt: string;
 }
 
+/** A candidate's narration audit, as the card shows it. */
+interface NarrationSummary {
+  voicedLines: number;
+  narrationLines: number;
+  /** The admin-facing sentence, or null when every narration line has audio. */
+  warning: string | null;
+  /** A few words for the card; null with the warning. */
+  summary: string | null;
+  /** The admin-facing sentence when more than one provider voiced it, or null. */
+  voicesWarning: string | null;
+  /** A few words for the card; null with `voicesWarning`. */
+  voicesSummary: string | null;
+}
+
 export default function AdminCurriculumPage() {
   const { t } = useI18n();
   const router = useRouter();
@@ -126,6 +141,9 @@ export default function AdminCurriculumPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   /** Explicit open/closed; failed candidates default open until the admin toggles. */
   const [activityExpandedById, setActivityExpandedById] = useState<Record<string, boolean>>({});
+  /** Narration audits of finished candidates, by candidate id. */
+  const [narrationById, setNarrationById] = useState<Record<string, NarrationSummary>>({});
+  const narrationRequestedRef = useRef(new Set<string>());
 
   const hasGenerating =
     overview?.candidates.some((candidate) => candidate.status === 'generating') ?? false;
@@ -176,6 +194,45 @@ export default function AdminCurriculumPage() {
     },
     [router],
   );
+
+  // Audit each finished candidate's narration once per page load, so a
+  // classroom with lines left without audio is flagged before it is approved.
+  useEffect(() => {
+    for (const candidate of overview?.candidates ?? []) {
+      if (!candidate.stageId) continue;
+      if (candidate.status !== 'ready' && candidate.status !== 'superseded') continue;
+      if (narrationRequestedRef.current.has(candidate.id)) continue;
+      narrationRequestedRef.current.add(candidate.id);
+      void fetch(
+        `/api/admin/curriculum/rsaf-commands/candidates/${encodeURIComponent(candidate.id)}/narration`,
+        { credentials: 'same-origin' },
+      )
+        .then(async (res) => {
+          if (!res.ok) return;
+          const body = (await res.json()) as {
+            audit: { voicedLines: number; narrationLines: number };
+            warning: string | null;
+            summary: string | null;
+            voicesWarning?: string | null;
+            voicesSummary?: string | null;
+          };
+          setNarrationById((prev) => ({
+            ...prev,
+            [candidate.id]: {
+              voicedLines: body.audit.voicedLines,
+              narrationLines: body.audit.narrationLines,
+              warning: body.warning,
+              summary: body.summary,
+              voicesWarning: body.voicesWarning ?? null,
+              voicesSummary: body.voicesSummary ?? null,
+            },
+          }));
+        })
+        .catch(() => {
+          // The card simply shows no audit; approving is unaffected.
+        });
+    }
+  }, [overview]);
 
   // Keep a stable ref so the poll interval does not restart on every overview update.
   const loadRef = useRef(load);
@@ -274,9 +331,12 @@ export default function AdminCurriculumPage() {
   };
 
   const approve = async (candidateId: string) => {
+    const narration = narrationById[candidateId];
+    const narrationWarnings = [narration?.warning, narration?.voicesWarning].filter(Boolean);
     if (
       !window.confirm(
-        `Approve this ${selectedLevel} classroom as the shared version for all students at this level?`,
+        `Approve this ${selectedLevel} classroom as the shared version for all students at this level?` +
+          narrationWarnings.map((warning) => `\n\nWarning: ${warning}`).join(''),
       )
     )
       return;
@@ -759,6 +819,38 @@ export default function AdminCurriculumPage() {
                           {candidate.outlineTitle ? (
                             <p className="mt-1 text-sm text-muted-foreground">
                               {candidate.outlineTitle}
+                            </p>
+                          ) : null}
+                          {narrationById[candidate.id] ? (
+                            <p
+                              data-testid={`admin-candidate-narration-${candidate.id}`}
+                              title={narrationById[candidate.id].warning ?? undefined}
+                              className={cn(
+                                'mt-2 flex items-start gap-1.5 text-xs',
+                                narrationById[candidate.id].warning
+                                  ? 'font-medium text-amber-700'
+                                  : 'text-muted-foreground',
+                              )}
+                            >
+                              {narrationById[candidate.id].warning ? (
+                                <CircleAlert className="mt-px size-3.5 shrink-0" />
+                              ) : (
+                                <Volume2 className="mt-px size-3.5 shrink-0" />
+                              )}
+                              <span>
+                                {narrationById[candidate.id].summary ??
+                                  `All ${narrationById[candidate.id].narrationLines} narration lines have audio`}
+                              </span>
+                            </p>
+                          ) : null}
+                          {narrationById[candidate.id]?.voicesSummary ? (
+                            <p
+                              data-testid={`admin-candidate-voices-${candidate.id}`}
+                              title={narrationById[candidate.id].voicesWarning ?? undefined}
+                              className="mt-1 flex items-start gap-1.5 text-xs font-medium text-amber-700"
+                            >
+                              <CircleAlert className="mt-px size-3.5 shrink-0" />
+                              <span>{narrationById[candidate.id].voicesSummary}</span>
                             </p>
                           ) : null}
                           {isGenerating ? (
