@@ -9,6 +9,7 @@ import type { AppStage } from '@/lib/document-store/persistence-types';
 import { validateAppScene, validateAppStage } from '@/lib/document-store/validators';
 import {
   createOwnerBoundDocumentStore,
+  type AssessorSceneReader,
   type ClassroomFlashcardReader,
   type CreateOnlyDocumentStore,
 } from '@/lib/persistence/owner-bound-document-store';
@@ -26,7 +27,8 @@ export type OwnerScopedDocumentStore = DocumentStore<AppScene, AppStage> &
   DocumentFolderStore &
   StageFreshnessManifestStore &
   CreateOnlyDocumentStore<AppScene, AppStage> &
-  ClassroomFlashcardReader<AppScene, AppStage>;
+  ClassroomFlashcardReader<AppScene, AppStage> &
+  AssessorSceneReader<AppScene>;
 
 /**
  * The owner-bound document store for one HTTP request.

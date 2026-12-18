@@ -21,9 +21,9 @@ import { createLogger } from '@/lib/logger';
 const log = createLogger('QuizView');
 import type { QuizQuestion } from '@/lib/types/stage';
 import { SpeechButton } from '@/components/audio/speech-button';
-import { reportQuizScore } from '@/lib/classroom/learner-analytics';
+import { submitQuizForGrading } from '@/lib/classroom/learner-analytics';
 import { notifyQuizProgressChanged } from '@/lib/classroom/quiz-progress';
-import { gradeChoiceQuestions, isShortAnswer, type QuestionResult } from '@/lib/quiz/grading';
+import { type QuestionResult } from '@/lib/quiz/grading';
 import { renderQuizMathText } from '@/lib/quiz/math-text';
 import { writeDraftRecovery } from '@/lib/quiz/persistence';
 import {
@@ -90,55 +90,6 @@ const QuizMathText = memo(function QuizMathText({
     </span>
   );
 });
-
-/** Call /api/quiz-grade for a single short-answer question. */
-async function gradeShortAnswerQuestion(
-  q: QuizQuestion,
-  userAnswer: string,
-  language: string,
-): Promise<QuestionResult> {
-  const pts = q.points ?? 1;
-  try {
-    // The server grades with the workspace's classroom model.
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-
-    const res = await fetch('/api/quiz-grade', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        question: q.question,
-        userAnswer,
-        points: pts,
-        commentPrompt: q.commentPrompt,
-        language,
-      }),
-    });
-
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as { score: number; comment: string };
-    const earned = Math.max(0, Math.min(pts, data.score));
-    return {
-      questionId: q.id,
-      correct: earned >= pts * 0.8,
-      status: earned >= pts * 0.8 ? 'correct' : 'incorrect',
-      earned,
-      aiComment: data.comment,
-    };
-  } catch (err) {
-    log.error('[quiz-view] AI grading failed for', q.id, err);
-    // Fallback: give half credit
-    return {
-      questionId: q.id,
-      correct: null,
-      status: 'incorrect',
-      earned: Math.round(pts * 0.5),
-      aiComment:
-        language === 'zh-CN'
-          ? '评分服务暂时不可用，已给予基础分。'
-          : 'Grading service unavailable. Base score given.',
-    };
-  }
-}
 
 // ─── Sub-components ─────────────────────────────────────────────────────────
 
@@ -698,6 +649,19 @@ function ScoreBanner({
   );
 }
 
+/**
+ * The question as the review shows it: a learner's copy of the quiz carries no
+ * answer key, so the key and explanation come from the server's graded result.
+ */
+function withAnswerKey(question: QuizQuestion, result?: QuestionResult): QuizQuestion {
+  if (!result) return question;
+  return {
+    ...question,
+    ...(result.answerKey ? { answer: result.answerKey } : {}),
+    ...(result.analysis ? { analysis: result.analysis } : {}),
+  };
+}
+
 // ─── Main Component ─────────────────────────────────────────────────────────
 
 export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
@@ -797,36 +761,39 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
     );
   }, [attemptId, answers, runtimeWriter, sceneId, stageId, viewLifetime]);
 
-  // When entering grading phase, grade choice questions locally + call API for short-answer
+  // When entering grading phase, send the answers to the server, which grades
+  // them against the stored quiz and records the score.
   useEffect(() => {
     if (phase !== 'grading') return;
     let cancelled = false;
 
     (async () => {
-      // 1. Grade choice questions locally (instant)
-      const choiceResults = gradeChoiceQuestions(questions, answers);
-
-      // 2. Grade short-answer questions via AI API (parallel)
-      const shortAnswerQs = questions.filter(isShortAnswer);
-      const aiResults = await Promise.all(
-        shortAnswerQs.map((q) =>
-          gradeShortAnswerQuestion(q, (answers[q.id] as string) ?? '', locale),
-        ),
-      );
-
-      if (cancelled) return;
-
-      // 3. Merge results in original question order
-      const allResultsMap = new Map<string, QuestionResult>();
-      for (const r of [...choiceResults, ...aiResults]) {
-        allResultsMap.set(r.questionId, r);
-      }
-      const ordered = questions.map((q) => allResultsMap.get(q.id)!).filter(Boolean);
-
       if (!attemptId) {
         setRuntimeGate({ status: 'error' });
         return;
       }
+      let graded: Awaited<ReturnType<typeof submitQuizForGrading>>;
+      try {
+        graded = await submitQuizForGrading({
+          stageId,
+          sceneId,
+          attemptId,
+          answers,
+          language: locale,
+        });
+      } catch (error) {
+        log.warn('Quiz grading failed:', error);
+        if (!cancelled) setRuntimeGate({ status: 'error' });
+        return;
+      }
+      if (cancelled) return;
+
+      // Keep the server's results in question order.
+      const byId = new Map(graded.results.map((r) => [r.questionId, r]));
+      const ordered = questions
+        .map((q) => byId.get(q.id))
+        .filter((r): r is QuestionResult => r !== undefined);
+
       try {
         await persistQuizReview(
           { stageId, sceneId, attemptId, answers, results: ordered },
@@ -838,16 +805,6 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
         return;
       }
       if (cancelled) return;
-      const earned = ordered.reduce((sum, r) => sum + r.earned, 0);
-      const total = questions.reduce((sum, q) => sum + (q.points ?? 1), 0);
-      reportQuizScore({
-        stageId,
-        sceneId,
-        attemptId,
-        earned,
-        total,
-        results: ordered,
-      });
       setResults(ordered);
       setPhase('reviewing');
       notifyQuizProgressChanged();
@@ -1085,11 +1042,12 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
 
               {questions.map((q, i) => {
                 const r = resultMap[q.id];
+                const reviewQuestion = withAnswerKey(q, r);
                 if (q.type === 'single') {
                   return (
                     <SingleChoiceQuestion
                       key={q.id}
-                      question={q}
+                      question={reviewQuestion}
                       index={i}
                       value={answers[q.id] as string | undefined}
                       onChange={() => {}}
@@ -1102,7 +1060,7 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
                   return (
                     <MultipleChoiceQuestion
                       key={q.id}
-                      question={q}
+                      question={reviewQuestion}
                       index={i}
                       value={answers[q.id] as string[] | undefined}
                       onChange={() => {}}
@@ -1114,7 +1072,7 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
                 return (
                   <ShortAnswerQuestion
                     key={q.id}
-                    question={q}
+                    question={reviewQuestion}
                     index={i}
                     value={answers[q.id] as string | undefined}
                     onChange={() => {}}

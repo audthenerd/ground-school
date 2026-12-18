@@ -1,12 +1,13 @@
 /**
- * Client-side learner analytics: scene visit dwell + quiz score reporting.
- * All network calls are fire-and-forget; failures never break classroom UX.
+ * Client-side learner analytics: scene visit dwell, and quiz submission.
+ * Visit calls are fire-and-forget; failures never break classroom UX.
+ * Quiz scores are graded and recorded by the server (`submitQuizForGrading`).
  */
 
 import type { QuestionResult } from '@/lib/quiz/grading';
 
 const VISIT_URL = '/api/classroom/analytics/visit';
-const QUIZ_SCORE_URL = '/api/classroom/analytics/quiz-score';
+const QUIZ_SUBMIT_URL = '/api/classroom/quiz-submit';
 
 function postJson(url: string, body: Record<string, unknown>): void {
   const payload = JSON.stringify(body);
@@ -65,20 +66,30 @@ export function reportSceneVisitLeave(visitId: string): void {
   });
 }
 
-export function reportQuizScore(input: {
+export interface QuizSubmissionResult {
+  readonly scoreId: string;
+  readonly earned: number;
+  readonly total: number;
+  readonly results: QuestionResult[];
+}
+
+/**
+ * Send the learner's answers for grading. The server grades them against the
+ * stored quiz and records the score; the browser never reports a score itself.
+ */
+export async function submitQuizForGrading(input: {
   stageId: string;
   sceneId: string;
   attemptId: string;
-  earned: number;
-  total: number;
-  results: QuestionResult[];
-}): void {
-  postJson(QUIZ_SCORE_URL, {
-    stageId: input.stageId,
-    sceneId: input.sceneId,
-    attemptId: input.attemptId,
-    earned: input.earned,
-    total: input.total,
-    results: input.results,
+  answers: Record<string, string | string[]>;
+  language?: string;
+}): Promise<QuizSubmissionResult> {
+  const response = await fetch(QUIZ_SUBMIT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(input),
   });
+  if (!response.ok) throw new Error(`quiz-submit: HTTP ${response.status}`);
+  return (await response.json()) as QuizSubmissionResult;
 }

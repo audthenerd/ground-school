@@ -8,6 +8,14 @@ export interface QuestionResult {
   aiComment?: string;
   /** Bloom's taxonomy level of this question, if classified. */
   bloomsLevel?: 'remember' | 'understand' | 'apply' | 'analyze' | 'evaluate' | 'create';
+  /**
+   * The question's answer key, as the server returns it with a graded
+   * submission. A learner's copy of the quiz omits it (see
+   * `lib/server/redact-assessor-content.ts`), so the review reads it here.
+   */
+  answerKey?: string[];
+  /** The question's explanation, returned with the graded submission like {@link answerKey}. */
+  analysis?: string;
 }
 
 export function arraysEqual(a: string[], b: string[]): boolean {
