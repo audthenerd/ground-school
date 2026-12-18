@@ -14,7 +14,8 @@ vi.mock('@/lib/persistence/classroom-quiz-scores', () => ({
   getClassroomQuizScore: vi.fn(),
 }));
 vi.mock('@/lib/persistence/classroom-email-notifications', () => ({
-  insertClassroomEmailNotification: (...args: unknown[]) => insertClassroomEmailNotification(...args),
+  insertClassroomEmailNotification: (...args: unknown[]) =>
+    insertClassroomEmailNotification(...args),
 }));
 vi.mock('@/lib/persistence/classroom-learner-profiles', () => ({
   listClassroomLearnerProfiles: vi.fn(),

@@ -239,10 +239,7 @@ export default function AdminQuestionBankPage() {
 
           <div className="space-y-2">
             {filteredQuestions.map((question) => (
-              <div
-                key={question.id}
-                className="rounded-lg border border-border bg-card p-3"
-              >
+              <div key={question.id} className="rounded-lg border border-border bg-card p-3">
                 <div className="flex items-start gap-3">
                   <div className="shrink-0 font-mono text-xs text-muted-foreground/80 mt-1">
                     {question.id}
@@ -250,17 +247,11 @@ export default function AdminQuestionBankPage() {
                   <div className="flex-1 min-w-0">
                     <div className="text-sm mb-1">{question.question}</div>
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                      <span className="bg-muted px-1.5 py-0.5 rounded">
-                        {question.topic}
-                      </span>
+                      <span className="bg-muted px-1.5 py-0.5 rounded">{question.topic}</span>
                       {question.subtopic && (
-                        <span className="bg-muted px-1.5 py-0.5 rounded">
-                          {question.subtopic}
-                        </span>
+                        <span className="bg-muted px-1.5 py-0.5 rounded">{question.subtopic}</span>
                       )}
-                      <span className="bg-muted px-1.5 py-0.5 rounded">
-                        {question.fieldType}
-                      </span>
+                      <span className="bg-muted px-1.5 py-0.5 rounded">{question.fieldType}</span>
                     </div>
                   </div>
                   <div className="shrink-0">

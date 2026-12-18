@@ -77,7 +77,10 @@ export async function POST(req: NextRequest) {
     try {
       body = (await req.json()) as typeof body;
     } catch {
-      return NextResponse.json({ error: 'invalid_json' }, { status: 400, headers: responseHeaders });
+      return NextResponse.json(
+        { error: 'invalid_json' },
+        { status: 400, headers: responseHeaders },
+      );
     }
 
     const stageId = typeof body.stageId === 'string' ? body.stageId.trim() : '';

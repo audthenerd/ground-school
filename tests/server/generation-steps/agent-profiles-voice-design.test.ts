@@ -362,11 +362,14 @@ describe('agent profiles step — voiceDesign', () => {
       },
     });
     const prompt = callLLM.mock.calls[0][0].prompt as string;
-    // The softened phrasing still requires a voice field on every non-teacher
-    // agent (the old "ONLY to the other agents" over-generalized into omissions).
-    expect(prompt).toContain('Every OTHER agent must still be assigned a voice from this list');
+    // Ground School's cast is the Instructor (teacher) and the Wingman: the
+    // Wingman must still get a voice field (the old "ONLY to the other agents"
+    // over-generalized into omissions).
+    expect(prompt).toContain(
+      'The Wingman (role assistant) must be assigned a voice from this list',
+    );
     expect(prompt).not.toContain('Assign voices ONLY to the other');
-    // The fixed teacher voice is out of bounds for non-teacher assignment.
-    expect(prompt).toContain('Never assign the fixed teacher narrator voice to any other agent');
+    // The fixed Instructor voice is out of bounds for the Wingman.
+    expect(prompt).toContain('Never assign the fixed Instructor narrator voice to the Wingman');
   });
 });

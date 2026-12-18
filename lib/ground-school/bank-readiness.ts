@@ -30,9 +30,10 @@ export function bankReadinessForLevels(
   const pool = filterQuestionBank(topics);
   return ASSESSMENT_LEVELS.map((level) => {
     const required = ASSESSMENT_LEVEL_BLOOMS[level];
-    const availableByBloom = Object.fromEntries(
-      BLOOMS_LEVELS.map((bloom) => [bloom, 0]),
-    ) as Record<BloomsLevel, number>;
+    const availableByBloom = Object.fromEntries(BLOOMS_LEVELS.map((bloom) => [bloom, 0])) as Record<
+      BloomsLevel,
+      number
+    >;
     let availableTotal = 0;
     for (const item of pool) {
       if (!item.bloomsLevel || !required.includes(item.bloomsLevel)) continue;

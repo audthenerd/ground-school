@@ -704,9 +704,16 @@ describe('server model authorization coverage matrix', () => {
       .filter((file) => file.endsWith('/route.ts') && pattern.test(readFileSync(file, 'utf8')))
       .map((file) => file.slice(api.length + 1, -'/route.ts'.length))
       .sort();
-    // Document services have no request-selected model id.
+    // Document services have no request-selected model id, and neither does
+    // the admin flashcard sample: it uses the workspace's saved scene-content
+    // model (resolveModel with a stage and workspace, nothing from the request).
     expect(calls).toEqual(
-      [...ROUTES.map((row) => row.path), 'parse-pdf', 'verify-pdf-provider'].sort(),
+      [
+        ...ROUTES.map((row) => row.path),
+        'admin/flashcards/sample',
+        'parse-pdf',
+        'verify-pdf-provider',
+      ].sort(),
     );
     expect(new Set(ROUTES.map((row) => row.path)).size).toBe(ROUTES.length);
   });

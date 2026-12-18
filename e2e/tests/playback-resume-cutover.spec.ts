@@ -76,11 +76,15 @@ test('playback cursor persists to device KV and survives a fresh page', async ({
   await page.goto(`/classroom/${stageId}`);
   await expect(page.getByTestId('scene-title').first()).toBeAttached({ timeout: 30_000 });
 
-  // The central play affordance is a non-semantic motion.div overlay
-  // (canvas-area.tsx z-[102]); click it to start the lecture.
-  const overlayPlay = page.locator('div[class*="z-[102]"] div.pointer-events-auto').first();
-  await overlayPlay.waitFor({ state: 'visible', timeout: 15_000 });
-  await overlayPlay.click();
+  // The canvas play affordance is the Play button in the briefing banner
+  // (briefing-slide.tsx, "Ground School / 01"); scope to that banner so the
+  // toolbar's own Play button doesn't match. Click it to start the lecture.
+  const briefingPlay = page
+    .getByRole('banner')
+    .filter({ hasText: /Ground School\s*\/\s*01/ })
+    .getByRole('button', { name: 'Play', exact: true });
+  await expect(briefingPlay).toBeVisible({ timeout: 15_000 });
+  await briefingPlay.click();
 
   // Speech actions advance on reading-time timers; the cursor save is
   // debounced 1s behind progress.

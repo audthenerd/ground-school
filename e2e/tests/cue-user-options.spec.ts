@@ -192,6 +192,17 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(name), fullPage: true });
 }
 
+// A message typed to the Wingman starts a Wingman Q&A: the chat rail opens so
+// the reply is readable, the transcript keeps the lecture, and suggested
+// replies are offered in the fullscreen presentation view only.
+async function expectWingmanRail(page: Page, idle: Awaited<ReturnType<typeof geometry>>) {
+  await expect(page.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+  const now = await geometry(page);
+  expect(now.height).toBe(idle.height);
+  expect(now.canvas.width).toBeLessThan(idle.canvas.width);
+  await expect(page.getByTestId('cue-user-options')).toHaveCount(0);
+}
+
 test('suggested strings stay in 192px, send once as ordinary messages, and disappear on reload', async ({
   page,
   mockApi,
@@ -226,7 +237,7 @@ test('suggested strings stay in 192px, send once as ordinary messages, and disap
   expect(await geometry(page)).toEqual(idle);
   await page.keyboard.press('Escape');
   await expect(page.getByText('Listening...', { exact: true })).toHaveCount(0);
-  const play = page.locator('div[class*="z-[102]"] div.pointer-events-auto').first();
+  const play = page.getByTestId('briefing-play').first();
   await play.click();
   await expect(page.getByTestId('roundtable-region')).toContainText('interrupted lecture sentence');
   expect(await geometry(page)).toEqual(idle);
@@ -241,12 +252,12 @@ test('suggested strings stay in 192px, send once as ordinary messages, and disap
   await page
     .getByPlaceholder('Ask the Wingman about this lesson...', { exact: true })
     .press('Enter');
-  expect((await geometry(page)).height).toBe(192);
-  const normalMetrics = await assertOptionsLayout(page);
-  expect(await geometry(page)).toEqual(idle);
+  await expect(page.getByTestId('cue-user-panel')).toBeVisible({ timeout: 25_000 });
+  await expectWingmanRail(page, idle);
+  await expect(page.getByTestId('roundtable-region')).toContainText('interrupted lecture sentence');
   expect(requests).toHaveLength(1);
-  await expect(page.getByTitle('Stop Discussion', { exact: true })).toBeVisible();
   await screenshot(page, info, 'cue-options-normal-light.png');
+
   await page.keyboard.press('F11');
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   const fullscreenMetrics = await assertOptionsLayout(page);
@@ -262,11 +273,6 @@ test('suggested strings stay in 192px, send once as ordinary messages, and disap
   expect(await canvasGeometry(page)).toEqual(fullscreenCanvas);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await screenshot(page, info, 'cue-options-fullscreen-dark.png');
-  await page.keyboard.press('F11');
-  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
-  await assertOptionsLayout(page);
-  expect(await geometry(page)).toEqual(idle);
-  await screenshot(page, info, 'cue-options-normal-dark.png');
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
   const back = page
     .getByTestId('cue-user-options')
@@ -284,22 +290,20 @@ test('suggested strings stay in 192px, send once as ordinary messages, and disap
     ),
   ).toHaveLength(1);
   await assertOptionsLayout(page);
-  await expect(page.getByTitle('Stop Discussion', { exact: true })).toBeVisible();
+  await page.keyboard.press('F11');
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+
   await page.reload();
   await expect(page.getByTestId('scene-title').first()).toBeAttached({ timeout: 30_000 });
   await expect(page.getByTestId('cue-user-options')).toHaveCount(0);
   expect(requests).toHaveLength(2);
+  const reloaded = await geometry(page);
   await sendText(page, 'Typed follow-up after refresh');
-  await assertOptionsLayout(page);
-  expect(requests).toHaveLength(3);
-  await page.getByTitle('Stop Discussion', { exact: true }).click();
-  await expect(page.getByTestId('cue-user-options')).toHaveCount(0);
-  expect(requests).toHaveLength(3);
-  expect((await geometry(page)).height).toBe(192);
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect.poll(() => requests.length).toBe(3);
+  await expectWingmanRail(page, reloaded);
   expect(errors).toEqual([]);
   await info.attach('suggested-reply-layout', {
-    body: JSON.stringify({ stageId, idle, normalMetrics, fullscreenMetrics }, null, 2),
+    body: JSON.stringify({ stageId, idle, fullscreenMetrics }, null, 2),
     contentType: 'application/json',
   });
 });
@@ -316,7 +320,7 @@ test('no-options cue keeps the main idle animation in normal and fullscreen view
   await expect(page.getByTestId('cue-user-options')).toHaveCount(0);
   await expect(page.getByTestId('cue-user-suggested-bubble')).toHaveCount(0);
   await expect(page.locator('[class~="group/bubble"]')).toHaveCount(0);
-  expect(await geometry(page)).toEqual(idle);
+  await expectWingmanRail(page, idle);
   await expect(page.getByTestId('cue-user-panel')).toContainText('Your turn');
   await page.keyboard.press('F11');
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);

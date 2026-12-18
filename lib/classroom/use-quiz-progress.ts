@@ -23,7 +23,10 @@ export interface QuizProgress {
  * Tracks whether every quiz scene in the deck has been reviewed for the current learner.
  * Refreshes on mount, when the quiz scene set changes, and when QuizView notifies progress.
  */
-export function useQuizProgress(stageId: string | undefined, scenes: readonly Scene[]): QuizProgress {
+export function useQuizProgress(
+  stageId: string | undefined,
+  scenes: readonly Scene[],
+): QuizProgress {
   const quizIds = quizScenes(scenes).map((scene) => scene.id);
   const quizKey = quizIds.join('\0');
   const [tick, setTick] = useState(0);

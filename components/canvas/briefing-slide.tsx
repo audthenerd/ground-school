@@ -81,6 +81,7 @@ function PlayButton({ playLabel, onPlay }: Pick<BriefingProps, 'playLabel' | 'on
     <button
       className={styles.playButton}
       type="button"
+      data-testid="briefing-play"
       onClick={(e) => {
         e.stopPropagation();
         onPlay();

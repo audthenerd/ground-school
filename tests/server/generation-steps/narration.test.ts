@@ -328,7 +328,12 @@ describe('narration step', () => {
 
     await expect(
       synthesizeNarration(
-        { text: 'Hello', audioId: 'a1', connection: eleven, requestedVoice: 'EXAVITQu4vr4xnSDxMaL' },
+        {
+          text: 'Hello',
+          audioId: 'a1',
+          connection: eleven,
+          requestedVoice: 'EXAVITQu4vr4xnSDxMaL',
+        },
         { log: testLogger() },
       ),
     ).rejects.toThrow(/ElevenLabs down/);

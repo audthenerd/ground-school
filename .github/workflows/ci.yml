@@ -269,7 +269,7 @@ jobs:
     # Pin 24.04: ubuntu-latest moved to 26.04, and Playwright <1.61 has no
     # Chromium build for ubuntu26.04-x64 ("Playwright does not support chromium").
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     # The app stores every course in PostgreSQL and refuses to start without
     # DATABASE_URL, so the browser suite runs against a real database; specs
     # seed their courses through the app's own persistence endpoint.
@@ -396,7 +396,23 @@ jobs:
           NEXT_PUBLIC_MAIC_EDITOR_ENABLED: 'true'
           NEXT_PUBLIC_COURSEWARE_REFERENCE_ENABLED: 'true'
 
+      # Learner and admin journeys: the same build, started again with Google
+      # sign-in on (a test-only client and secret) and a database of its own
+      # (<db>_journeys), driven as signed-in users with no mocked APIs. About a
+      # minute; it runs before the main suite so that suite running out the
+      # job's time cannot keep it from reporting.
+      - name: Run learner and admin journeys
+        run: pnpm exec playwright test -c playwright.journeys.config.ts
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-journeys
+          path: playwright-report-journeys/
+          retention-days: 7
+
       - name: Run e2e tests
+        if: ${{ !cancelled() }}
         run: pnpm exec playwright test
 
       - uses: actions/upload-artifact@v7

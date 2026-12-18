@@ -14,12 +14,8 @@ describe('isPermanentTtsFailure', () => {
   });
 
   it('detects HTTP auth / payment statuses', () => {
-    expect(isPermanentTtsFailure(Object.assign(new Error('nope'), { statusCode: 401 }))).toBe(
-      true,
-    );
-    expect(isPermanentTtsFailure(Object.assign(new Error('nope'), { httpStatus: 402 }))).toBe(
-      true,
-    );
+    expect(isPermanentTtsFailure(Object.assign(new Error('nope'), { statusCode: 401 }))).toBe(true);
+    expect(isPermanentTtsFailure(Object.assign(new Error('nope'), { httpStatus: 402 }))).toBe(true);
     expect(isPermanentTtsFailure(Object.assign(new Error('nope'), { status: 403 }))).toBe(true);
   });
 
