@@ -6,12 +6,14 @@ import { useAssetUrl } from '@/lib/media/use-asset-url';
 import { cn } from '@/lib/utils';
 
 interface AvatarDisplayProps {
-  readonly src: string;
+  /** Stored characters can lack an avatar; missing shows the empty fallback. */
+  readonly src: string | null | undefined;
   readonly alt?: string;
   readonly className?: string;
 }
 
-export function AvatarDisplay({ src, alt, className }: AvatarDisplayProps) {
+export function AvatarDisplay({ src: rawSrc, alt, className }: AvatarDisplayProps) {
+  const src = rawSrc ?? '';
   const assetRef = mayNameAPoolAsset(src) ? src : undefined;
   const assetUrl = useAssetUrl(assetRef);
   const displaySrc = resolveAvatarImageSrc(src, assetUrl);

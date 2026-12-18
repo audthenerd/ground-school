@@ -552,8 +552,10 @@ export class MockGenerationRun {
           429,
         );
       }
+      // Defaults as lib/server/generation/run/input.ts applies them.
       this.input = {
         outlineReview: 'wait',
+        agents: { mode: 'auto' },
         ...(request.postDataJSON() as Record<string, unknown>),
       };
       this.started = true;

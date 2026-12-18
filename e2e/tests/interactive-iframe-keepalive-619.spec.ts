@@ -268,7 +268,7 @@ test.describe('#619 interactive iframe keep-alive', () => {
 
     // --- Trigger B: scene switch away and back (placeholder unmount/remount) ---
     await classroom.clickScene(1); // slide
-    await expect(page.getByRole('heading', { name: 'A slide' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'A slide', level: 1 })).toBeVisible();
     await expect(iframeEl).toBeHidden();
 
     await classroom.clickScene(0); // back to interactive

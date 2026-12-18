@@ -152,14 +152,25 @@ test.describe('Quiz content surface (#657)', () => {
       },
     ]);
 
-    // Deterministic AI grading for the short-answer question.
-    await page.route('**/api/quiz-grade', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ score: 1, comment: 'Well phrased.' }),
-      }),
-    );
+    // The server grades the submission. Choice questions are graded for real
+    // against the edited quiz; the short answer needs a model, which e2e has
+    // none of, so its result is replaced with a deterministic full mark.
+    await page.route('**/api/classroom/quiz-submit', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        earned: number;
+        total: number;
+        results: Array<{ questionId: string; earned: number; status: string }>;
+      };
+      if (!Array.isArray(body.results)) return route.fulfill({ response });
+      body.results = body.results.map((r) =>
+        r.questionId === 'q-short'
+          ? { ...r, correct: true, status: 'correct', earned: 1, aiComment: 'Well phrased.' }
+          : r,
+      );
+      body.earned = body.results.reduce((sum, r) => sum + r.earned, 0);
+      return route.fulfill({ response, json: body });
+    });
 
     const classroom = new ClassroomPage(page);
     await classroom.goto(STAGE);
