@@ -139,7 +139,12 @@ function classicScriptSyntaxError(source: string): string | null {
 function constAssignmentError(source: string): string | null {
   let ast: ReturnType<typeof parseAcorn>;
   try {
-    ast = parseAcorn(source, { ecmaVersion: 'latest', sourceType: 'script', locations: true, ranges: true });
+    ast = parseAcorn(source, {
+      ecmaVersion: 'latest',
+      sourceType: 'script',
+      locations: true,
+      ranges: true,
+    });
   } catch {
     // acorn is stricter than V8 about a few legacy constructs; the compile check already
     // passed, so an unparseable script is not evidence of a const write.
@@ -239,7 +244,10 @@ function findMisplacedSvgElement(
 ): DefaultTreeAdapterTypes.Element | null {
   for (const child of parent.childNodes) {
     if (!isElement(child)) continue;
-    if (child.namespaceURI === parse5Html.NS.HTML && SVG_ONLY_TAGS.has(child.tagName.toLowerCase())) {
+    if (
+      child.namespaceURI === parse5Html.NS.HTML &&
+      SVG_ONLY_TAGS.has(child.tagName.toLowerCase())
+    ) {
       return child;
     }
     const found = findMisplacedSvgElement(isTemplate(child) ? child.content : child);

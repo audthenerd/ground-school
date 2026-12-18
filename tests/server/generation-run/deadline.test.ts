@@ -54,6 +54,8 @@ describe('step deadlines', () => {
       },
     );
     expect(result).toBe('ok');
-    expect(causes).toEqual(['StepTimeoutError: step did not finish within 0.01 s']);
+    // The cause names the failure, then where it was thrown.
+    expect(causes).toHaveLength(1);
+    expect(causes[0]).toMatch(/^StepTimeoutError: step did not finish within 0\.01 s( @ .+)?$/);
   });
 });

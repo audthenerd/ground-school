@@ -36,6 +36,17 @@ vi.mock('@/lib/live-mode', () => ({ isLiveMode: false }));
 vi.mock('@/lib/persistence/server-provider', () => ({
   getServerPersistenceProvider: mocks.getServerPersistenceProvider,
 }));
+// Ground School's own database work on this route (the admin-edited prompt
+// cache and the learner prompt log) is not the whiteboard runtime this suite
+// wires: stub it so the persistence provider only sees runtime reads.
+vi.mock('@/lib/server/prompt-settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/server/prompt-settings')>()),
+  refreshGenerationSystemPromptCache: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/persistence/classroom-prompts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/persistence/classroom-prompts')>()),
+  appendClassroomPromptSafe: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));

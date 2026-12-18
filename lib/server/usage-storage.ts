@@ -187,9 +187,7 @@ export async function readUsageRecords(opts: ReadOptions = {}): Promise<UsageRec
   let files: string[];
   try {
     // See recordUsage: dynamic dir would make Turbopack trace the whole project.
-    files = (await fs.readdir(/* turbopackIgnore: true */ dir)).filter((f) =>
-      f.endsWith('.jsonl'),
-    );
+    files = (await fs.readdir(/* turbopackIgnore: true */ dir)).filter((f) => f.endsWith('.jsonl'));
   } catch {
     return [];
   }

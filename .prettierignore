@@ -29,3 +29,9 @@ out/
 
 # SVG arc helper (vendored declaration)
 lib/export/svg-arc-to-cubic-bezier.d.ts
+
+# Captured model output kept verbatim as validator input (it is not valid HTML on purpose)
+packages/@openmaic/generation/test/fixtures/interactive-validator/
+
+# Written by scripts/sync-question-bank.ts and scripts/classify-blooms.ts
+lib/ground-school/question-bank.json

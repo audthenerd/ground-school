@@ -20,10 +20,7 @@ export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
   if (!isServerPersistenceConfigured()) {
-    return NextResponse.json(
-      { available: false, stageId: null, releases: [] },
-      { status: 200 },
-    );
+    return NextResponse.json({ available: false, stageId: null, releases: [] }, { status: 200 });
   }
 
   return withRequestOwner(req, async (_principal, responseHeaders) => {

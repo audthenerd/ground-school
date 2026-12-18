@@ -28,12 +28,7 @@ export interface CandidateActivityLine {
   summary: string;
 }
 
-export type CandidateProgressPhase =
-  | 'preparing'
-  | 'outlining'
-  | 'agents'
-  | 'scenes'
-  | 'generating';
+export type CandidateProgressPhase = 'preparing' | 'outlining' | 'agents' | 'scenes' | 'generating';
 
 export function candidateProgressPhase(input: {
   runState: string | null;

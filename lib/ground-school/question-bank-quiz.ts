@@ -296,9 +296,7 @@ export function sampleBankItemsForQuiz(options: {
     const needed = Math.min(overflow, count - selected.length, orderedFill.length);
     selected.push(...orderedFill.slice(0, needed));
   } else if (overflow > 0 && selected.length < count && !allowOverflow) {
-    const allowed = new Set(
-      BLOOMS_LEVELS.filter((level) => (targets.get(level) ?? 0) > 0),
-    );
+    const allowed = new Set(BLOOMS_LEVELS.filter((level) => (targets.get(level) ?? 0) > 0));
     const fillPool: QuestionBankItem[] = [];
     for (const [level, items] of remaining) {
       if (level !== null && allowed.has(level)) fillPool.push(...items);

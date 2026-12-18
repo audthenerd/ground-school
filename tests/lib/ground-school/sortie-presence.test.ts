@@ -14,7 +14,6 @@ describe('sortie presence', () => {
     expect(isSortieRequirement('RSAF Commands')).toBe(false);
   });
 
-
   it('detects an in-progress sortie run by requirement', () => {
     expect(hasInProgressSortieRun([{ input: { requirement: SORTIE_REQUIREMENT } }])).toBe(true);
     expect(hasInProgressSortieRun([{ input: { requirement: 'other topic' } }])).toBe(false);
