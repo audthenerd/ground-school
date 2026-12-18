@@ -342,11 +342,7 @@ export class MockApi {
           errorMessage: null,
           errorStep: null,
         };
-        candidates = [
-          ...candidates.slice(0, index),
-          resumed,
-          ...candidates.slice(index + 1),
-        ];
+        candidates = [...candidates.slice(0, index), resumed, ...candidates.slice(index + 1)];
         return route.fulfill({ json: { ok: true, candidate: resumed } });
       }
       const deleteMatch = path.match(
@@ -556,8 +552,10 @@ export class MockGenerationRun {
           429,
         );
       }
+      // Defaults as lib/server/generation/run/input.ts applies them.
       this.input = {
         outlineReview: 'wait',
+        agents: { mode: 'auto' },
         ...(request.postDataJSON() as Record<string, unknown>),
       };
       this.started = true;

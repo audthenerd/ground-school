@@ -36,9 +36,6 @@ import { adapterOptions, type MediaConnection } from '@/lib/server/model-config/
 
 import { StepRefusal, type StepContext } from './context';
 
-const MERALION_TTS_PROVIDER_ID = 'meralion-tts' as const;
-const ELEVENLABS_TTS_FALLBACK_ID = 'elevenlabs-tts' as const;
-
 export interface NarrationInput {
   text: string;
   /** The audio's id, for the log. */
@@ -191,12 +188,12 @@ export async function synthesizeNarration(
     });
     return { audio, format, providerId: ttsProviderId, modelId: config.modelId };
   } catch (error) {
-    if (ctx.signal?.aborted || !isMeralionFailoverError(error)) throw error;
-    const fallback = elevenLabsFallbackConfig(ttsProviderId, requestedSpeed, ctx.signal);
+    if (ctx.signal?.aborted || !isTtsFailoverError(error)) throw error;
+    const fallback = serverFailoverConfig(ttsProviderId, requestedSpeed, ctx.signal);
     if (!fallback) throw error;
 
     ctx.log.warn(
-      `MERaLiON TTS failed; falling back to ElevenLabs: ${
+      `${providerName(ttsProviderId)} failed; falling back to ${providerName(fallback.providerId)}: ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
@@ -204,49 +201,55 @@ export async function synthesizeNarration(
     void recordGenerationUsage({
       kind: 'tts',
       unit: 'character',
-      providerId: ELEVENLABS_TTS_FALLBACK_ID,
+      providerId: fallback.providerId,
       modelId: fallback.modelId,
       quantity: text.length,
     });
     return {
       audio,
       format,
-      providerId: ELEVENLABS_TTS_FALLBACK_ID,
+      providerId: fallback.providerId,
       modelId: fallback.modelId,
     };
   }
 }
 
-/** Failures from MERaLiON that should try ElevenLabs (not cancel / step refusals). */
-export function isMeralionFailoverError(error: unknown): boolean {
+/** Failures that should try the provider's server failover (not cancels or step refusals). */
+export function isTtsFailoverError(error: unknown): boolean {
   if (error instanceof StepRefusal) return false;
   if (error instanceof TTSRequestTimeoutError) return true;
   return error instanceof Error || typeof error === 'string';
 }
 
+function providerName(providerId: string): string {
+  return TTS_PROVIDERS[providerId as keyof typeof TTS_PROVIDERS]?.name ?? providerId;
+}
+
 /**
- * ElevenLabs config for a MERaLiON primary failure, or null when failover is
- * unavailable (wrong primary, disabled, or unkeyed).
+ * The config for the primary provider's declared server failover
+ * (`serverFailoverProviderId` in the TTS catalog), with its default voice, or
+ * null when the primary declares none or the failover is disabled or unkeyed.
  */
-function elevenLabsFallbackConfig(
+function serverFailoverConfig(
   primaryProviderId: string,
   speed: number,
   signal?: AbortSignal,
 ): TTSModelConfig | null {
-  if (primaryProviderId !== MERALION_TTS_PROVIDER_ID) return null;
-  if (isServerTTSProviderDisabled(ELEVENLABS_TTS_FALLBACK_ID)) return null;
-  if (!isServerConfiguredProvider('tts', ELEVENLABS_TTS_FALLBACK_ID)) return null;
-  const apiKey = resolveTTSApiKey(ELEVENLABS_TTS_FALLBACK_ID);
+  const failoverId =
+    TTS_PROVIDERS[primaryProviderId as keyof typeof TTS_PROVIDERS]?.serverFailoverProviderId;
+  if (!failoverId) return null;
+  if (isServerTTSProviderDisabled(failoverId)) return null;
+  if (!isServerConfiguredProvider('tts', failoverId)) return null;
+  const apiKey = resolveTTSApiKey(failoverId);
   if (!apiKey) return null;
 
-  const voice = DEFAULT_TTS_VOICES[ELEVENLABS_TTS_FALLBACK_ID];
   return {
-    providerId: ELEVENLABS_TTS_FALLBACK_ID,
-    modelId: DEFAULT_TTS_MODELS[ELEVENLABS_TTS_FALLBACK_ID],
-    voice,
+    providerId: failoverId,
+    modelId: DEFAULT_TTS_MODELS[failoverId as keyof typeof DEFAULT_TTS_MODELS],
+    voice: DEFAULT_TTS_VOICES[failoverId as keyof typeof DEFAULT_TTS_VOICES],
     speed: Math.min(1.2, Math.max(0.7, speed)),
     apiKey,
-    baseUrl: resolveTTSBaseUrl(ELEVENLABS_TTS_FALLBACK_ID),
+    baseUrl: resolveTTSBaseUrl(failoverId),
     publicOnly: false,
     managed: true,
     signal,

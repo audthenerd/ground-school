@@ -171,7 +171,10 @@ describe('a slide leases only what the pool could hold', () => {
 // is checked statically.
 describe('every lease and probe entry point carries the guard', () => {
   const GUARDED = [
+    // Agent avatars may be stored images (asset ids) or emoji/URLs.
+    'components/agent/agent-avatar.tsx',
     'components/slide-renderer/use-resolved-slide.ts',
+    'components/ui/avatar-display.tsx',
     'lib/media/resolve-audio-bytes.ts',
     'lib/media/resolve-media-ref.ts',
     'lib/media/resolve-stored-bytes.ts',

@@ -50,6 +50,25 @@ describe('embedded persistence route', () => {
       ...(await importOriginal<object>()),
       ensureOwnerAgentSchema: vi.fn().mockResolvedValue(undefined),
     }));
+    // Ground School's stores, ensured by the same provider bootstrap.
+    for (const [module, ensure] of [
+      ['@/lib/persistence/curriculum', 'ensureCurriculumSchema'],
+      ['@/lib/persistence/classroom-flashcards', 'ensureClassroomFlashcardSchema'],
+      ['@/lib/persistence/classroom-prompts', 'ensureClassroomPromptsSchema'],
+      ['@/lib/persistence/classroom-scene-visits', 'ensureClassroomSceneVisitsSchema'],
+      ['@/lib/persistence/classroom-quiz-scores', 'ensureClassroomQuizScoresSchema'],
+      [
+        '@/lib/persistence/classroom-email-notifications',
+        'ensureClassroomEmailNotificationsSchema',
+      ],
+      ['@/lib/persistence/quiz-pass-settings', 'ensureQuizPassSettingsSchema'],
+      ['@/lib/persistence/prompt-settings', 'ensurePromptSettingsSchema'],
+    ] as const) {
+      vi.doMock(module, async (importOriginal) => ({
+        ...(await importOriginal<object>()),
+        [ensure]: vi.fn().mockResolvedValue(undefined),
+      }));
+    }
   });
 
   it('returns a clear 404 when DATABASE_URL is unset', async () => {

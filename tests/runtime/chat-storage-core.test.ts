@@ -298,12 +298,14 @@ describe('Ask Wingman persistence', () => {
       {
         id: `${BASE_RUNTIME_ID}:message:message-1:1200`,
         sessionId: BASE_RUNTIME_ID,
+        seq: 1,
         createdAt: '1970-01-01T00:00:01.200Z',
         payload: messagePayload(chat),
       },
       {
         id: `${BASE_RUNTIME_ID}:state:1200`,
         sessionId: BASE_RUNTIME_ID,
+        seq: 2,
         createdAt: '1970-01-01T00:00:01.200Z',
         payload: buildStatePayload(chat),
       },

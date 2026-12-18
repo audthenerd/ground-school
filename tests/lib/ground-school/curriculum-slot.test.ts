@@ -19,4 +19,3 @@ describe('curriculum slot', () => {
     expect(SORTIE_REQUIREMENT).toContain('questionCount: 20');
   });
 });
-

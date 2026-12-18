@@ -89,7 +89,7 @@ test.describe('Classroom Interaction', () => {
     await classroom.clickScene(1);
 
     // Verify second scene is now active — heading in the top bar shows the current scene name
-    await expect(page.getByRole('heading', { name: '光反应' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '光反应', level: 1 })).toBeVisible();
   });
 
   test('keeps body spacing stable for header menus and settings modal', async ({ page }) => {

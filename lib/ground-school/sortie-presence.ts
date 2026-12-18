@@ -27,9 +27,7 @@ export function isSortieRequirement(requirement: string): boolean {
 /** Recover L1/L2/L3 from a sortie requirement string (defaults to L1). */
 export function assessmentLevelFromRequirement(requirement: string): AssessmentLevel {
   if (!isSortieRequirement(requirement)) return 'L1';
-  const match = requirement.match(
-    new RegExp(`${SORTIE_ASSESSMENT_LEVEL_PREFIX}\\s*(L[123])`),
-  );
+  const match = requirement.match(new RegExp(`${SORTIE_ASSESSMENT_LEVEL_PREFIX}\\s*(L[123])`));
   if (match?.[1] && isAssessmentLevel(match[1])) return match[1];
   // Legacy L1 requirement without an embedded level tag.
   return parseAssessmentLevel('L1');

@@ -14,12 +14,12 @@ describe('candidateProgressPhase', () => {
     expect(
       candidateProgressPhase({ runState: 'preparing', step: 'research', scenesTotal: 0 }),
     ).toBe('preparing');
-    expect(
-      candidateProgressPhase({ runState: 'outlining', step: 'outline', scenesTotal: 0 }),
-    ).toBe('outlining');
-    expect(
-      candidateProgressPhase({ runState: 'generating', step: 'agents', scenesTotal: 8 }),
-    ).toBe('agents');
+    expect(candidateProgressPhase({ runState: 'outlining', step: 'outline', scenesTotal: 0 })).toBe(
+      'outlining',
+    );
+    expect(candidateProgressPhase({ runState: 'generating', step: 'agents', scenesTotal: 8 })).toBe(
+      'agents',
+    );
     expect(
       candidateProgressPhase({
         runState: 'generating',

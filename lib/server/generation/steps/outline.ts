@@ -812,9 +812,7 @@ async function streamOutlines(
     : null;
   const outlines = sortieLevel ? normalizeSortieOutlines(uniquified, sortieLevel) : uniquified;
   if (sortieLevel) {
-    log.info(
-      `Sortie ${sortieLevel} outline normalized to ${outlines.length} scenes`,
-    );
+    log.info(`Sortie ${sortieLevel} outline normalized to ${outlines.length} scenes`);
   }
 
   return {

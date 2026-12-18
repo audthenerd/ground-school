@@ -62,7 +62,8 @@ export function buildQuizReminderEmail(input: QuizReminderEmailInput): QuizRemin
       : paragraphHtml(escapeHtml(remainingLine));
 
   const html = renderEmailShell({
-    preheader: unfinished && count > 0 ? `Still to complete: ${remaining.join(', ')}` : remainingLine,
+    preheader:
+      unfinished && count > 0 ? `Still to complete: ${remaining.join(', ')}` : remainingLine,
     badge: unfinished
       ? {
           label: count > 0 ? `${count} quiz${count === 1 ? '' : 'zes'} to go` : 'Quizzes pending',

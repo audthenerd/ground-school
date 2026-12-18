@@ -230,7 +230,9 @@ export function CharacterVoicePicker({
         </div>
         <div className="max-h-72 overflow-y-auto py-1">
           {visibleProviderGroups.length === 0 ? (
-            <p className="px-3 py-4 text-xs text-muted-foreground">{t('agentBar.noMatchingVoices')}</p>
+            <p className="px-3 py-4 text-xs text-muted-foreground">
+              {t('agentBar.noMatchingVoices')}
+            </p>
           ) : (
             visibleProviderGroups.map(({ provider, groups }) => (
               <div key={provider.providerId} className="px-1 py-1">

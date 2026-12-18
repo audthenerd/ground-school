@@ -525,7 +525,9 @@ export default function AdminCurriculumPage() {
             <div className="mt-3 text-2xl font-semibold tracking-tight">
               {selectedCandidates.length}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground/80">{readyCandidates.length} ready for review</p>
+            <p className="mt-1 text-xs text-muted-foreground/80">
+              {readyCandidates.length} ready for review
+            </p>
           </div>
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
@@ -573,63 +575,65 @@ export default function AdminCurriculumPage() {
               {!liveRelease ? (
                 <div className="rounded-xl border border-dashed border-border bg-muted/60 px-4 py-7 text-center">
                   <FileText className="mx-auto size-5 text-muted-foreground/80" />
-                  <p className="mt-2 text-sm font-medium text-foreground/80">{t('admin.noRelease')}</p>
+                  <p className="mt-2 text-sm font-medium text-foreground/80">
+                    {t('admin.noRelease')}
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground/80">
                     Approve a ready candidate to publish it here.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                <div className="flex flex-col gap-4 rounded-xl border border-primary/15 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="truncate font-mono text-xs font-semibold text-primary">
-                      {liveRelease.stageId}
+                  <div className="flex flex-col gap-4 rounded-xl border border-primary/15 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-xs font-semibold text-primary">
+                        {liveRelease.stageId}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Clock3 className="size-3.5" />
+                        Approved {new Date(liveRelease.approvedAt).toLocaleString()}
+                      </div>
                     </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Clock3 className="size-3.5" />
-                      Approved {new Date(liveRelease.approvedAt).toLocaleString()}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Link
+                        href={classroomPreviewHref(liveRelease.stageId)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
+                      >
+                        {t('admin.preview')}
+                        <ExternalLink className="size-3.5" />
+                      </Link>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Link
+                            href={`/admin/characters?candidateId=${encodeURIComponent(liveRelease.candidateId)}`}
+                            data-testid="admin-regenerate-characters-live"
+                            title={t('admin.manageCharactersHint')}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
+                          >
+                            <UserRound className="size-3.5" />
+                            {t('admin.manageCharacters')}
+                          </Link>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" sideOffset={6} className="max-w-xs text-left">
+                          {t('admin.manageCharactersHint')}
+                        </TooltipContent>
+                      </Tooltip>
+                      <button
+                        type="button"
+                        data-testid="admin-delete-live"
+                        onClick={() => void removeCandidate(liveRelease.candidateId, true)}
+                        disabled={deletingId === liveRelease.candidateId}
+                        className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-card text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                        aria-label={t('admin.delete')}
+                      >
+                        {deletingId === liveRelease.candidateId ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="size-4" />
+                        )}
+                      </button>
                     </div>
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <Link
-                      href={classroomPreviewHref(liveRelease.stageId)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
-                    >
-                      {t('admin.preview')}
-                      <ExternalLink className="size-3.5" />
-                    </Link>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Link
-                          href={`/admin/characters?candidateId=${encodeURIComponent(liveRelease.candidateId)}`}
-                          data-testid="admin-regenerate-characters-live"
-                          title={t('admin.manageCharactersHint')}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/20 bg-card px-3 text-xs font-semibold text-primary transition hover:bg-accent"
-                        >
-                          <UserRound className="size-3.5" />
-                          {t('admin.manageCharacters')}
-                        </Link>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom" sideOffset={6} className="max-w-xs text-left">
-                        {t('admin.manageCharactersHint')}
-                      </TooltipContent>
-                    </Tooltip>
-                    <button
-                      type="button"
-                      data-testid="admin-delete-live"
-                      onClick={() => void removeCandidate(liveRelease.candidateId, true)}
-                      disabled={deletingId === liveRelease.candidateId}
-                      className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-card text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                      aria-label={t('admin.delete')}
-                    >
-                      {deletingId === liveRelease.candidateId ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Trash2 className="size-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
                 </div>
               )}
             </section>
@@ -736,7 +740,8 @@ export default function AdminCurriculumPage() {
                                   candidate.status === 'ready' && 'bg-emerald-50 text-emerald-700',
                                   candidate.status === 'generating' && 'bg-amber-50 text-amber-700',
                                   candidate.status === 'failed' && 'bg-red-50 text-red-700',
-                                  candidate.status === 'superseded' && 'bg-muted text-muted-foreground',
+                                  candidate.status === 'superseded' &&
+                                    'bg-muted text-muted-foreground',
                                 )}
                               >
                                 {statusLabel(candidate.status)}
@@ -752,7 +757,9 @@ export default function AdminCurriculumPage() {
                             {candidate.label ?? candidate.id.slice(0, 8)}
                           </h4>
                           {candidate.outlineTitle ? (
-                            <p className="mt-1 text-sm text-muted-foreground">{candidate.outlineTitle}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              {candidate.outlineTitle}
+                            </p>
                           ) : null}
                           {isGenerating ? (
                             <div
@@ -844,7 +851,9 @@ export default function AdminCurriculumPage() {
                                           <span className="shrink-0 tabular-nums text-muted-foreground/80">
                                             {new Date(line.ts).toLocaleTimeString()}
                                           </span>
-                                          <span className="min-w-0 break-words">{line.summary}</span>
+                                          <span className="min-w-0 break-words">
+                                            {line.summary}
+                                          </span>
                                         </li>
                                       ))}
                                     </ul>
@@ -983,7 +992,9 @@ export default function AdminCurriculumPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold">Question coverage</h3>
-                  <p className="mt-1 text-xs text-muted-foreground/80">Readiness by assessment level</p>
+                  <p className="mt-1 text-xs text-muted-foreground/80">
+                    Readiness by assessment level
+                  </p>
                 </div>
                 <BookOpen className="size-4 text-primary" />
               </div>

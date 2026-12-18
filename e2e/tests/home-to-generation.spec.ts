@@ -86,10 +86,11 @@ test.describe('Home → Classroom', () => {
     await expect(home.enterButton).toBeEnabled();
 
     await home.openClassroom();
-    await expect(page).toHaveURL((url) =>
-      url.pathname === '/classroom/' + stageId &&
-      url.searchParams.get('from') === 'curriculum-release' &&
-      url.searchParams.get('level') === 'L1',
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/classroom/' + stageId &&
+        url.searchParams.get('from') === 'curriculum-release' &&
+        url.searchParams.get('level') === 'L1',
     );
   });
 

@@ -91,7 +91,10 @@ describe('computeLearnerProgress', () => {
   it('ignores visits and quiz results for scenes no longer in the classroom', () => {
     const progress = computeLearnerProgress({
       scenes,
-      visits: [visit('u1', 'deleted', '2026-01-01T11:00:00Z'), visit('u1', 's1', '2026-01-01T10:00:00Z')],
+      visits: [
+        visit('u1', 'deleted', '2026-01-01T11:00:00Z'),
+        visit('u1', 's1', '2026-01-01T10:00:00Z'),
+      ],
       quizResults: [result('u1', 'deleted-quiz')],
     });
     expect(progress.scenesVisited).toBe(1);
@@ -104,7 +107,10 @@ describe('buildSceneProgress', () => {
   it('builds an ordered checklist with quiz completion details', () => {
     const rows = buildSceneProgress({
       scenes,
-      visits: [visit('u1', 's1', '2026-01-01T10:00:00Z'), visit('u1', 's2', '2026-01-01T10:05:00Z')],
+      visits: [
+        visit('u1', 's1', '2026-01-01T10:00:00Z'),
+        visit('u1', 's2', '2026-01-01T10:05:00Z'),
+      ],
       quizResults: [result('u1', 's2', 3)],
     });
     expect(rows.map((r) => r.index)).toEqual([1, 2, 3, 4]);
@@ -126,7 +132,10 @@ describe('computeProgressByOwner', () => {
   it('groups by owner', () => {
     const map = computeProgressByOwner({
       scenes,
-      visits: [visit('u1', 's1', '2026-01-01T10:00:00Z'), visit('u2', 's1', '2026-01-01T10:00:00Z')],
+      visits: [
+        visit('u1', 's1', '2026-01-01T10:00:00Z'),
+        visit('u2', 's1', '2026-01-01T10:00:00Z'),
+      ],
       quizResults: [result('u2', 's2')],
     });
     expect([...map.keys()].sort()).toEqual(['u1', 'u2']);

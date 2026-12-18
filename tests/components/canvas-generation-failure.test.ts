@@ -30,6 +30,8 @@ const pending: ComponentProps<typeof CanvasArea> = {
   whiteboardOpen: false,
   hideToolbar: true,
   isPendingScene: true,
+  // The pending slot is a scene still being generated, not the Course complete page.
+  isGeneratingPending: true,
   onPrevSlide: () => {},
   onNextSlide: () => {},
   onPlayPause: () => {},

@@ -103,7 +103,8 @@ const L3_PROBES: readonly ProbeTemplate[] = [
     bloomsLevel: 'evaluate',
     title: 'Critique probe',
     stem: 'Where is the current ops flow wrong, and what would you change in the doctrine?',
-    goodLooksLike: 'Defensible judgement: pinpoints a real flow failure and a doctrine-level change.',
+    goodLooksLike:
+      'Defensible judgement: pinpoints a real flow failure and a doctrine-level change.',
     notesForAssessor: 'Operational empathy (E) — Evaluate.',
   },
   {
@@ -120,8 +121,7 @@ const L3_PROBES: readonly ProbeTemplate[] = [
     bloomsLevel: 'create',
     title: 'Adoption probe',
     stem: 'What did the route produce, and would the unit adopt it? On what evidence?',
-    goodLooksLike:
-      'Judges the outcome by adoption, not by cleverness of the design alone.',
+    goodLooksLike: 'Judges the outcome by adoption, not by cleverness of the design alone.',
     notesForAssessor: 'Innovation & design (I) — Create.',
   },
 ];

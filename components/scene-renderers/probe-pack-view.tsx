@@ -151,7 +151,9 @@ export function ProbePackView({ content, sceneId, stageId }: ProbePackViewProps)
                   <span className="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
                     {probe.dimension}
                   </span>
-                  <h3 className="font-semibold text-slate-900 dark:text-slate-100">{probe.title}</h3>
+                  <h3 className="font-semibold text-slate-900 dark:text-slate-100">
+                    {probe.title}
+                  </h3>
                   <span className="text-xs text-slate-400">
                     {DIMENSION_LABEL[probe.dimension]}
                     {probe.bloomsLevel ? ` · ${probe.bloomsLevel}` : ''}
