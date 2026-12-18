@@ -27,6 +27,8 @@ interface FlashcardsSectionProps {
   readonly generationComplete?: boolean;
   readonly onBackToLesson: () => void;
   readonly onOpenSourceSlide?: (slideId: string) => void;
+  /** Whether a card's source slide still exists (a stored deck can outlive an edited slide). */
+  readonly hasSourceSlide?: (slideId: string) => boolean;
 }
 
 export function FlashcardsSection({
@@ -35,6 +37,7 @@ export function FlashcardsSection({
   generationComplete,
   onBackToLesson,
   onOpenSourceSlide,
+  hasSourceSlide,
 }: FlashcardsSectionProps) {
   const [deck, setDeck] = useState<readonly Flashcard[]>([]);
   const [round, setRound] = useState<readonly Flashcard[]>([]);
@@ -246,7 +249,7 @@ export function FlashcardsSection({
                   {card.slideSource ? (
                     <div className="grid gap-2">
                       <p className="text-sm text-muted-foreground">{card.slideSource.excerpt}</p>
-                      {onOpenSourceSlide && (
+                      {onOpenSourceSlide && (hasSourceSlide?.(card.sourceId) ?? true) && (
                         <Button
                           variant="link"
                           className="justify-self-start px-0"
