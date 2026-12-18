@@ -3,8 +3,6 @@
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BriefingFrame, BriefingSlide, readBriefing } from './briefing-slide';
-import { useCanvasStore } from '@/lib/store';
-
 import { cn } from '@/lib/utils';
 import { SceneRenderer } from '@/components/stage/scene-renderer';
 import { SceneProvider } from '@/lib/contexts/scene-context';
@@ -80,16 +78,11 @@ export function CanvasArea({
   const { t } = useI18n();
   const inWorkbenchPanel = useInWorkbenchPanel();
   const showControls = mode === 'playback' && !whiteboardOpen;
-  const laser = useCanvasStore.use.laserElementId();
-  const spotlight = useCanvasStore.use.spotlightElementId();
-  const highlights = useCanvasStore.use.highlightedElementIds();
-  const zoom = useCanvasStore.use.zoomTarget();
   const slidePlayback = showControls && currentScene?.type === 'slide';
   const parsed = useMemo(() => readBriefing(currentScene), [currentScene]);
-  const briefing =
-    slidePlayback && !elementPickActive && !laser && !spotlight && !highlights.length && !zoom
-      ? parsed
-      : undefined;
+  // Cue overlays target the original canvas, which this briefing layout replaces.
+  // Keep the briefing body on during narration instead of swapping to that canvas.
+  const briefing = slidePlayback && !elementPickActive ? parsed : undefined;
 
   const showPlayHint =
     showControls &&

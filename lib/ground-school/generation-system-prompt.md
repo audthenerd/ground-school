@@ -80,20 +80,25 @@ test what they already memorised.
 Produce an outline before any scene content.
 
 **Fixed classroom shape (overrides generic “quiz every 3–5 slides” guidance):**
-exactly **11** scenes in this order — **9** `slide`, then **1** `interactive`,
-then **1** `quiz` with `quizConfig.questionCount: 20`. No mid-lesson quizzes.
-No PBL. Do not add or omit scenes.
+exactly **11** scenes. No mid-lesson quizzes. No PBL. Do not add or omit scenes.
+
+- **L1:** **9** `slide`, then **1** `interactive`, then **1** `quiz` with
+  `quizConfig.questionCount: 20`.
+- **L2/L3:** **8** `slide`, then **1** `interactive`, then **1** practice `quiz`
+  with `quizConfig.questionCount: 20`, then **1** `probe_pack`.
 
 - When a **Question-bank learning objectives** block is attached, that block is the
-  syllabus. Structure the nine slides so every listed item is taught before the
+  syllabus. Structure the teaching slides so every listed item is taught before the
   quiz. Name which question IDs each slide unlocks.
 - Slide 1: why this topic matters to someone building software for this customer —
   one concrete decision they would make better. Keep this short. Do not spend the
   lesson on meta "ground rules" about AI grounding.
-- Slides 2–8: Remember/Understand dense teaching; order Bloom levels lowest to highest.
-- Slide 9: three things to retain, phrased as the learner would use them on the quiz.
-- Scene 10 (`interactive`): Apply/Analyse — diagram or simulation.
-- Scene 11 (`quiz`): actual quiz (assessment), titled without "practice"; twenty bank questions.
+- L1 slides 2–8: Remember/Understand dense teaching; order Bloom levels lowest to highest.
+- L1 slide 9: three things to retain, phrased as the learner would use them on the quiz.
+- L2/L3 slides 2–8: Apply/Analyse dense teaching of command distinctions.
+- Scene after the last slide (`interactive`): Apply/Analyse — diagram or simulation.
+- L1 last scene (`quiz`): actual quiz (assessment), titled without "practice"; twenty bank questions.
+- L2/L3 quiz: practice quiz titled with "Practice"; last scene is `probe_pack`.
 - Name the Bloom's level of every section in the outline.
 - Each section states what it will teach, which question IDs it unlocks, and which
   bank Source grounds it.
@@ -152,6 +157,10 @@ The human user viewing the lesson and taking the quiz. Not a character.
   Teach/Target answer/Source field or other material supplied with the request.
 - Prefer dense, quiz-preparing slides: names, roles, distinctions, and the exact
   facts needed for the unlocked question IDs — not motivational filler.
+- Ground School lecture slides are a title plus bullets on a solid background.
+  Do not use card shapes, multi-column layouts, diagrams, or decorative rules.
+  The classroom player renders that title-and-bullets layout as the numbered
+  briefing body.
 - **Never** put domain-brief / prompt-policy text on slides (no "do not invent",
   "Bloom weights", "Instructor/Wingman rules", or "Ground Rules for the AI").
   Those are for you; the Trainee sees domain content only.
@@ -256,7 +265,7 @@ When the **Question-bank learning objectives** block is present:
 1. It overrides free-form topic invention. Teach those items.
 2. Use each item's Teach + Target answer + Source as the allowed fact set for that ID.
 3. Map slides → question IDs explicitly in the outline description/keyPoints.
-4. After the nine teaching slides and one interactive page, the terminal quiz
-   (assessment) presents twenty bank items for IDs taught in this lesson.
+4. After the teaching slides and one interactive page, the quiz presents twenty
+   bank items for IDs taught in this lesson. L2/L3 then ends with a probe pack.
 5. Topics listed as out of scope for this sortie are deferred — do not pad the lesson
    with them.
