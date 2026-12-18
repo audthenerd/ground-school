@@ -6,6 +6,10 @@
  * MERaLiON quota or rate limit, say) and keeps going, and playback then reads
  * that line in the browser's own voice without telling anyone. The audit is
  * how an admin (or a script, or a test) sees that before learners hear it.
+ *
+ * Lines voiced since generation started recording it also name the provider
+ * that voiced them (`audioProvider`), so the audit can tell a classroom whose
+ * later slides fell back from MERaLiON to ElevenLabs's default voice.
  */
 
 /** What the asset store says about one stored clip. */
@@ -27,6 +31,8 @@ export interface NarrationSlideAudit {
   missingClips: number;
   /** Lines learners hear in the browser voice: no clip, or a missing one. */
   silentLines: number;
+  /** Lines with audio, by the provider that voiced them (when it was recorded). */
+  providers: Record<string, number>;
 }
 
 export interface NarrationAudit {
@@ -39,6 +45,12 @@ export interface NarrationAudit {
   silentSlides: number[];
   /** Whether clips were checked against the asset store, not only the document. */
   clipsChecked: boolean;
+  /** Lines with audio, by the provider that voiced them (when it was recorded). */
+  providers: Record<string, number>;
+  /** The provider that voiced the most lines (ties: the earliest), or null when none was recorded. */
+  mainProvider: string | null;
+  /** Slides with a line voiced by another provider than `mainProvider`, 1-based. */
+  otherVoiceSlides: number[];
 }
 
 interface SceneLike {
@@ -52,6 +64,7 @@ interface SpeechLike {
   type?: unknown;
   text?: unknown;
   audioId?: unknown;
+  audioProvider?: unknown;
 }
 
 /** The speech lines of a scene that playback narrates (text, not blank). */
@@ -85,13 +98,22 @@ export async function auditNarration(
   const slides: NarrationSlideAudit[] = [];
   for (const [index, scene] of ordered.entries()) {
     const lines = narratedLines(scene);
-    const audioIds = lines
-      .map((line) => line.audioId)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const voiced = lines.filter(
+      (line): line is SpeechLike & { audioId: string } =>
+        typeof line.audioId === 'string' && line.audioId.length > 0,
+    );
+    const audioIds = voiced.map((line) => line.audioId);
     let missingClips = 0;
+    let playable = voiced;
     if (checkClip) {
       const checks = await Promise.all(audioIds.map((id) => checkClip(id)));
       missingClips = checks.filter((check) => check !== 'present').length;
+      playable = voiced.filter((_, i) => checks[i] === 'present');
+    }
+    const providers: Record<string, number> = {};
+    for (const line of playable) {
+      if (typeof line.audioProvider !== 'string' || !line.audioProvider) continue;
+      providers[line.audioProvider] = (providers[line.audioProvider] ?? 0) + 1;
     }
     slides.push({
       slide: index + 1,
@@ -101,8 +123,22 @@ export async function auditNarration(
       withAudio: audioIds.length,
       missingClips,
       silentLines: lines.length - audioIds.length + missingClips,
+      providers,
     });
   }
+  const providers: Record<string, number> = {};
+  for (const slide of slides) {
+    for (const [id, count] of Object.entries(slide.providers)) {
+      providers[id] = (providers[id] ?? 0) + count;
+    }
+  }
+  // Most lines wins; a tie goes to the provider of the earliest voiced line,
+  // the one generation started with before any fallback took over.
+  const firstSeen = Object.keys(providers);
+  const mainProvider =
+    [...firstSeen].sort(
+      (a, b) => providers[b] - providers[a] || firstSeen.indexOf(a) - firstSeen.indexOf(b),
+    )[0] ?? null;
   const narrationLines = slides.reduce((sum, s) => sum + s.narrationLines, 0);
   const silentLines = slides.reduce((sum, s) => sum + s.silentLines, 0);
   return {
@@ -113,6 +149,11 @@ export async function auditNarration(
     silentLines,
     silentSlides: slides.filter((s) => s.silentLines > 0).map((s) => s.slide),
     clipsChecked: !!checkClip,
+    providers,
+    mainProvider,
+    otherVoiceSlides: slides
+      .filter((s) => Object.keys(s.providers).some((id) => id !== mainProvider))
+      .map((s) => s.slide),
   };
 }
 
@@ -149,5 +190,53 @@ export function describeNarrationGaps(audit: NarrationAudit): string | null {
   return (
     `${where}: ${audit.silentLines} of ${audit.narrationLines} narration lines have no audio, ` +
     `so learners hear the browser's voice there. Use Manage characters & voices → Regenerate lesson audio before approving.`
+  );
+}
+
+const PROVIDER_NAMES: Record<string, string> = {
+  'meralion-tts': 'MERaLiON',
+  'elevenlabs-tts': 'ElevenLabs',
+  'openai-tts': 'OpenAI',
+  'azure-tts': 'Azure',
+  'browser-native-tts': 'the browser',
+};
+
+/** A provider id as an admin reads it: `meralion-tts` → `MERaLiON`. */
+export function providerName(providerId: string): string {
+  return PROVIDER_NAMES[providerId] ?? providerId;
+}
+
+function providerCounts(audit: NarrationAudit): string {
+  return Object.entries(audit.providers)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([id, count]) => `${count} ${providerName(id)}`)
+    .join(', ');
+}
+
+/**
+ * A few words for a candidate card when more than one provider voiced the
+ * classroom (a MERaLiON failure the run covered with ElevenLabs, say), or null.
+ */
+export function summarizeNarrationVoices(audit: NarrationAudit): string | null {
+  if (audit.otherVoiceSlides.length === 0) return null;
+  const where =
+    audit.otherVoiceSlides.length === 1
+      ? `slide ${audit.otherVoiceSlides[0]}`
+      : `slides ${formatSlideRanges(audit.otherVoiceSlides)}`;
+  return `Mixed voices: ${providerCounts(audit)} (another voice on ${where})`;
+}
+
+/** One sentence for an admin when more than one provider voiced the classroom, or null. */
+export function describeNarrationVoices(audit: NarrationAudit): string | null {
+  if (audit.otherVoiceSlides.length === 0 || !audit.mainProvider) return null;
+  const where =
+    audit.otherVoiceSlides.length === 1
+      ? `Slide ${audit.otherVoiceSlides[0]}`
+      : `Slides ${formatSlideRanges(audit.otherVoiceSlides)}`;
+  return (
+    `${where} ${audit.otherVoiceSlides.length === 1 ? 'has' : 'have'} lines voiced by another provider than ${providerName(audit.mainProvider)} ` +
+    `(${providerCounts(audit)}), usually because ${providerName(audit.mainProvider)} failed ` +
+    `during generation and a fallback voice took over, so the narrator's voice changes there. ` +
+    `Use Manage characters & voices → Regenerate lesson audio to voice them consistently.`
   );
 }

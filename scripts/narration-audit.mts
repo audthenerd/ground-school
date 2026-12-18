@@ -7,6 +7,9 @@
  *   pnpm audit:narration                   # every live classroom release
  *   pnpm audit:narration <id> [<id> ...]   # classroom (stage) ids or curriculum candidate ids
  *
+ * The voicedBy column names the provider of each slide's clips where generation
+ * recorded it (blank for clips voiced before it did).
+ *
  * Exits 1 when any narration line has no audio, so a script or CI step can
  * gate on it. Read-only.
  *
@@ -24,9 +27,8 @@ import pg from 'pg';
 type AuditModule = typeof import('../lib/ground-school/narration-audit');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { auditNarration, describeNarrationGaps } = (await import(
-  path.join(here, '../lib/ground-school/narration-audit.ts')
-)) as AuditModule;
+const { auditNarration, describeNarrationGaps, describeNarrationVoices, providerName } =
+  (await import(path.join(here, '../lib/ground-school/narration-audit.ts'))) as AuditModule;
 
 /** The asset partitions a course's clips live in (`assetReferencePrincipalsForOwner`). */
 function clipPrincipals(ownerId: string): string[] {
@@ -121,12 +123,18 @@ async function main(): Promise<number> {
           withAudio: slide.withAudio,
           missingClips: slide.missingClips,
           silentLines: slide.silentLines,
+          voicedBy:
+            Object.entries(slide.providers)
+              .map(([id, count]) => `${count} ${providerName(id)}`)
+              .join(', ') || '',
         })),
       );
       const warning = describeNarrationGaps(audit);
       console.log(
         warning ? `⚠ ${warning}` : `✓ All ${audit.narrationLines} narration lines have audio.`,
       );
+      const voices = describeNarrationVoices(audit);
+      if (voices) console.log(`⚠ ${voices}`);
       silent += audit.silentLines;
     }
     return silent > 0 ? 1 : 0;

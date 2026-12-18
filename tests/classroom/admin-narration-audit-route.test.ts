@@ -71,6 +71,7 @@ describe('admin narration audit route', () => {
     expect(body.audit).toMatchObject({ narrationLines: 2, voicedLines: 1, silentSlides: [2] });
     expect(body.warning).toMatch(/^Slide 2: 1 of 2 narration lines have no audio/);
     expect(body.summary).toBe('No audio on slide 2 (1 of 2 lines)');
+    expect(body.voicesSummary).toBeNull();
     expect(mocks.audit).toHaveBeenCalledWith({ ownerId: 'google:admin' }, 'stage-1');
   });
 });

@@ -73,7 +73,11 @@ describe('run step services', () => {
     ['flac', 'audio/flac'],
     ['webm', 'audio/webm'],
   ])('stores a %s clip as %s', async (format, mimeType) => {
-    mocks.synthesizeNarration.mockResolvedValue({ audio: new Uint8Array([1]), format });
+    mocks.synthesizeNarration.mockResolvedValue({
+      audio: new Uint8Array([1]),
+      format,
+      providerId: 'openai-tts',
+    });
     mocks.storeGeneratedAsset.mockReset().mockResolvedValue({ status: 'stored', assetId: 'ast_1' });
     const id = await defaultRunStepServices.narrateClip(
       'user:a',
@@ -91,7 +95,7 @@ describe('run step services', () => {
       },
       { log },
     );
-    expect(id).toBe('ast_1');
+    expect(id).toEqual({ assetId: 'ast_1', providerId: 'openai-tts' });
     expect(mocks.storeGeneratedAsset).toHaveBeenCalledWith(expect.objectContaining({ mimeType }));
   });
 

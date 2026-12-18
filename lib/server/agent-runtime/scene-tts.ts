@@ -435,6 +435,7 @@ export async function synthesizeSceneNarration(input: SceneTtsInput): Promise<Sc
           signal: input.signal,
         });
         speech.audioId = audioId;
+        speech.audioProvider = providerId;
         (speech as LegacySpeechAction).audioUrl = audioId;
         generated += 1;
       } catch (error) {

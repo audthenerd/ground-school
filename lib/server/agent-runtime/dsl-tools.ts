@@ -551,6 +551,7 @@ function clearStaleSpeechAudio(before: Scene, after: Scene): void {
     const legacy = action as typeof action & { audioUrl?: string };
     delete legacy.audioId;
     delete legacy.audioUrl;
+    delete legacy.audioProvider;
   }
 }
 
@@ -915,6 +916,7 @@ function clearUnverifiedSpeechAudio(start: Scene, after: Scene): void {
     const legacy = action as typeof action & { audioUrl?: string };
     delete legacy.audioId;
     delete legacy.audioUrl;
+    delete legacy.audioProvider;
   }
 }
 

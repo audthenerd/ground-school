@@ -116,6 +116,10 @@ interface NarrationSummary {
   warning: string | null;
   /** A few words for the card; null with the warning. */
   summary: string | null;
+  /** The admin-facing sentence when more than one provider voiced it, or null. */
+  voicesWarning: string | null;
+  /** A few words for the card; null with `voicesWarning`. */
+  voicesSummary: string | null;
 }
 
 export default function AdminCurriculumPage() {
@@ -209,6 +213,8 @@ export default function AdminCurriculumPage() {
             audit: { voicedLines: number; narrationLines: number };
             warning: string | null;
             summary: string | null;
+            voicesWarning?: string | null;
+            voicesSummary?: string | null;
           };
           setNarrationById((prev) => ({
             ...prev,
@@ -217,6 +223,8 @@ export default function AdminCurriculumPage() {
               narrationLines: body.audit.narrationLines,
               warning: body.warning,
               summary: body.summary,
+              voicesWarning: body.voicesWarning ?? null,
+              voicesSummary: body.voicesSummary ?? null,
             },
           }));
         })
@@ -323,11 +331,12 @@ export default function AdminCurriculumPage() {
   };
 
   const approve = async (candidateId: string) => {
-    const narrationWarning = narrationById[candidateId]?.warning;
+    const narration = narrationById[candidateId];
+    const narrationWarnings = [narration?.warning, narration?.voicesWarning].filter(Boolean);
     if (
       !window.confirm(
         `Approve this ${selectedLevel} classroom as the shared version for all students at this level?` +
-          (narrationWarning ? `\n\nWarning: ${narrationWarning}` : ''),
+          narrationWarnings.map((warning) => `\n\nWarning: ${warning}`).join(''),
       )
     )
       return;
@@ -832,6 +841,16 @@ export default function AdminCurriculumPage() {
                                 {narrationById[candidate.id].summary ??
                                   `All ${narrationById[candidate.id].narrationLines} narration lines have audio`}
                               </span>
+                            </p>
+                          ) : null}
+                          {narrationById[candidate.id]?.voicesSummary ? (
+                            <p
+                              data-testid={`admin-candidate-voices-${candidate.id}`}
+                              title={narrationById[candidate.id].voicesWarning ?? undefined}
+                              className="mt-1 flex items-start gap-1.5 text-xs font-medium text-amber-700"
+                            >
+                              <CircleAlert className="mt-px size-3.5 shrink-0" />
+                              <span>{narrationById[candidate.id].voicesSummary}</span>
                             </p>
                           ) : null}
                           {isGenerating ? (

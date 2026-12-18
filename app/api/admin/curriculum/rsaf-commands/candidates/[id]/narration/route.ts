@@ -7,7 +7,12 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
-import { describeNarrationGaps, summarizeNarrationGaps } from '@/lib/ground-school/narration-audit';
+import {
+  describeNarrationGaps,
+  describeNarrationVoices,
+  summarizeNarrationGaps,
+  summarizeNarrationVoices,
+} from '@/lib/ground-school/narration-audit';
 import { createLogger } from '@/lib/logger';
 import { getCurriculumCandidate } from '@/lib/persistence/curriculum';
 import { auditStoredClassroomNarration } from '@/lib/server/admin/narration-audit';
@@ -44,7 +49,13 @@ export async function GET(req: NextRequest, { params }: Params) {
         );
       }
       return NextResponse.json(
-        { audit, warning: describeNarrationGaps(audit), summary: summarizeNarrationGaps(audit) },
+        {
+          audit,
+          warning: describeNarrationGaps(audit),
+          summary: summarizeNarrationGaps(audit),
+          voicesWarning: describeNarrationVoices(audit),
+          voicesSummary: summarizeNarrationVoices(audit),
+        },
         { status: 200, headers: responseHeaders },
       );
     } catch (error) {

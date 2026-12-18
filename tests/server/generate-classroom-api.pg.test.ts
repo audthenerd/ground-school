@@ -452,7 +452,9 @@ describe.skipIf(!contractUrl)('the headless classroom API on PostgreSQL', () => 
           kind: 'audio',
           fence: input.fence,
         });
-        return stored.status === 'stored' ? stored.assetId : null;
+        return stored.status === 'stored'
+          ? { assetId: stored.assetId, providerId: input.target.providerId }
+          : null;
       },
     });
     const job = await (await submit(OWNER_COOKIE, { requirement: 'Narrated' })).json();

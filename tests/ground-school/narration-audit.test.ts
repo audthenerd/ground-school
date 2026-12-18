@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   auditNarration,
   describeNarrationGaps,
+  describeNarrationVoices,
   formatSlideRanges,
+  summarizeNarrationVoices,
 } from '@/lib/ground-school/narration-audit';
 
 const speech = (id: string, text: string, audioId?: string) => ({
@@ -76,5 +78,56 @@ describe('describeNarrationGaps', () => {
   it('formats ranges', () => {
     expect(formatSlideRanges([9, 4, 7, 8, 1])).toBe('1, 4, 7–9');
     expect(formatSlideRanges([3])).toBe('3');
+  });
+});
+
+describe('narration voices', () => {
+  const voiced = (id: string, provider?: string) => ({
+    ...speech(id, 'Narration.', `clip-${id}`),
+    ...(provider ? { audioProvider: provider } : {}),
+  });
+  /** MERaLiON on slides 1–3, the ElevenLabs fallback on 4–5. */
+  const mixed = [1, 2, 3, 4, 5].map((n) => ({
+    id: `s${n}`,
+    order: n,
+    actions: [voiced(`a${n}`, n <= 3 ? 'meralion-tts' : 'elevenlabs-tts'), voiced(`b${n}`)],
+  }));
+
+  it('counts lines by the provider that voiced them, and finds the slides in another voice', async () => {
+    const audit = await auditNarration('stage-1', mixed);
+    expect(audit.providers).toEqual({ 'meralion-tts': 3, 'elevenlabs-tts': 2 });
+    expect(audit.slides[3].providers).toEqual({ 'elevenlabs-tts': 1 });
+    expect(audit).toMatchObject({ mainProvider: 'meralion-tts', otherVoiceSlides: [4, 5] });
+    expect(summarizeNarrationVoices(audit)).toBe(
+      'Mixed voices: 3 MERaLiON, 2 ElevenLabs (another voice on slides 4–5)',
+    );
+    expect(describeNarrationVoices(audit)).toMatch(
+      /^Slides 4–5 have lines voiced by another provider than MERaLiON/,
+    );
+  });
+
+  it('breaks a tie for the earliest provider, and skips clips that are gone', async () => {
+    const audit = await auditNarration(
+      'stage-1',
+      [
+        { id: 'x', order: 1, actions: [voiced('x', 'meralion-tts')] },
+        { id: 'y', order: 2, actions: [voiced('y', 'elevenlabs-tts'), voiced('z', 'openai-tts')] },
+      ],
+      async (id) => (id === 'clip-z' ? 'missing' : 'present'),
+    );
+    expect(audit.providers).toEqual({ 'meralion-tts': 1, 'elevenlabs-tts': 1 });
+    expect(audit).toMatchObject({ mainProvider: 'meralion-tts', otherVoiceSlides: [2] });
+    expect(describeNarrationVoices(audit)).toMatch(/^Slide 2 has lines/);
+  });
+
+  it('says nothing when one provider, or none recorded, voiced the classroom', async () => {
+    const one = await auditNarration('s', [
+      { id: 'x', order: 1, actions: [voiced('x', 'meralion-tts'), voiced('y')] },
+    ]);
+    expect(one.otherVoiceSlides).toEqual([]);
+    expect(summarizeNarrationVoices(one)).toBeNull();
+    const none = await auditNarration('s', scenes);
+    expect(none).toMatchObject({ mainProvider: null, providers: {} });
+    expect(describeNarrationVoices(none)).toBeNull();
   });
 });
