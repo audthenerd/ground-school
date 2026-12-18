@@ -396,22 +396,12 @@ jobs:
           NEXT_PUBLIC_MAIC_EDITOR_ENABLED: 'true'
           NEXT_PUBLIC_COURSEWARE_REFERENCE_ENABLED: 'true'
 
-      - name: Run e2e tests
-        run: pnpm exec playwright test
-
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
-
       # Learner and admin journeys: the same build, started again with Google
       # sign-in on (a test-only client and secret) and a database of its own
-      # (<db>_journeys), driven as signed-in users with no mocked APIs. Runs
-      # even when the suite above fails, so one red suite does not hide the other.
+      # (<db>_journeys), driven as signed-in users with no mocked APIs. About a
+      # minute; it runs before the main suite so that suite running out the
+      # job's time cannot keep it from reporting.
       - name: Run learner and admin journeys
-        if: ${{ !cancelled() }}
         run: pnpm exec playwright test -c playwright.journeys.config.ts
 
       - uses: actions/upload-artifact@v7
@@ -419,6 +409,17 @@ jobs:
         with:
           name: playwright-report-journeys
           path: playwright-report-journeys/
+          retention-days: 7
+
+      - name: Run e2e tests
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
           retention-days: 7
 
   docker-main-image:
