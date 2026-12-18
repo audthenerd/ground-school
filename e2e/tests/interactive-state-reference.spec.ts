@@ -36,7 +36,24 @@ test('actual classroom component reference samples declared area state on send w
   await classroom.waitForLoaded();
   const frame = page.frameLocator(`iframe[title="${IFRAME_TITLE}"]`);
   await expect(frame.locator('#value')).toBeVisible({ timeout: 30000 });
-  await frame.locator('#pause').check();
+  // The classroom scales the activity's iframe down to fit the briefing frame,
+  // and Playwright's in-frame click points ignore that scale, so click the
+  // checkbox where the learner sees it.
+  const activity = page.locator(`iframe[title="${IFRAME_TITLE}"]`);
+  const [activityBox, activityWidth, pauseRect] = await Promise.all([
+    activity.boundingBox(),
+    activity.evaluate((element) => (element as HTMLIFrameElement).clientWidth),
+    frame.locator('#pause').evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }),
+  ]);
+  const activityScale = activityBox!.width / activityWidth;
+  await page.mouse.click(
+    activityBox!.x + pauseRect.x * activityScale,
+    activityBox!.y + pauseRect.y * activityScale,
+  );
+  await expect(frame.locator('#pause')).toBeChecked();
   await frame.locator('#value').press('End');
   const before = await frame.locator('script[data-maic-observation]').textContent();
 
