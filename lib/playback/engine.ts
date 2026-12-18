@@ -52,6 +52,7 @@ import { ttsSelection } from '@/lib/audio/tts-selection';
 import { detectSpeechLang } from '@/lib/audio/browser-tts-preview';
 import { createLogger } from '@/lib/logger';
 import i18n from '@/lib/i18n/config';
+import { reportNarration, type NarrationSource } from '@/lib/playback/narration-report';
 
 const log = createLogger('PlaybackEngine');
 
@@ -658,6 +659,13 @@ export class PlaybackEngine {
         // empty SpeechSynthesisUtterance doesn't reliably fire onend in Chromium,
         // which would hang playback on that slide.
         const hasText = !!speechAction.text.trim();
+        const report = (source: NarrationSource) =>
+          reportNarration({
+            sceneId: this.scenes[this.sceneIndex]?.id ?? null,
+            actionId: speechAction.id ?? null,
+            source,
+            hadAudioId: !!speechAction.audioId,
+          });
 
         this.audioPlayer
           // The legacy URL of an unconverted pair rides along as the
@@ -665,14 +673,24 @@ export class PlaybackEngine {
           .play(speechAction.audioId || '', (speechAction as LegacySpeechAction).audioUrl)
           .then((audioStarted) => {
             if (!this.isCurrentGeneration(generation)) return;
+            if (audioStarted) report('clip');
             if (!audioStarted) {
+              if (hasText) {
+                log.warn(
+                  `Narration line ${speechAction.id ?? '?'} has no playable audio ` +
+                    `(${speechAction.audioId ? 'its clip failed to load or play' : 'no clip was generated'}); ` +
+                    'falling back to the browser voice.',
+                );
+              }
               // No server clip (TTS off, storage refusal, or provider failure
               // left the line unvoiced during generation). Prefer Web Speech
               // when available so ElevenLabs-primary classrooms still speak
               // at playback; otherwise dwell on reading time.
               if (hasText && typeof window !== 'undefined' && window.speechSynthesis) {
+                report('browser-tts');
                 this.playBrowserTTS(speechAction, generation);
               } else {
+                report('reading-timer');
                 scheduleReadingTimer();
               }
             }
@@ -680,6 +698,7 @@ export class PlaybackEngine {
           .catch((err) => {
             if (!this.isCurrentGeneration(generation)) return;
             log.error('TTS error:', err);
+            report('reading-timer');
             scheduleReadingTimer();
           });
         break;
