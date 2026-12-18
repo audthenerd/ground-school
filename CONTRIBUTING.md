@@ -57,6 +57,12 @@ pnpm dev
 `pnpm db:down` stops the development database and keeps its data. The E2E
 suite (`pnpm test:e2e`) also needs `DATABASE_URL`.
 
+The learner and admin journeys (`pnpm test:e2e:journeys`, in `e2e/journeys`)
+drive the app as signed-in learners and admins against the real server. They
+need a production build (`pnpm build`) and port 3003. They run in a database of
+their own, `<your database>_journeys`, which they drop and recreate each run,
+so your own classrooms and live releases are not touched.
+
 `pnpm dev` also builds the standalone HTML player (`lib/standalone-player`,
 used by "Export as HTML") once at startup. It is not rebuilt on change: after
 editing the player, run `pnpm build:standalone-player` before exporting again.

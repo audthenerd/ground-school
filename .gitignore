@@ -23,6 +23,7 @@ CLAUDE.local.md
 # Playwright
 /test-results/
 /playwright-report/
+/playwright-report-journeys/
 /blob-report/
 /playwright/.cache/
 
