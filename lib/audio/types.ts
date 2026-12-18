@@ -135,6 +135,12 @@ export interface TTSProviderConfig {
    * capability, because they are the only voices that provider can produce.
    */
   requiresRegisteredVoice?: boolean;
+  /**
+   * A provider server-side narration falls back to, with its default voice,
+   * when this one fails on a clip — used only when that provider is configured
+   * and keyed on the server. Generation records the fallback's id on the clip.
+   */
+  serverFailoverProviderId?: TTSProviderId;
   /** Available models. Empty array means provider has no model concept (e.g. Azure, Browser Native). */
   models: Array<{ id: string; name: string }>;
   /** Default model ID used when user hasn't selected one. Empty string if no models. */

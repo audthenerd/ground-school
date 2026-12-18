@@ -583,4 +583,3 @@ async function handlePersistenceRequestInner(
     }
   });
 }
-

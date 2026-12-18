@@ -8,6 +8,7 @@ import {
 } from '@/lib/ground-school/question-bank-quiz';
 import {
   clearQuestionBankCache,
+  DEFAULT_SORTIE_TOPICS,
   filterQuestionBank,
   loadQuestionBank,
   parseQuestionBankCsv,
@@ -129,16 +130,23 @@ describe('sampleQuizQuestionsFromBank', () => {
 
   it('prefers choice questions when sampling (within Bloom level constraints)', () => {
     const items = sampleBankItemsForQuiz({ seed: 'prefer-choice', count: 20 });
-    // With Bloom's distribution, some levels may only have long answer questions
-    // The sampling prefers choice questions within each level, but includes
-    // long answer if needed to meet level targets
-    const longAnswerCount = items.filter(
-      (item) => item.fieldType.toLowerCase() === 'long answer',
-    ).length;
-    // Should have mostly choice questions
-    expect(longAnswerCount).toBeLessThanOrEqual(3);
-    // And should still have 20 total
     expect(items).toHaveLength(20);
+    // A long answer is taken at a Bloom level only once that level has no
+    // choice question left to take. (How many that is depends on the bank:
+    // analyze and create are mostly long answer.)
+    const isLongAnswer = (item: { fieldType: string }) =>
+      item.fieldType.toLowerCase() === 'long answer';
+    const chosen = new Set(items.map((item) => item.id));
+    for (const level of new Set(items.filter(isLongAnswer).map((item) => item.bloomsLevel))) {
+      const unusedChoice = filterQuestionBank(DEFAULT_SORTIE_TOPICS).filter(
+        (item) => item.bloomsLevel === level && !isLongAnswer(item) && !chosen.has(item.id),
+      );
+      expect(
+        unusedChoice.map((item) => item.id),
+        `level ${level}`,
+      ).toEqual([]);
+    }
+    expect(items.filter((item) => !isLongAnswer(item)).length).toBeGreaterThan(items.length / 2);
   });
 });
 

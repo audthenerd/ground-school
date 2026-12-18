@@ -7,10 +7,7 @@
  * Outline prompts ask for this; {@link normalizeSortieOutlines} repairs near-misses
  * so curriculum/sortie runs stay on contract.
  */
-import {
-  type AssessmentLevel,
-  hasProbePack,
-} from '@/lib/ground-school/assessment-level';
+import { type AssessmentLevel, hasProbePack } from '@/lib/ground-school/assessment-level';
 import type { SceneOutline } from '@/lib/types/generation';
 
 export const SORTIE_SLIDE_COUNT_L1 = 9;
@@ -73,10 +70,7 @@ function asInteractive(outline: SceneOutline, order: number): SceneOutline {
 
 function quizTitle(raw: string | undefined, level: AssessmentLevel): string {
   if (hasProbePack(level)) {
-    const cleaned = (raw ?? '')
-      .trim()
-      .replace(/\s+/g, ' ')
-      .trim();
+    const cleaned = (raw ?? '').trim().replace(/\s+/g, ' ').trim();
     if (cleaned && /practice/i.test(cleaned)) return cleaned;
     return 'RSAF Commands Practice Quiz';
   }
@@ -123,7 +117,11 @@ function asQuiz(outline: SceneOutline, order: number, level: AssessmentLevel): S
   return next;
 }
 
-function asProbePack(outline: SceneOutline | undefined, order: number, level: 'L2' | 'L3'): SceneOutline {
+function asProbePack(
+  outline: SceneOutline | undefined,
+  order: number,
+  level: 'L2' | 'L3',
+): SceneOutline {
   const source = outline ?? {
     id: 'scene_probe_pack_pad',
     type: 'probe_pack' as const,
@@ -144,9 +142,7 @@ function asProbePack(outline: SceneOutline | undefined, order: number, level: 'L
       source.description?.trim() ||
       'Assessor instrument for F2F. Completing this pack does not award Capable / Lead-Capable.',
     keyPoints:
-      source.keyPoints?.length > 0
-        ? source.keyPoints
-        : ['E', 'M', 'I', 'Interview evidence'],
+      source.keyPoints?.length > 0 ? source.keyPoints : ['E', 'M', 'I', 'Interview evidence'],
     probePackConfig: {
       assessmentLevel: level,
       ...(source.probePackConfig ?? {}),

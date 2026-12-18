@@ -97,8 +97,8 @@ describe('level-scoped quiz sampling', () => {
       ),
     ).toBe(true);
     // With allowOverflow false, unclassified should also be excluded from fill
-    expect(items.every((item) => item.bloomsLevel === 'remember' || item.bloomsLevel === 'understand')).toBe(
-      true,
-    );
+    expect(
+      items.every((item) => item.bloomsLevel === 'remember' || item.bloomsLevel === 'understand'),
+    ).toBe(true);
   });
 });

@@ -1213,6 +1213,8 @@ export const TTS_PROVIDERS: Record<BuiltInTTSProviderId, TTSProviderConfig> = {
     id: 'meralion-tts',
     name: 'MERaLiON TTS',
     requiresApiKey: true,
+    // Quota, rate limits and timeouts are common; ElevenLabs covers the clip.
+    serverFailoverProviderId: 'elevenlabs-tts',
     defaultBaseUrl: 'https://api.meralion.ai/v1',
     models: [
       { id: 'sg-english', name: 'Singapore English' },

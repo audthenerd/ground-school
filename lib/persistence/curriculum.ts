@@ -7,10 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { Queryable } from '@openmaic/storage/document/pg';
 import { applySchemaMigrations, type SchemaMigrationSet } from '@openmaic/storage/pg-migrations';
 
-import {
-  type AssessmentLevel,
-  parseAssessmentLevel,
-} from '@/lib/ground-school/assessment-level';
+import { type AssessmentLevel, parseAssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { setStagePublished } from '@/lib/persistence/stage-meta';
 
@@ -404,10 +401,10 @@ export async function deleteCurriculumCandidate(input: {
   const release = await getCurriculumRelease(input.slot, candidate.assessmentLevel);
   let clearedRelease = false;
   if (release?.candidateId === candidate.id) {
-    await db.query(
-      `DELETE FROM curriculum_releases WHERE slot = $1 AND assessment_level = $2`,
-      [input.slot, candidate.assessmentLevel],
-    );
+    await db.query(`DELETE FROM curriculum_releases WHERE slot = $1 AND assessment_level = $2`, [
+      input.slot,
+      candidate.assessmentLevel,
+    ]);
     clearedRelease = true;
   }
 

@@ -264,9 +264,7 @@ function AdminCharactersPageInner() {
       const generated = body.generated ?? 0;
       const failed = body.failed ?? 0;
       const failedSuffix =
-        failed > 0
-          ? t('admin.regenerateLessonAudioFailedSuffix', { failed: String(failed) })
-          : '';
+        failed > 0 ? t('admin.regenerateLessonAudioFailedSuffix', { failed: String(failed) }) : '';
       toast.success(
         t('admin.regenerateLessonAudioSuccess', {
           generated: String(generated),
@@ -475,7 +473,9 @@ function AdminCharactersPageInner() {
                 {t('admin.charactersLoadingCast')}
               </div>
             ) : !cast || cast.agents.length === 0 ? (
-              <p className="py-10 text-sm text-muted-foreground">{t('admin.charactersEmptyCast')}</p>
+              <p className="py-10 text-sm text-muted-foreground">
+                {t('admin.charactersEmptyCast')}
+              </p>
             ) : (
               <ul className="space-y-3">
                 {cast.agents.map((agent) => (

@@ -17,6 +17,18 @@ vi.mock('@/lib/persistence/server-provider', () => ({
   getServerPersistenceProvider: mocks.persistenceProvider,
 }));
 
+// Ground School's own database work on this route (the admin-edited prompt
+// cache and the learner prompt log) is not the stored runtime this suite
+// guards: stub it so `persistenceProvider` only sees runtime reads.
+vi.mock('@/lib/server/prompt-settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/server/prompt-settings')>()),
+  refreshGenerationSystemPromptCache: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/persistence/classroom-prompts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/persistence/classroom-prompts')>()),
+  appendClassroomPromptSafe: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock('@/lib/agent/runtime/build-agent', () => ({ buildAgent: mocks.buildAgent }));
 vi.mock('@/lib/ai/llm', () => ({ streamLLM: mocks.streamLLM }));
 vi.mock('@/lib/server/resolve-model', () => ({ resolveModel: mocks.resolveModel }));

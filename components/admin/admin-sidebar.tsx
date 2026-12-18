@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -66,12 +66,13 @@ export function AdminSidebar({ collapsed, onCollapseChange }: AdminSidebarProps)
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
-  const isDraggingRef = useRef(false);
+  // State, not a ref: the width transition is read while rendering.
+  const [isDragging, setIsDragging] = useState(false);
 
   const handleDragStart = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
-      isDraggingRef.current = true;
+      setIsDragging(true);
       const startX = e.clientX;
       const startWidth = sidebarWidth;
 
@@ -82,7 +83,7 @@ export function AdminSidebar({ collapsed, onCollapseChange }: AdminSidebarProps)
       };
 
       const handleMouseUp = () => {
-        isDraggingRef.current = false;
+        setIsDragging(false);
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
         document.body.style.cursor = '';
@@ -105,7 +106,7 @@ export function AdminSidebar({ collapsed, onCollapseChange }: AdminSidebarProps)
       data-collapsed={collapsed}
       style={{
         width: displayWidth,
-        transition: isDraggingRef.current ? 'none' : 'width 0.3s ease',
+        transition: isDragging ? 'none' : 'width 0.3s ease',
       }}
       className={cn(
         'relative z-20 flex h-[100dvh] shrink-0 flex-col overflow-hidden sticky top-0',
