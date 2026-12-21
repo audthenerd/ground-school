@@ -96,7 +96,7 @@ exactly **11** scenes. No mid-lesson quizzes. No PBL. Do not add or omit scenes.
 - L1 slides 2–8: Remember/Understand dense teaching; order Bloom levels lowest to highest.
 - L1 slide 9: three things to retain, phrased as the learner would use them on the quiz.
 - L2/L3 slides 2–8: Apply/Analyse dense teaching of command distinctions.
-- Scene after the last slide (`interactive`): Apply/Analyse — diagram or simulation.
+- Scene after the last slide (`interactive`): Apply/Analyse activity; its format (diagram or game) is assigned automatically.
 - L1 last scene (`quiz`): actual quiz (assessment), titled without "practice"; twenty bank questions.
 - L2/L3 quiz: practice quiz titled with "Practice"; last scene is `probe_pack`.
 - Name the Bloom's level of every section in the outline.

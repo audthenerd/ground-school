@@ -5,9 +5,11 @@
  * L2/L3: 8 slides + 1 interactive + 1 practice quiz + 1 probe pack.
  *
  * Outline prompts ask for this; {@link normalizeSortieOutlines} repairs near-misses
- * so curriculum/sortie runs stay on contract.
+ * so curriculum/sortie runs stay on contract. It also assigns the activity's
+ * format (see sortie-activities.ts) so courses don't all get the same board.
  */
 import { type AssessmentLevel, hasProbePack } from '@/lib/ground-school/assessment-level';
+import { applySortieActivity, pickSortieActivity } from '@/lib/ground-school/sortie-activities';
 import type { SceneOutline } from '@/lib/types/generation';
 
 export const SORTIE_SLIDE_COUNT_L1 = 9;
@@ -232,10 +234,17 @@ export function normalizeSortieOutlines(
   }
 
   const interactiveOrder = slideCount + 1;
+  const activity = pickSortieActivity(
+    result.map((outline) => outline.title),
+    assessmentLevel,
+  );
   result.push(
-    interactiveSource
-      ? asInteractive(interactiveSource, interactiveOrder)
-      : padInteractive(interactiveOrder, assessmentLevel),
+    applySortieActivity(
+      interactiveSource
+        ? asInteractive(interactiveSource, interactiveOrder)
+        : padInteractive(interactiveOrder, assessmentLevel),
+      activity,
+    ),
   );
 
   const quizOrder = slideCount + 2;
