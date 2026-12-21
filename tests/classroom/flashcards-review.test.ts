@@ -111,6 +111,45 @@ describe('flashcard review', () => {
     expect(container.textContent).toContain('What protects the soil surface?');
   });
 
+  it('hides the source-slide link when that slide is no longer in the classroom', async () => {
+    const openSlide = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          deck: {
+            method: 'slide-text',
+            cards: [
+              {
+                id: 'removed',
+                sourceId: 'removed-slide',
+                question: 'What improves sandy soil structure?',
+                answer: 'Compost',
+                slideSource: { title: 'Soil', excerpt: 'Compost improves sandy soil structure.' },
+              },
+            ],
+          },
+        }),
+      }),
+    );
+    await act(async () =>
+      root.render(
+        createElement(FlashcardsSection, {
+          key: 'removed-slide',
+          open: true,
+          stageId: 'synthetic-edited-classroom',
+          onBackToLesson: vi.fn(),
+          onOpenSourceSlide: openSlide,
+          hasSourceSlide: (id: string) => id !== 'removed-slide',
+        }),
+      ),
+    );
+    click('Reveal answer');
+    expect(container.textContent).toContain('Compost improves sandy soil structure.');
+    expect(container.textContent).not.toContain('Open source slide');
+  });
+
   it('counts skipped cards separately and retries the cards marked incorrect', () => {
     click('Reveal answer');
     click('Incorrect');
