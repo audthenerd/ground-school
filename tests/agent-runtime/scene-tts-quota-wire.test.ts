@@ -17,8 +17,15 @@ vi.mock('@/lib/server/model-config/media', async (original) => ({
   ...(await original<typeof import('@/lib/server/model-config/media')>()),
   serverMediaConnection: (...args: unknown[]) => providers(...args),
 }));
-vi.mock('@/lib/server/classroom-media-bytes', () => ({
-  persistClassroomMediaBytes: vi.fn(),
+vi.mock('@/lib/server/store-generated-asset', () => ({
+  storeGeneratedAsset: vi.fn(),
+  AssetStorageFullError: class AssetStorageFullError extends Error {
+    readonly code = 'ASSET_STORAGE_FULL';
+    constructor(message = 'The asset store has no room for the generated media.') {
+      super(message);
+      this.name = 'AssetStorageFullError';
+    }
+  },
 }));
 
 import {

@@ -10,12 +10,16 @@
  * Lines voiced since generation started recording it also name the provider
  * that voiced them (`audioProvider`), so the audit can tell a classroom whose
  * later slides fell back from MERaLiON to ElevenLabs's default voice.
+ *
+ * A clip is present when the asset store holds it, or when the line still
+ * names a classroom-media file that is on disk. Agent TTS used to persist
+ * those paths, and playback still fetches them.
  */
 
-/** What the asset store says about one stored clip. */
+/** What a clip lookup says about one stored clip. */
 export type ClipCheck = 'present' | 'missing' | 'empty';
 
-/** Checks one clip by its asset id; absent when only the document is audited. */
+/** Checks one clip by its stored id; absent when only the document is audited. */
 export type ClipChecker = (audioId: string) => Promise<ClipCheck>;
 
 export interface NarrationSlideAudit {
@@ -27,7 +31,7 @@ export interface NarrationSlideAudit {
   narrationLines: number;
   /** Lines that name a stored clip. */
   withAudio: number;
-  /** Lines naming a clip the asset store no longer holds (or holds empty). */
+  /** Lines naming a clip that is gone from the asset store and from disk (or empty). */
   missingClips: number;
   /** Lines learners hear in the browser voice: no clip, or a missing one. */
   silentLines: number;
@@ -43,7 +47,7 @@ export interface NarrationAudit {
   silentLines: number;
   /** Slides with at least one silent line, 1-based. */
   silentSlides: number[];
-  /** Whether clips were checked against the asset store, not only the document. */
+  /** Whether clips were checked against storage, not only the document. */
   clipsChecked: boolean;
   /** Lines with audio, by the provider that voiced them (when it was recorded). */
   providers: Record<string, number>;

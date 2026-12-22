@@ -1,17 +1,20 @@
 /**
  * The narration audit of a stored classroom: its scenes from the document
  * store, each clip they name looked up in the asset store under the course
- * owner's partitions (see `lib/ground-school/narration-audit.ts`).
+ * owner's partitions, then on disk when the line still names a classroom-media
+ * path (see `lib/ground-school/narration-audit.ts`).
  */
 import {
   auditNarration,
   type ClipCheck,
   type NarrationAudit,
 } from '@/lib/ground-school/narration-audit';
+import { checkClassroomMediaClip } from '@/lib/ground-school/classroom-media-clip';
 import { assetReferencePrincipalsForOwner } from '@/lib/persistence/owner-assets';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { readStageMeta } from '@/lib/persistence/stage-meta';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
+import { CLASSROOMS_DIR } from '@/lib/server/classroom-storage';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
 
 /**
@@ -37,7 +40,7 @@ export async function auditStoredClassroomNarration(
       const identity = await assetStore.identify(principal, audioId);
       if (identity) return identity.byteLength > 0 ? 'present' : 'empty';
     }
-    return 'missing';
+    return (await checkClassroomMediaClip(stageId, audioId, CLASSROOMS_DIR)) ?? 'missing';
   };
   return auditNarration(stageId, document.scenes, checkClip);
 }

@@ -15,12 +15,12 @@ import { isUpstreamQuotaExhausted } from '@/lib/server/llm-error-response';
 import { createSemaphore } from '@/lib/utils/concurrency';
 import type { TTSProviderId } from '@/lib/audio/types';
 import { BROWSER_NATIVE_TTS_PROVIDER_ID } from '@/lib/audio/provider-enablement';
-import type { LegacySpeechAction, SpeechAction } from '@/lib/types/action';
+import type { SpeechAction } from '@/lib/types/action';
 import type { GeneratedAgentConfig, Scene } from '@/lib/types/stage';
 import { adapterOptions } from '@/lib/server/model-config/adapter-options';
 import { serverMediaConnection } from '@/lib/server/model-config/media';
 import { resolveTTSModel, slotTTSModel } from '@/lib/server/provider-config';
-import { persistClassroomMediaBytes } from '@/lib/server/classroom-media-bytes';
+import { AssetStorageFullError, storeGeneratedAsset } from '@/lib/server/store-generated-asset';
 
 export interface SceneTtsFailure {
   id: string;
@@ -178,7 +178,10 @@ export interface SceneTtsInput {
   force: boolean;
   roster?: readonly GeneratedAgentConfig[] | null;
   signal?: AbortSignal;
-  /** The run's owner, whose tts slot applies. */
+  /**
+   * The owner whose tts slot applies and whose asset partition stores the clips.
+   * Synthesis that has to persist a clip fails the line when this is missing.
+   */
   ownerId?: string;
   /** Retry sleep. Production waits; tests pass a fake clock. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -281,7 +284,7 @@ function audioMime(format: string) {
   return format === 'wav' ? 'audio/wav' : format === 'ogg' ? 'audio/ogg' : 'audio/mpeg';
 }
 
-/** Server-configured narration synthesis into the stage's classroom-media path. */
+/** Server-configured narration synthesis into the owner's asset pool. */
 export async function synthesizeSceneNarration(input: SceneTtsInput): Promise<SceneTtsSummary> {
   const startedAt = Date.now();
   // The tts slot decides the provider; the narrator's bound voice applies
@@ -325,6 +328,11 @@ export async function synthesizeSceneNarration(input: SceneTtsInput): Promise<Sc
       const speech = action as SpeechAction;
       if (!input.force && speech.audioId) {
         skipped += 1;
+        continue;
+      }
+      const ownerId = input.ownerId;
+      if (!ownerId) {
+        failed.push({ id: action.id, reason: 'MISSING_REQUIRED_FIELD' });
         continue;
       }
       if (input.signal?.aborted) throw new Error('aborted');
@@ -419,24 +427,20 @@ export async function synthesizeSceneNarration(input: SceneTtsInput): Promise<Sc
           },
         );
         if (input.signal?.aborted) throw new Error('aborted');
-        // The persisted reference is the RELATIVE classroom-media path (the
-        // agent runtime has no request origin; relative stays valid on any
-        // deployment origin — see classroom-media-bytes.ts). The browser's
-        // narration consumers (timeline status/preview, playback, exports)
-        // resolve a speech line through the legacy (audioId, audioUrl) pair:
-        // `audioId` alone is never resolvable to bytes client-side, while a
-        // present `audioUrl` marks the line voiced and is what the audio
-        // element / fetch fallback plays. Stamp the same relative path on both.
-        const audioId = await persistClassroomMediaBytes({
+        // Bytes go to the pool first; the document write that names the
+        // allocated id is what commits them. Playback resolves `audioId`
+        // through the pool, so the line carries that id alone.
+        const stored = await storeGeneratedAsset({
+          ownerId,
           stageId: input.scene.stageId,
-          bytes: Buffer.from(audio.audio),
-          mime: audioMime(audio.format),
-          prefix: `tts-${action.id}`,
-          signal: input.signal,
+          bytes: audio.audio,
+          mimeType: audioMime(audio.format),
+          kind: 'audio',
         });
-        speech.audioId = audioId;
+        if (stored.status === 'refused') throw new AssetStorageFullError();
+        speech.audioId = stored.assetId;
         speech.audioProvider = providerId;
-        (speech as LegacySpeechAction).audioUrl = audioId;
+        delete (speech as SpeechAction & { audioUrl?: string }).audioUrl;
         generated += 1;
       } catch (error) {
         if (input.signal?.aborted) throw error;

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   providers: vi.fn(),
   generate: vi.fn(),
-  persist: vi.fn(),
+  store: vi.fn(),
 }));
 
 vi.mock('@/lib/server/provider-config', () => ({
@@ -20,8 +20,15 @@ vi.mock('@/lib/audio/tts-providers', async (original) => ({
   generateTTS: (...args: unknown[]) => mocks.generate(...args),
 }));
 
-vi.mock('@/lib/server/classroom-media-bytes', () => ({
-  persistClassroomMediaBytes: mocks.persist,
+vi.mock('@/lib/server/store-generated-asset', () => ({
+  storeGeneratedAsset: mocks.store,
+  AssetStorageFullError: class AssetStorageFullError extends Error {
+    readonly code = 'ASSET_STORAGE_FULL';
+    constructor(message = 'The asset store has no room for the generated media.') {
+      super(message);
+      this.name = 'AssetStorageFullError';
+    }
+  },
 }));
 
 import {
@@ -54,10 +61,10 @@ describe('scene TTS capability routing', () => {
     expect(mocks.providers).toHaveBeenCalledWith('tts', 'user:alice');
     expect(summary).toMatchObject({ available: false, changed: false });
     expect(mocks.generate).not.toHaveBeenCalled();
-    expect(mocks.persist).not.toHaveBeenCalled();
+    expect(mocks.store).not.toHaveBeenCalled();
   });
 
-  it('stores generated narration bytes in classroom media', async () => {
+  it('stores generated narration bytes in the asset pool', async () => {
     mocks.providers.mockResolvedValue({
       providerId: 'configured-tts',
       managed: true,
@@ -65,22 +72,54 @@ describe('scene TTS capability routing', () => {
       origin: 'configuration',
     });
     mocks.generate.mockResolvedValue({ audio: new Uint8Array([1, 2]), format: 'mp3' });
-    mocks.persist.mockResolvedValue('/api/classroom-media/stage-a/media/tts-speech-a-abc123.mp3');
-    const target = structuredClone(scene);
-    const summary = await synthesizeSceneNarration({ scene: target, force: false });
-    expect(summary).toMatchObject({ available: true, changed: true, generated: 1 });
-    // The durable reference is the RELATIVE classroom-media path (origin-
-    // independent), stamped on both `audioId` and the legacy `audioUrl` pair
-    // the browser's narration consumers resolve (timeline status/preview,
-    // playback fetch, exports) — so agent-generated narration is voiced and
-    // playable on any deployment origin.
-    expect(target.actions?.[0]).toMatchObject({
-      audioId: '/api/classroom-media/stage-a/media/tts-speech-a-abc123.mp3',
-      audioUrl: '/api/classroom-media/stage-a/media/tts-speech-a-abc123.mp3',
+    mocks.store.mockResolvedValue({ status: 'stored', assetId: 'ast_speech_a' });
+    const target = structuredClone(scene) as Scene & {
+      actions: Array<{ audioId?: string; audioUrl?: string; audioProvider?: string }>;
+    };
+    target.actions[0]!.audioUrl = '/api/classroom-media/stage-a/media/old.wav';
+    const summary = await synthesizeSceneNarration({
+      scene: target,
+      force: false,
+      ownerId: 'user:alice',
     });
-    expect(mocks.persist).toHaveBeenCalledWith(
-      expect.objectContaining({ stageId: 'stage-a', mime: 'audio/mpeg' }),
+    expect(summary).toMatchObject({ available: true, changed: true, generated: 1 });
+    expect(target.actions[0]).toMatchObject({
+      audioId: 'ast_speech_a',
+      audioProvider: 'configured-tts',
+    });
+    expect(target.actions[0]).not.toHaveProperty('audioUrl');
+    expect(mocks.store).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerId: 'user:alice',
+        stageId: 'stage-a',
+        mimeType: 'audio/mpeg',
+        kind: 'audio',
+      }),
     );
+  });
+
+  it('leaves a line unvoiced when the asset store has no room', async () => {
+    mocks.providers.mockResolvedValue({
+      providerId: 'configured-tts',
+      managed: true,
+      userEndpoint: false,
+      origin: 'configuration',
+    });
+    mocks.generate.mockResolvedValue({ audio: new Uint8Array([1, 2]), format: 'mp3' });
+    mocks.store.mockResolvedValue({ status: 'refused', reason: 'storage-full' });
+    const target = structuredClone(scene);
+    const summary = await synthesizeSceneNarration({
+      scene: target,
+      force: false,
+      ownerId: 'user:alice',
+    });
+    expect(summary).toMatchObject({
+      available: true,
+      changed: false,
+      generated: 0,
+      failed: [{ id: 'speech-a', reason: 'INTERNAL_ERROR' }],
+    });
+    expect(target.actions?.[0]).not.toHaveProperty('audioId');
   });
 
   describe('voice reporting', () => {
@@ -107,13 +146,14 @@ describe('scene TTS capability routing', () => {
     beforeEach(() => {
       mocks.providers.mockResolvedValue(slot);
       mocks.generate.mockResolvedValue({ audio: new Uint8Array([1]), format: 'mp3' });
-      mocks.persist.mockResolvedValue('/api/classroom-media/stage-a/media/tts.mp3');
+      mocks.store.mockResolvedValue({ status: 'stored', assetId: 'ast_tts' });
     });
 
     it("reports the teacher's roster binding when it belongs to the slot provider", async () => {
       const summary = await synthesizeSceneNarration({
         scene: structuredClone(scene),
         force: true,
+        ownerId: 'user:alice',
         roster: [
           agent('teacher', 'Ms. Lin', { providerId: 'configured-tts', voiceId: 'warm' }),
           agent('student', 'Sam', { providerId: 'configured-tts', voiceId: 'bright' }),
@@ -134,6 +174,7 @@ describe('scene TTS capability routing', () => {
       const summary = await synthesizeSceneNarration({
         scene: structuredClone(scene),
         force: true,
+        ownerId: 'user:alice',
         roster: [
           agent('teacher', 'Ms. Lin', { providerId: 'other-tts', voiceId: 'warm' }),
           agent('student', 'Sam'),
@@ -155,6 +196,7 @@ describe('scene TTS capability routing', () => {
       const summary = await synthesizeSceneNarration({
         scene: structuredClone(scene),
         force: true,
+        ownerId: 'user:alice',
       });
       expect(summary.voice).toMatchObject({
         source: 'provider-default',
