@@ -34,6 +34,7 @@ import type {
 import { DEFAULT_LANGUAGE_DIRECTIVE } from './outline-generator.js';
 import { postProcessInteractiveHtml } from './interactive-post-processor.js';
 import {
+  findInteractiveHandlerFailure,
   findInteractiveMarkupFailure,
   findInteractiveScriptSyntaxFailure,
 } from './interactive-script-validator.js';
@@ -1418,6 +1419,16 @@ export async function generateWidgetContent(
   const markupFailure = findInteractiveMarkupFailure(html);
   if (markupFailure) {
     log.error(`Generated ${widgetType} widget has invalid markup: ${markupFailure.message}`);
+    options.onFailure?.({ code: 'invalid-model-output' });
+    return null;
+  }
+
+  // Reject widgets whose buttons call a function the page never defines globally.
+  const handlerFailure = findInteractiveHandlerFailure(html);
+  if (handlerFailure) {
+    log.error(
+      `Generated ${widgetType} widget has a broken inline handler: ${handlerFailure.message}`,
+    );
     options.onFailure?.({ code: 'invalid-model-output' });
     return null;
   }

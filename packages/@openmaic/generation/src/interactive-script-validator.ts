@@ -270,3 +270,98 @@ export function findInteractiveMarkupFailure(markup: string): InteractiveMarkupF
     message: `SVG element ${label} is outside an <svg> element, so it will not render as graphics. Put it inside the <svg>.`,
   };
 }
+
+export interface InteractiveHandlerFailure {
+  readonly message: string;
+}
+
+/** `onclick="nextStep()"` and `onclick="return nextStep()"`. Member calls are left alone. */
+const INLINE_HANDLER_CALL = /^\s*(?:return\s+)?([A-Za-z_$][\w$]*)\s*\(/;
+
+/** Browser globals an inline handler may call without the page defining them. */
+const BROWSER_HANDLER_GLOBALS = new Set(['alert', 'confirm', 'prompt']);
+
+function collectInlineHandlerCalls(
+  parent: DefaultTreeAdapterTypes.ParentNode,
+  calls: string[],
+): void {
+  for (const child of parent.childNodes) {
+    if (!isElement(child)) continue;
+    for (const attribute of child.attrs) {
+      if (!attribute.name.toLowerCase().startsWith('on')) continue;
+      const match = INLINE_HANDLER_CALL.exec(attribute.value);
+      if (match) calls.push(match[1]!);
+    }
+    collectInlineHandlerCalls(isTemplate(child) ? child.content : child, calls);
+  }
+}
+
+/**
+ * Top-level classic-script bindings. Inline handlers resolve names on the
+ * global object / global lexical environment, so a function declared inside
+ * `DOMContentLoaded` is not callable from `onclick`.
+ */
+function collectClassicGlobalBindings(source: string, names: Set<string>): void {
+  let ast: ReturnType<typeof parseAcorn>;
+  try {
+    ast = parseAcorn(source, {
+      ecmaVersion: 'latest',
+      sourceType: 'script',
+    });
+  } catch {
+    return;
+  }
+  for (const node of ast.body) {
+    if (node.type === 'FunctionDeclaration' && node.id?.type === 'Identifier') {
+      names.add(node.id.name);
+      continue;
+    }
+    if (node.type === 'VariableDeclaration') {
+      for (const declaration of node.declarations) {
+        if (declaration.id.type === 'Identifier') names.add(declaration.id.name);
+      }
+      continue;
+    }
+    if (node.type !== 'ExpressionStatement' || node.expression.type !== 'AssignmentExpression') {
+      continue;
+    }
+    const left = node.expression.left;
+    if (left.type === 'Identifier') {
+      names.add(left.name);
+      continue;
+    }
+    if (
+      left.type === 'MemberExpression' &&
+      !left.computed &&
+      left.object.type === 'Identifier' &&
+      (left.object.name === 'window' || left.object.name === 'globalThis') &&
+      left.property.type === 'Identifier'
+    ) {
+      names.add(left.property.name);
+    }
+  }
+}
+
+/**
+ * Reject widgets whose inline event handlers call a function the page never
+ * defines at classic-script top level. The generated RSAF diagram used
+ * `onclick="nextStep()"` while the script declared `advanceStep`, so Next
+ * threw `ReferenceError` and the step never changed.
+ */
+export function findInteractiveHandlerFailure(markup: string): InteractiveHandlerFailure | null {
+  const calls: string[] = [];
+  collectInlineHandlerCalls(parse(markup), calls);
+  if (calls.length === 0) return null;
+
+  const defined = new Set<string>(BROWSER_HANDLER_GLOBALS);
+  for (const script of extractScriptElements(markup)) {
+    if (!isExecutableClassicInline(script) || !script.source.trim()) continue;
+    collectClassicGlobalBindings(script.source, defined);
+  }
+
+  const missing = calls.find((name) => !defined.has(name));
+  if (!missing) return null;
+  return {
+    message: `Inline handler calls "${missing}", but no classic script declares that function at the top level. Declare function ${missing}() in a classic script, or point the handler at the function the script actually defines.`,
+  };
+}

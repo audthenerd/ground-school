@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
+  findInteractiveHandlerFailure,
   findInteractiveMarkupFailure,
   findInteractiveScriptSyntaxFailure,
 } from '../src/interactive-script-validator.js';
@@ -280,5 +281,59 @@ describe('findInteractiveMarkupFailure', () => {
       'utf8',
     );
     expect(findInteractiveMarkupFailure(html)).not.toBeNull();
+  });
+});
+
+describe('findInteractiveHandlerFailure', () => {
+  it('accepts a handler that matches a top-level function', () => {
+    expect(
+      findInteractiveHandlerFailure(
+        '<button onclick="nextStep()">Next</button><script>function nextStep() {}</script>',
+      ),
+    ).toBeNull();
+  });
+
+  it('accepts a handler assigned on window', () => {
+    expect(
+      findInteractiveHandlerFailure(
+        '<button onclick="nextStep()">Next</button><script>window.nextStep = function () {};</script>',
+      ),
+    ).toBeNull();
+  });
+
+  it('rejects the RSAF diagram pattern that called nextStep while defining advanceStep', () => {
+    expect(
+      findInteractiveHandlerFailure(
+        [
+          '<button onclick="prevStep()">Prev</button>',
+          '<button onclick="nextStep()">Next</button>',
+          '<script>',
+          'function advanceStep() {}',
+          'function prevStep() {}',
+          'window.advanceStep = advanceStep;',
+          'window.prevStep = prevStep;',
+          '</script>',
+        ].join(''),
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining('"nextStep"'),
+    });
+  });
+
+  it('rejects a handler whose function is only declared inside DOMContentLoaded', () => {
+    expect(
+      findInteractiveHandlerFailure(
+        '<button onclick="nextStep()">Next</button><script>document.addEventListener("DOMContentLoaded", () => { function nextStep() {} });</script>',
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining('"nextStep"'),
+    });
+  });
+
+  it('ignores member calls and pages with no inline handlers', () => {
+    expect(
+      findInteractiveHandlerFailure('<button onclick="location.reload()">Retry</button>'),
+    ).toBeNull();
+    expect(findInteractiveHandlerFailure('<button id="next">Next</button>')).toBeNull();
   });
 });

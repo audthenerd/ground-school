@@ -27,6 +27,9 @@ Generate a self-contained HTML diagram with connected nodes.
 7. **All nodes connected**: No orphan nodes
 8. **Nodes live inside the `<svg>`**: Every node `<g>`, edge `<path>` and `<defs>` MUST be a descendant of the `<svg>` element. SVG elements placed after `</svg>` are parsed as unknown HTML and show up as plain text.
 9. **Never reassign a `const`**: Declare any value that changes (current step, reveal order, selection) with `let`. Assigning to a `const` throws at load and stops the rest of the script, including your button handlers.
+10. **Inline handlers need matching globals**: If a control uses `onclick="nextStep()"`, declare `function nextStep()` at the top level of a classic `<script>`. The handler name must match the function exactly — `advanceStep` is not callable as `nextStep`. A function declared inside `DOMContentLoaded` is not visible to `onclick`.
+11. **Paint SVG nodes**: Set `fill` on every node `<rect>` and `<text>`. CSS `background` does not paint SVG shapes, so nodes otherwise render as black boxes on the dark page.
+12. **Activity root**: Wrap the diagram, controls and details in one element with `id="experiment"`. Give each node the config id (`id="n1"`, `id="n2"`, …) so lesson actions that target `#n1` can find it. If you also use `node-n1`, keep a selectable `#n1` element as well.
 
 ## Node Structure
 
