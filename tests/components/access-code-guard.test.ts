@@ -56,17 +56,27 @@ function renderGuardedPage() {
   };
 }
 
-it('mounts the page again once the access code is accepted, so its requests are resent', async () => {
+it('holds the page until the access code is accepted, then mounts it once', async () => {
   stubStatus({ enabled: true, authenticated: false });
   const { root, mounts, render } = renderGuardedPage();
   await act(async () => render());
-  expect(mounts.count).toBe(1);
+  expect(mounts.count).toBe(0);
   expect(modal.onSuccess).not.toBeNull();
 
   await act(async () => modal.onSuccess!());
-  expect(mounts.count).toBe(2);
+  expect(mounts.count).toBe(1);
   // The one-time import of this browser's earlier courses is resumed too.
   await vi.waitFor(() => expect(legacyImport.resume).toHaveBeenCalledTimes(1));
+  await act(async () => root.unmount());
+});
+
+it('mounts the page once when the access cookie is already valid', async () => {
+  stubStatus({ enabled: true, authenticated: true });
+  const { root, mounts, render } = renderGuardedPage();
+  await act(async () => render());
+  expect(mounts.count).toBe(1);
+  expect(modal.onSuccess).toBeNull();
+  expect(legacyImport.resume).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });
 
