@@ -1752,6 +1752,7 @@ async function executeClaimedRun(
         return result ? [result.scene] : [];
       }),
       signal,
+      owner,
     );
     const deck = await flashcardDeck;
     signal.throwIfAborted();

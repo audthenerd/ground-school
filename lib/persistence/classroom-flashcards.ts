@@ -33,3 +33,16 @@ export async function storeClassroomFlashcardDeckIn(
     [stageId, JSON.stringify(deck)],
   );
 }
+
+/** Replace a stored deck after an explicit rebuild. */
+export async function replaceClassroomFlashcardDeckIn(
+  tx: Queryable,
+  stageId: string,
+  deck: FlashcardDeck,
+): Promise<void> {
+  await tx.query(
+    'INSERT INTO classroom_flashcard_decks (stage_id, data) VALUES ($1, $2::jsonb) ' +
+      'ON CONFLICT (stage_id) DO UPDATE SET data = EXCLUDED.data',
+    [stageId, JSON.stringify(deck)],
+  );
+}
