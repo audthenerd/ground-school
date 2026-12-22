@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   getStore: vi.fn(),
   loadDocument: vi.fn(),
   readClassroomFlashcards: vi.fn(),
+  resolveModel: vi.fn(),
+  callLLM: vi.fn(),
 }));
 vi.mock('@/lib/server/identity/with-owner', () => ({
   withRequestOwner: (
@@ -28,6 +30,14 @@ vi.mock('@/lib/server/agent-runtime/owner-scoped-documents', () => ({
 
 vi.mock('@/lib/config/feature-flags', () => ({
   isServerPersistenceConfigured: () => true,
+}));
+vi.mock('@/lib/server/resolve-model', () => ({ resolveModel: mocks.resolveModel }));
+vi.mock('@/lib/ai/llm', () => ({ callLLM: mocks.callLLM }));
+vi.mock('@/lib/server/generation/run/llm-override', () => ({
+  resolveGenerationLlmOverride: async () => null,
+}));
+vi.mock('@/lib/server/model-config/runtime', () => ({
+  backgroundWorkspaceId: async (ownerId: string) => ownerId,
 }));
 
 const stageId = 'synthetic-garden-classroom';
@@ -203,6 +213,55 @@ describe('local slide flashcards', () => {
     expect((await POST(request())).status).toBe(403);
     expect(mocks.getStore).not.toHaveBeenCalled();
   });
+
+  it('makes complete fallback cards from RSAF-style command bullets', async () => {
+    mocks.loadDocument.mockResolvedValue({
+      scenes: [
+        slide(
+          'commands',
+          0,
+          'The Six RSAF Commands',
+          '<p>ACC achieves and sustains air superiority.</p>' +
+            '<p>APGC provides logistics, maintenance, base operations.</p>' +
+            '<p>AFTC is responsible for training and doctrine.</p>',
+        ),
+        slide(
+          'adoc',
+          1,
+          'ADOC',
+          '<p>AOCG functions as the 24/7 RSAF Ops Centre.</p><p>AOMS: rapid turnaround repairs</p>',
+        ),
+      ],
+    });
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      slideCount: 2,
+      cards: [
+        expect.objectContaining({
+          question: 'Which command or group achieves and sustains air superiority?',
+          answer: 'ACC',
+        }),
+        expect.objectContaining({
+          question: 'Which command or group functions as the 24/7 RSAF Ops Centre?',
+          answer: 'AOCG',
+        }),
+        expect.objectContaining({
+          question: 'Which command or group provides logistics, maintenance, base operations?',
+          answer: 'APGC',
+        }),
+        expect.objectContaining({
+          question: 'What is the role of AOMS?',
+          answer: 'rapid turnaround repairs',
+        }),
+        expect.objectContaining({
+          question: 'What is AFTC responsible for?',
+          answer: 'training and doctrine',
+        }),
+      ],
+    });
+  });
 });
 
 const multipleFacts = slide(
@@ -222,12 +281,11 @@ describe('shared classroom flashcard deck', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('OPENMAIC_FLASHCARD_OLLAMA_MODEL', '');
     mocks.getStore.mockResolvedValue({ readClassroomFlashcards: mocks.readClassroomFlashcards });
+    mocks.resolveModel.mockRejectedValue(new Error('model unavailable'));
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
@@ -268,18 +326,22 @@ describe('shared classroom flashcard deck', () => {
     expect((await readDeck()).status).toBe(404);
   });
 
-  it('sends only to a loopback Ollama with cloud disabled and verifies every cited excerpt', async () => {
-    vi.stubEnv('OPENMAIC_FLASHCARD_OLLAMA_MODEL', 'synthetic-model');
+  it('uses the classroom model and keeps only cards whose excerpts are on the source slide', async () => {
+    mocks.resolveModel.mockResolvedValue({
+      model: 'test-model',
+      thinkingConfig: undefined,
+      serverManaged: true,
+    });
     const modelResponse = [
       {
         sourceId: 'water',
-        question: 'At which time is watering recommended?',
+        question: 'When should young plants be watered?',
         answer: 'In the morning.',
         excerpt: 'Answer: In the morning.',
       },
       {
         sourceId: 'water',
-        question: 'What should be watered in the morning?',
+        question: 'Which plants should be watered in the morning?',
         answer: 'young plants',
         excerpt: 'When should you water young plants?',
       },
@@ -290,37 +352,28 @@ describe('shared classroom flashcard deck', () => {
         excerpt: 'A guess for the answer.',
       },
     ];
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ disabled: true }))
-      .mockResolvedValueOnce(Response.json({ response: JSON.stringify({ cards: modelResponse }) }));
-    vi.stubGlobal('fetch', fetch);
+    mocks.callLLM.mockResolvedValue({ text: JSON.stringify({ cards: modelResponse }) });
 
-    const deck = await buildClassroomFlashcardDeck([second], new AbortController().signal);
+    const deck = await buildClassroomFlashcardDeck(
+      [second],
+      new AbortController().signal,
+      'owner-1',
+    );
     expect(deck.method).toBe('ai');
     expect(deck.cards.map(({ question }) => question)).toEqual(
       modelResponse.slice(0, 2).map(({ question }) => question),
     );
-    expect(fetch).toHaveBeenNthCalledWith(
-      1,
-      'http://127.0.0.1:11434/api/v1/cloud',
-      expect.objectContaining({ redirect: 'error' }),
-    );
-    expect(fetch).toHaveBeenNthCalledWith(
-      2,
-      'http://127.0.0.1:11434/api/generate',
-      expect.objectContaining({ redirect: 'error' }),
-    );
+    expect(mocks.resolveModel).toHaveBeenCalledWith({
+      stage: 'scene-content',
+      workspaceId: 'owner-1',
+    });
+    expect(mocks.callLLM).toHaveBeenCalledOnce();
   });
 
-  it('keeps the fallback when the local server has cloud enabled', async () => {
-    vi.stubEnv('OPENMAIC_FLASHCARD_OLLAMA_MODEL', 'synthetic-model');
-    const fetch = vi.fn().mockResolvedValue(Response.json({ disabled: false }));
-    vi.stubGlobal('fetch', fetch);
-
+  it('keeps the fallback when the classroom model fails', async () => {
     const deck = await buildClassroomFlashcardDeck([multipleFacts], new AbortController().signal);
     expect(deck.method).toBe('slide-text');
     expect(deck.cards).toHaveLength(3);
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(mocks.callLLM).not.toHaveBeenCalled();
   });
 });

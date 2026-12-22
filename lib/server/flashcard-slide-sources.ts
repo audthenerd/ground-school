@@ -64,6 +64,24 @@ const CONTEXT_DEPENDENT_SUBJECT =
   /^(?:it|they|this|that|these|those|we|you|he|she|if|when|because)\b/iu;
 const QUALIFIED_SUBJECT =
   /\b(?:not|never|only|rarely|sometimes|often|usually|can|could|may|might|should|must|would)\b/iu;
+const UNIT_NAME =
+  /(?:\b(?:Command|Group|Squadron|Sqn|Centre|Center)\b|^[A-Z0-9]{2,12}(?:\s*\([^)]+\))?$)/u;
+const ROLE_VERBS =
+  'improves?|reduces?|increases?|causes?|prevents?|supports?|helps?|produces?|requires?|contains?|absorbs?|stores?|includes?|provides?|reflects?|describes?|uses?|achieves?|maintains?|delivers?|operates?|commands?|protects?|governs?|keeps?|trains?|handles?|integrates?|develops?|runs?';
+
+function readableFact(fact: string) {
+  return fact
+    .replace(/\s*&\s*/g, ' and ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function recallQuestion(subject: string, verb: string, object: string) {
+  const predicate = verb.endsWith('s') ? verb : verb + 's';
+  return UNIT_NAME.test(subject)
+    ? 'Which command or group ' + predicate + ' ' + object + '?'
+    : 'What ' + predicate + ' ' + object + '?';
+}
 
 /** Build recall questions only when the slide supplies a clear, standalone answer. */
 function* cardsFromSlide(source: SlideSource): Generator<Flashcard> {
@@ -91,8 +109,8 @@ function* cardsFromSlide(source: SlideSource): Generator<Flashcard> {
 
   for (const excerpt of source.text.split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u)) {
     if (excerpt.length < 12 || excerpt.length > 300 || QUIZ_REFERENCE.test(excerpt)) continue;
-    const fact = excerpt.replace(/^[•–-]\s+/u, '').replace(/\.$/u, '');
-    if (/[?:;!]$|^[\d\s]|\s[&/]\s/u.test(fact) || fact === source.title) continue;
+    const fact = readableFact(excerpt.replace(/^[•–-]\s+/u, '').replace(/\.$/u, ''));
+    if (/[?:;!]$|^[\d\s]|\s\/\s/u.test(fact) || fact === source.title) continue;
 
     const definitionLabel = fact.match(
       /^(?:definition of|meaning of) ([^,.!?:;()]{2,56}):\s+(.{12,180})$/iu,
@@ -106,20 +124,41 @@ function* cardsFromSlide(source: SlideSource): Generator<Flashcard> {
       /^([^,.!?:;()]{2,80}?) (?:means|refers to|(?:is|are)(?= (?:an?|the) )) (.{5,180})$/iu,
     );
     const purpose = fact.match(/^([^,.!?:;()]{2,80}?) (?:is|are) used to (.{5,180})$/iu);
-    const effect = fact.match(
-      /^([^,.!?:;()]{2,80}?) (improves?|reduces?|increases?|causes?|prevents?|supports?|helps?|produces?|requires?|contains?|absorbs?|stores?|includes?|provides?|reflects?|describes?|uses?) (.{5,180})$/iu,
+    const responsibility = fact.match(
+      /^([^,.!?:;()]{2,80}?) (?:is|are) responsible for (.{5,180})$/iu,
     );
-    const subject = (definition ?? purpose ?? effect)?.[1];
-    if (!subject || CONTEXT_DEPENDENT_SUBJECT.test(subject) || QUALIFIED_SUBJECT.test(subject)) {
+    const functionsAs = fact.match(/^([^,.!?:;()]{2,80}?) functions as (.{5,180})$/iu);
+    const effect = fact.match(
+      new RegExp('^([^,.!?:;()]{2,80}?) (' + ROLE_VERBS + ') (.{5,180})$', 'iu'),
+    );
+    const labelled = fact.match(/^([^:.!?]{2,56}):\s+(.{5,180})$/u);
+    const subject = (definition ?? purpose ?? responsibility ?? functionsAs ?? effect)?.[1];
+    if (subject && (CONTEXT_DEPENDENT_SUBJECT.test(subject) || QUALIFIED_SUBJECT.test(subject))) {
       continue;
     }
 
-    if (definition) yield card('Which term refers to ' + definition[2] + '?', subject, excerpt);
-    else if (purpose) yield card('What is used to ' + purpose[2] + '?', subject, excerpt);
-    else if (effect) {
-      const verb = effect[2].toLowerCase();
-      const singularVerb = verb.endsWith('s') ? verb : verb + 's';
-      yield card('What ' + singularVerb + ' ' + effect[3] + '?', subject, excerpt);
+    if (definition) yield card('Which term refers to ' + definition[2] + '?', subject!, excerpt);
+    else if (purpose) yield card('What is used to ' + purpose[2] + '?', subject!, excerpt);
+    else if (responsibility) {
+      yield card('What is ' + responsibility[1] + ' responsible for?', responsibility[2], excerpt);
+    } else if (functionsAs) {
+      yield card(
+        (UNIT_NAME.test(functionsAs[1]) ? 'Which command or group' : 'What') +
+          ' functions as ' +
+          functionsAs[2] +
+          '?',
+        functionsAs[1],
+        excerpt,
+      );
+    } else if (effect) {
+      yield card(recallQuestion(effect[1], effect[2].toLowerCase(), effect[3]), effect[1], excerpt);
+    } else if (
+      labelled &&
+      !/^(?:question|answer|q|a)$/iu.test(labelled[1]) &&
+      !CONTEXT_DEPENDENT_SUBJECT.test(labelled[1]) &&
+      !QUALIFIED_SUBJECT.test(labelled[1])
+    ) {
+      yield card('What is the role of ' + labelled[1] + '?', labelled[2], excerpt);
     }
   }
 }
