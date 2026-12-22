@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Bug Fixes
 
 - On deployments protected by `ACCESS_CODE`, the classroom and library now wait until the access cookie exists before they mount. Previously the page mounted while the access-code modal was still up, document requests were answered 401, and the classroom failed to load until a reload.
+- Interactive generation now rejects a widget whose inline handler calls a function the page never defines at classic-script top level, such as `onclick="nextStep()"` beside a script that declared `advanceStep`. Those pages previously passed the syntax check, then failed at runtime with `nextStep is not defined`. The diagram prompt also asks for matching handler names, SVG `fill` on nodes, and an `#experiment` root. `@openmaic/generation` 0.3.29.
 - A slide image whose box has a different shape from the image is now fitted inside the box the model laid out, centered, like `object-fit: contain`. Previously the box kept its width and changed its height, so a box flatter than its image grew downward and covered the text below it. Boxes within 10% of the image's ratio, and images with unknown dimensions, are unchanged. `@openmaic/generation` 0.3.25.
 
 ## [1.3.0-rc.1] - 2026-10-22

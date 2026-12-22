@@ -93,6 +93,21 @@ describe('scene content model-output failures', () => {
     },
   );
 
+  it('rejects interactive HTML whose inline handler calls an undefined function', async () => {
+    const aiCall: AICallFn = vi.fn(
+      async () =>
+        '<!DOCTYPE html><html><head></head><body><button onclick="nextStep()">Next</button><script>function advanceStep() {}</script></body></html>',
+    );
+    const failures: SceneContentFailure[] = [];
+
+    const content = await generateSceneContent(widgetOutline(), aiCall, {
+      onFailure: (failure) => failures.push(failure),
+    });
+
+    expect(content).toBeNull();
+    expect(failures).toEqual([{ code: 'invalid-model-output' }]);
+  });
+
   it('rejects a top-level return in classic inline JavaScript', async () => {
     const aiCall: AICallFn = vi.fn(
       async () => '<!DOCTYPE html><html><head></head><body><script>return;</script></body></html>',
