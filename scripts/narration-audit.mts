@@ -25,10 +25,18 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 type AuditModule = typeof import('../lib/ground-school/narration-audit');
+type ClipModule = typeof import('../lib/ground-school/classroom-media-clip');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { auditNarration, describeNarrationGaps, describeNarrationVoices, providerName } =
   (await import(path.join(here, '../lib/ground-school/narration-audit.ts'))) as AuditModule;
+const { checkClassroomMediaClip } = (await import(
+  path.join(here, '../lib/ground-school/classroom-media-clip.ts')
+)) as ClipModule;
+
+const classroomsDir = process.env.OPENMAIC_CLASSROOMS_DIR
+  ? path.resolve(process.env.OPENMAIC_CLASSROOMS_DIR)
+  : path.join(process.cwd(), 'data', 'classrooms');
 
 /** The asset partitions a course's clips live in (`assetReferencePrincipalsForOwner`). */
 function clipPrincipals(ownerId: string): string[] {
@@ -110,8 +118,10 @@ async function main(): Promise<number> {
               LIMIT 1`,
             [audioId, principals],
           );
-          if (!rows[0]) return 'missing';
-          return Number(rows[0].byte_size) > 0 ? 'present' : 'empty';
+          if (rows[0]) return Number(rows[0].byte_size) > 0 ? 'present' : 'empty';
+          return (
+            (await checkClassroomMediaClip(target.stageId, audioId, classroomsDir)) ?? 'missing'
+          );
         },
       );
       console.log(`\n${owner.name ?? target.stageId} (${target.stageId}, ${target.label})`);

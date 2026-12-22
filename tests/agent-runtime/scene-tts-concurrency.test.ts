@@ -26,7 +26,7 @@ void reasonMatchesClassifier;
 const mocks = vi.hoisted(() => ({
   providers: vi.fn(),
   generate: vi.fn(),
-  persist: vi.fn(),
+  store: vi.fn(),
 }));
 
 vi.mock('@/lib/server/provider-config', () => ({
@@ -41,8 +41,15 @@ vi.mock('@/lib/audio/tts-providers', async (original) => ({
   ...(await original<typeof import('@/lib/audio/tts-providers')>()),
   generateTTS: (...args: unknown[]) => mocks.generate(...args),
 }));
-vi.mock('@/lib/server/classroom-media-bytes', () => ({
-  persistClassroomMediaBytes: (...args: unknown[]) => mocks.persist(...args),
+vi.mock('@/lib/server/store-generated-asset', () => ({
+  storeGeneratedAsset: (...args: unknown[]) => mocks.store(...args),
+  AssetStorageFullError: class AssetStorageFullError extends Error {
+    readonly code = 'ASSET_STORAGE_FULL';
+    constructor(message = 'The asset store has no room for the generated media.') {
+      super(message);
+      this.name = 'AssetStorageFullError';
+    }
+  },
 }));
 
 import {
@@ -95,7 +102,7 @@ describe('agent TTS in-flight cap', () => {
     resetAgentTtsProviderGatesForTests();
     vi.clearAllMocks();
     mocks.providers.mockResolvedValue(connection);
-    mocks.persist.mockResolvedValue('/api/classroom-media/stage-a/media/tts.mp3');
+    mocks.store.mockResolvedValue({ status: 'stored', assetId: 'ast_tts' });
   });
 
   it('never has more provider calls in flight than the shared cap', async () => {
@@ -626,7 +633,7 @@ describe('agent TTS failure classification', () => {
     resetAgentTtsProviderGatesForTests();
     vi.clearAllMocks();
     mocks.providers.mockResolvedValue(connection);
-    mocks.persist.mockResolvedValue('/api/classroom-media/stage-a/media/tts.mp3');
+    mocks.store.mockResolvedValue({ status: 'stored', assetId: 'ast_tts' });
   });
 
   it.each([
@@ -670,7 +677,7 @@ describe('agent TTS failure classification', () => {
     expect(reason).toBe(runFailureCode(error).errorCode);
     expect(JSON.stringify(summary)).not.toContain('RAW_PROVIDER_BODY');
     expect(JSON.stringify(summary)).not.toContain('secret-upstream');
-    expect(mocks.persist).not.toHaveBeenCalled();
+    expect(mocks.store).not.toHaveBeenCalled();
   });
 
   it('still aborts the call on TTSRequestTimeoutError', async () => {
@@ -684,7 +691,7 @@ describe('agent TTS failure classification', () => {
         sleep: async () => {},
       }),
     ).rejects.toBeInstanceOf(TTSRequestTimeoutError);
-    expect(mocks.persist).not.toHaveBeenCalled();
+    expect(mocks.store).not.toHaveBeenCalled();
     expect(mocks.generate).toHaveBeenCalledTimes(1);
   });
 });
@@ -694,7 +701,7 @@ describe('agent TTS classroom retry throttle', () => {
     resetAgentTtsProviderGatesForTests();
     vi.clearAllMocks();
     mocks.providers.mockResolvedValue(connection);
-    mocks.persist.mockResolvedValue('/api/classroom-media/stage-a/media/tts.mp3');
+    mocks.store.mockResolvedValue({ status: 'stored', assetId: 'ast_tts' });
   });
 
   function speeches(ids: string[]): Scene {

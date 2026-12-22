@@ -9,7 +9,7 @@ import type { Scene } from '@/lib/types/stage';
 
 const mocks = vi.hoisted(() => ({
   providers: vi.fn(),
-  persist: vi.fn(),
+  store: vi.fn(),
   fetch: vi.fn(),
 }));
 
@@ -31,8 +31,15 @@ vi.mock('@/lib/server/model-config/media', async (original) => ({
   serverMediaConnection: async () => mocks.providers(),
 }));
 
-vi.mock('@/lib/server/classroom-media-bytes', () => ({
-  persistClassroomMediaBytes: mocks.persist,
+vi.mock('@/lib/server/store-generated-asset', () => ({
+  storeGeneratedAsset: mocks.store,
+  AssetStorageFullError: class AssetStorageFullError extends Error {
+    readonly code = 'ASSET_STORAGE_FULL';
+    constructor(message = 'The asset store has no room for the generated media.') {
+      super(message);
+      this.name = 'AssetStorageFullError';
+    }
+  },
 }));
 
 const scene = {
@@ -94,7 +101,7 @@ describe('TTS abort propagation and per-request timeout', () => {
       notices: [],
     });
     mocks.providers.mockReset();
-    mocks.persist.mockReset();
+    mocks.store.mockReset();
     mocks.fetch.mockReset();
     mocks.providers.mockReturnValue({
       providerId: 'openai-tts',
@@ -104,7 +111,7 @@ describe('TTS abort propagation and per-request timeout', () => {
       userEndpoint: false,
       origin: 'configuration',
     });
-    mocks.persist.mockResolvedValue('https://openmaic.test/audio.mp3');
+    mocks.store.mockResolvedValue({ status: 'stored', assetId: 'ast_tts' });
   });
 
   afterEach(() => {
@@ -120,6 +127,7 @@ describe('TTS abort propagation and per-request timeout', () => {
       const error = await synthesizeSceneNarration({
         scene: structuredClone(scene),
         force: false,
+        ownerId: 'user:alice',
       }).catch((err: unknown) => err);
 
       // The hung provider fails the tool call with a clear retryable error
@@ -127,7 +135,7 @@ describe('TTS abort propagation and per-request timeout', () => {
       expect(error).toBeInstanceOf(TTSRequestTimeoutError);
       expect(String(error)).toContain('timed out');
       expect(String(error)).toContain('Retry the tool call');
-      expect(mocks.persist).not.toHaveBeenCalled();
+      expect(mocks.store).not.toHaveBeenCalled();
       // The underlying request was aborted by the timeout bound.
       expect(captured).toHaveLength(1);
       expect(captured[0]?.aborted).toBe(true);
@@ -146,6 +154,7 @@ describe('TTS abort propagation and per-request timeout', () => {
     const promise = synthesizeSceneNarration({
       scene: structuredClone(scene),
       force: false,
+      ownerId: 'user:alice',
       signal: controller.signal,
     });
 
@@ -155,7 +164,7 @@ describe('TTS abort propagation and per-request timeout', () => {
 
     await expect(promise).rejects.toThrow(/aborted/i);
     expect(captured[0]?.aborted).toBe(true);
-    expect(mocks.persist).not.toHaveBeenCalled();
+    expect(mocks.store).not.toHaveBeenCalled();
     mocks.fetch.mockReset();
   });
 
@@ -165,6 +174,7 @@ describe('TTS abort propagation and per-request timeout', () => {
     const store = makeStore(courseDoc());
     const tools = buildCourseAudioAndDeckTools({
       store,
+      ownerId: 'user:alice',
       onCheckpoint: vi.fn(),
     } as never);
     const generateTts = tools.find((tool) => tool.name === 'generate_tts');
