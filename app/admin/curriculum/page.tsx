@@ -100,6 +100,8 @@ interface Overview {
 interface PromptRow {
   id: string;
   ownerId: string;
+  learnerName?: string | null;
+  learnerEmail?: string | null;
   sceneId: string | null;
   promptText: string;
   answerText?: string | null;
@@ -255,6 +257,15 @@ export default function AdminCurriculumPage() {
     }, 4000);
     return () => clearInterval(timer);
   }, [hasGenerating]);
+
+  // Keep the student prompt feed current while learners are chatting.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = setInterval(() => {
+      void loadRef.current({ includePrompts: true });
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [isAdmin]);
 
   // Tick the clock so "time left" counts down between polls.
   useEffect(() => {
@@ -1152,14 +1163,21 @@ export default function AdminCurriculumPage() {
                       key={prompt.id}
                       className="border-b border-border pb-4 last:border-0 last:pb-0"
                     >
-                      <div className="line-clamp-3 text-sm leading-5 text-foreground/80">
+                      <div className="text-[11px] font-medium text-foreground/70">
+                        {prompt.learnerName || prompt.learnerEmail || prompt.ownerId}
+                      </div>
+                      <div className="mt-1 line-clamp-3 text-sm leading-5 text-foreground/80">
                         {prompt.promptText}
                       </div>
                       {prompt.answerText ? (
                         <div className="mt-2 line-clamp-4 rounded-md bg-muted/60 px-2.5 py-2 text-sm leading-5 text-foreground/90">
                           {prompt.answerText}
                         </div>
-                      ) : null}
+                      ) : (
+                        <div className="mt-2 text-xs text-muted-foreground">
+                          {t('admin.promptsAwaitingAnswer')}
+                        </div>
+                      )}
                       <div className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground/80">
                         <Clock3 className="size-3" />
                         {new Date(prompt.createdAt).toLocaleString()}

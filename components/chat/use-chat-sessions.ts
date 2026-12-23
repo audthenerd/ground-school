@@ -286,6 +286,28 @@ function isLiveSessionType(session: Pick<ChatSession, 'type'>): boolean {
   return session.type === 'qa' || session.type === 'discussion' || session.type === 'wingman_qa';
 }
 
+function latestRestoredLearnerChat(sessions: readonly ChatSession[]): ChatSession | undefined {
+  return [...sessions]
+    .filter((session) => session.type !== 'lecture' && session.messages.length > 0)
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+}
+
+/** Expand the latest restored learner chat so reload does not hide the transcript. */
+export function restoredExpandedChatSessionIds(sessions: readonly ChatSession[]): Set<string> {
+  const latest = latestRestoredLearnerChat(sessions);
+  return latest ? new Set([latest.id]) : new Set();
+}
+
+/**
+ * Keep the latest unfinished learner chat as the composer target after reload
+ * so the next Wingman question continues that transcript instead of starting over.
+ */
+export function restoredActiveChatSessionId(sessions: readonly ChatSession[]): string | null {
+  const latest = latestRestoredLearnerChat(sessions);
+  if (!latest || latest.status === 'completed' || latest.status === 'error') return null;
+  return latest.id;
+}
+
 export function isOpenLiveSession(session: Pick<ChatSession, 'type' | 'status'>): boolean {
   return (
     isLiveSessionType(session) && (session.status === 'active' || session.status === 'soft-closing')
@@ -394,7 +416,11 @@ export async function runPiSingleRequest(
   const response = await fetch('/api/chat/pi', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...requestTemplate, ...(interactiveState ? { interactiveState } : {}) }),
+    body: JSON.stringify({
+      ...requestTemplate,
+      chatSessionId: sessionId,
+      ...(interactiveState ? { interactiveState } : {}),
+    }),
     signal: controller.signal,
   });
 
@@ -564,8 +590,12 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     const stored = useStageStore.getState().chats;
     return normalizeStoredSessionsForRestore(stored);
   });
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(new Set());
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(() =>
+    restoredActiveChatSessionId(sessions),
+  );
+  const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() =>
+    restoredExpandedChatSessionIds(sessions),
+  );
   const [isStreaming, setIsStreaming] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const streamingSessionIdRef = useRef<string | null>(null);
@@ -601,9 +631,10 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     softCloseLifecycleRef.current.clear();
     // Stage changed — reload sessions from store (already populated by loadFromStorage)
     const stored = useStageStore.getState().chats;
-    setSessions(normalizeStoredSessionsForRestore(stored));
-    setActiveSessionId(null);
-    setExpandedSessionIds(new Set());
+    const restored = normalizeStoredSessionsForRestore(stored);
+    setSessions(restored);
+    setActiveSessionId(restoredActiveChatSessionId(restored));
+    setExpandedSessionIds(restoredExpandedChatSessionIds(restored));
     previousLiveSessionRef.current = undefined;
     piSessionBoundariesRef.current.clear();
   }, [stageId]);

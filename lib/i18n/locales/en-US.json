@@ -101,6 +101,7 @@
     "progressActivityEmpty": "No step events yet — the model call may still be in flight.",
     "promptsTitle": "Student prompts",
     "promptsEmpty": "No prompts logged yet.",
+    "promptsAwaitingAnswer": "Waiting for the Wingman reply.",
     "promptsSeeLearners": "Open learner activity for full session trails",
     "backHome": "Back to home",
     "backCurriculum": "Back to curriculum",

@@ -71,6 +71,7 @@
     "progressActivityEmpty": "尚无步骤事件 — 模型请求可能仍在进行中。",
     "promptsTitle": "学员提问",
     "promptsEmpty": "尚无提问记录。",
+    "promptsAwaitingAnswer": "正在等待僚机回复。",
     "backHome": "返回首页",
     "forbidden": "需要管理员权限。",
     "promptsSeeLearners": "打开学员活动查看完整会话轨迹",

@@ -9,6 +9,8 @@ import {
   getPiSingleRequestOutcome,
   isOpenLiveSession,
   normalizeStoredSessionsForRestore,
+  restoredActiveChatSessionId,
+  restoredExpandedChatSessionIds,
   retireLiveRequestResources,
   resumeSoftClosingSessionForFollowUp,
   resumeSoftClosingSessionWithoutMessage,
@@ -137,6 +139,61 @@ describe('isOpenLiveSession', () => {
     expect(isOpenLiveSession({ type: 'discussion', status: 'soft-closing' })).toBe(true);
     expect(isOpenLiveSession({ type: 'qa', status: 'completed' })).toBe(false);
     expect(isOpenLiveSession({ type: 'lecture', status: 'soft-closing' })).toBe(false);
+  });
+});
+
+describe('restoredExpandedChatSessionIds', () => {
+  it('expands the latest learner chat so reload shows the Wingman transcript', () => {
+    const lecture = makeSession({
+      id: 'lecture-1',
+      type: 'lecture',
+      messages: [{ id: 'm1', role: 'assistant', parts: [] }],
+      updatedAt: 30,
+    });
+    const olderChat = makeSession({
+      id: 'wingman-old',
+      type: 'wingman_qa',
+      title: 'Wingman',
+      messages: [{ id: 'm2', role: 'user', parts: [] }],
+      updatedAt: 10,
+    });
+    const latestChat = makeSession({
+      id: 'wingman-new',
+      type: 'wingman_qa',
+      title: 'Wingman',
+      messages: [{ id: 'm3', role: 'user', parts: [] }],
+      updatedAt: 20,
+    });
+
+    expect([...restoredExpandedChatSessionIds([lecture, olderChat, latestChat])]).toEqual([
+      'wingman-new',
+    ]);
+  });
+});
+
+describe('restoredActiveChatSessionId', () => {
+  it('continues the latest unfinished Wingman chat after reload', () => {
+    const interrupted = makeSession({
+      id: 'wingman-live',
+      type: 'wingman_qa',
+      title: 'Wingman',
+      status: 'interrupted',
+      messages: [{ id: 'm1', role: 'user', parts: [] }],
+      updatedAt: 20,
+    });
+    expect(restoredActiveChatSessionId([interrupted])).toBe('wingman-live');
+  });
+
+  it('starts a new chat when the latest restored session already ended', () => {
+    const completed = makeSession({
+      id: 'wingman-done',
+      type: 'wingman_qa',
+      title: 'Wingman',
+      status: 'completed',
+      messages: [{ id: 'm1', role: 'user', parts: [] }],
+      updatedAt: 20,
+    });
+    expect(restoredActiveChatSessionId([completed])).toBeNull();
   });
 });
 

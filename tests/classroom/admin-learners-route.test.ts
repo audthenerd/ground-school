@@ -32,6 +32,9 @@ vi.mock('@/lib/persistence/curriculum', () => ({
   CURRICULUM_SLOT_RSAF_COMMANDS: 'rsaf-commands',
   getCurriculumRelease: mocks.getRelease,
 }));
+vi.mock('@/lib/server/admin/live-curriculum-stages', () => ({
+  listLiveCurriculumStageIds: vi.fn().mockResolvedValue(['stage-1']),
+}));
 vi.mock('@/lib/server/admin/release-scenes', () => ({
   loadReleaseScenes: mocks.loadScenes,
 }));

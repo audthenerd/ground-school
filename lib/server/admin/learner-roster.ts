@@ -16,6 +16,7 @@ import {
   summarizeClassroomSceneVisitsByScene,
 } from '@/lib/persistence/classroom-scene-visits';
 import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
+import { listLiveCurriculumStageIds } from '@/lib/server/admin/live-curriculum-stages';
 import { loadReleaseScenes } from '@/lib/server/admin/release-scenes';
 import { isAdminEmail } from '@/lib/server/identity/admin-emails';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
@@ -43,11 +44,13 @@ export async function loadAdminLearnerRoster(
 
   const scenes = await loadReleaseScenes(principal, release.stageId);
   const quizScenes = scenes.filter((scene) => scene.type === 'quiz');
+  const liveStageIds = await listLiveCurriculumStageIds();
+  const promptStageIds = liveStageIds.length > 0 ? liveStageIds : [release.stageId];
 
   const [visits, scores, prompts, sceneVisits, quizResults] = await Promise.all([
     summarizeClassroomSceneVisits({ stageId: release.stageId }),
     summarizeClassroomQuizScores({ stageId: release.stageId }),
-    summarizeClassroomPrompts({ stageId: release.stageId }),
+    summarizeClassroomPrompts({ stageIds: promptStageIds }),
     summarizeClassroomSceneVisitsByScene({ stageId: release.stageId }),
     listClassroomQuizSceneResults({ stageId: release.stageId }),
   ]);

@@ -32,3 +32,12 @@ describe('classroom prompts answer audit migration', () => {
     expect(CLASSROOM_PROMPTS_ANSWER_MIGRATION).toContain('responding_agent_id');
   });
 });
+
+describe('updateClassroomPromptAnswerSafe', () => {
+  it('returns a promise so chat turns can wait for the stored answer', async () => {
+    const { updateClassroomPromptAnswerSafe } = await import('@/lib/persistence/classroom-prompts');
+    await expect(
+      updateClassroomPromptAnswerSafe({ id: 'missing', answerText: '   ' }),
+    ).resolves.toBeUndefined();
+  });
+});

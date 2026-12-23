@@ -1,12 +1,13 @@
 /**
- * GET /api/admin/curriculum/rsaf-commands/prompts — student prompts on the live release.
+ * GET /api/admin/curriculum/rsaf-commands/prompts — student prompts on live releases.
  */
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import { listClassroomLearnerProfiles } from '@/lib/persistence/classroom-learner-profiles';
 import { listClassroomPrompts } from '@/lib/persistence/classroom-prompts';
-import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
+import { listLiveCurriculumStageIds } from '@/lib/server/admin/live-curriculum-stages';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
@@ -20,10 +21,10 @@ export async function GET(req: NextRequest) {
       return adminForbiddenResponse(responseHeaders);
     }
 
-    const release = await getCurriculumRelease(CURRICULUM_SLOT_RSAF_COMMANDS);
-    if (!release) {
+    const stageIds = await listLiveCurriculumStageIds();
+    if (stageIds.length === 0) {
       return NextResponse.json(
-        { prompts: [], total: 0, stageId: null },
+        { prompts: [], total: 0, stageId: null, stageIds: [] },
         { status: 200, headers: responseHeaders },
       );
     }
@@ -34,29 +35,39 @@ export async function GET(req: NextRequest) {
     const ownerId = url.searchParams.get('ownerId') ?? undefined;
 
     const { prompts, total } = await listClassroomPrompts({
-      stageId: release.stageId,
+      stageIds,
       limit: Number.isFinite(limit) ? limit : 50,
       offset: Number.isFinite(offset) ? offset : 0,
       ownerId,
     });
+    const profiles = await listClassroomLearnerProfiles([
+      ...new Set(prompts.map((prompt) => prompt.ownerId)),
+    ]);
+    const profileByOwner = new Map(profiles.map((profile) => [profile.ownerId, profile]));
 
     return NextResponse.json(
       {
-        stageId: release.stageId,
+        stageId: stageIds[0] ?? null,
+        stageIds,
         total,
-        prompts: prompts.map((p) => ({
-          id: p.id,
-          stageId: p.stageId,
-          ownerId: p.ownerId,
-          sceneId: p.sceneId,
-          chatSessionId: p.chatSessionId,
-          promptText: p.promptText,
-          answerText: p.answerText,
-          answeredAt: p.answeredAt?.toISOString() ?? null,
-          sessionType: p.sessionType,
-          respondingAgentId: p.respondingAgentId,
-          createdAt: p.createdAt.toISOString(),
-        })),
+        prompts: prompts.map((p) => {
+          const profile = profileByOwner.get(p.ownerId);
+          return {
+            id: p.id,
+            stageId: p.stageId,
+            ownerId: p.ownerId,
+            learnerName: profile?.name ?? null,
+            learnerEmail: profile?.email ?? null,
+            sceneId: p.sceneId,
+            chatSessionId: p.chatSessionId,
+            promptText: p.promptText,
+            answerText: p.answerText,
+            answeredAt: p.answeredAt?.toISOString() ?? null,
+            sessionType: p.sessionType,
+            respondingAgentId: p.respondingAgentId,
+            createdAt: p.createdAt.toISOString(),
+          };
+        }),
       },
       { status: 200, headers: responseHeaders },
     );

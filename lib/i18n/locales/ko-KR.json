@@ -55,6 +55,7 @@
     "statusSuperseded": "Superseded",
     "promptsTitle": "Student prompts",
     "promptsEmpty": "No prompts logged yet.",
+    "promptsAwaitingAnswer": "Waiting for the Wingman reply.",
     "backHome": "Back to home",
     "forbidden": "Admin access required.",
     "promptsSeeLearners": "Open learner activity for full session trails",
