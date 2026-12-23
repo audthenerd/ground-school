@@ -152,6 +152,25 @@ describe('Roundtable suggested replies', () => {
     },
   );
 
+  it('keeps a fullscreen suggested reply on the active Wingman session', async () => {
+    const onMessageSend = vi.fn();
+    const label = 'Ask about UAV Command';
+    await render({
+      isPresenting: true,
+      sessionType: 'wingman_qa',
+      cueUserOptions: [label],
+      onMessageSend,
+    });
+    const button = container.querySelector(
+      '[data-testid="cue-user-options"] button',
+    ) as HTMLButtonElement;
+    act(() => button.click());
+    expect(onMessageSend).toHaveBeenCalledExactlyOnceWith(label, {
+      sessionType: 'wingman_qa',
+      wingmanAgentId: 'default-2',
+    });
+  });
+
   it.each([false, true])(
     'does not consume a reply rejected by the ordinary send guard (fullscreen=%s)',
     async (isPresenting) => {

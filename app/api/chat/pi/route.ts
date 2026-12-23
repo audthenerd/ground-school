@@ -355,6 +355,10 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
           stageId: stageId.trim(),
           ownerId: principal.ownerId,
           sceneId: body.storeState.currentSceneId,
+          chatSessionId:
+            typeof body.chatSessionId === 'string' && body.chatSessionId.trim()
+              ? body.chatSessionId.trim()
+              : null,
           promptText,
           sessionType: classroomPromptSessionType(body.config.sessionType) ?? 'qa',
         });
@@ -379,7 +383,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
         const promptLogId = await promptLogIdPromise;
         const answerText = answerAudit.texts.join('\n\n').trim();
         if (!promptLogId || !answerText) return;
-        updateClassroomPromptAnswerSafe({
+        await updateClassroomPromptAnswerSafe({
           id: promptLogId,
           answerText,
           respondingAgentId: answerAudit.agentId,

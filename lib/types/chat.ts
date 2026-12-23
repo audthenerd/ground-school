@@ -411,6 +411,8 @@ export interface StatelessChatRequest {
   directorState?: DirectorState;
   /** Pi-only context for the first request in a newly created live UI session. */
   piSessionBoundary?: PiSessionBoundaryContext;
+  /** Client chat session id, stored on the admin prompt audit trail. */
+  chatSessionId?: string;
   /** User profile for personalization */
   userProfile?: {
     nickname?: string;

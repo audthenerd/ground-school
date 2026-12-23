@@ -540,7 +540,11 @@ export function Roundtable({
     isSendCooldownRef.current = true;
     setIsSendCooldown(true);
     showLocalUserMessage(label);
-    onMessageSend?.(label);
+    if (sessionType === 'wingman_qa') {
+      onMessageSend?.(label, { sessionType: 'wingman_qa', wingmanAgentId: wingman?.id });
+    } else {
+      onMessageSend?.(label);
+    }
     setIsPresentationWingmanOpen(false);
   };
 

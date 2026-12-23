@@ -37,8 +37,9 @@ import {
   summarizeClassroomSceneVisits,
   summarizeClassroomSceneVisitsByScene,
 } from '@/lib/persistence/classroom-scene-visits';
-import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
 import { listClassroomProbeResultsForLearner } from '@/lib/persistence/classroom-probe-results';
+import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
+import { listLiveCurriculumStageIds } from '@/lib/server/admin/live-curriculum-stages';
 import { loadReleaseScenes } from '@/lib/server/admin/release-scenes';
 import { isEmailConfigured } from '@/lib/server/email/mailer';
 import { isAdminEmail } from '@/lib/server/identity/admin-emails';
@@ -77,6 +78,8 @@ export async function GET(req: NextRequest) {
     const safeOffset = Number.isFinite(offset) ? offset : 0;
 
     const scenes = await loadReleaseScenes(principal, release.stageId);
+    const liveStageIds = await listLiveCurriculumStageIds();
+    const promptStageIds = liveStageIds.length > 0 ? liveStageIds : [release.stageId];
 
     if (ownerId) {
       const [
@@ -103,7 +106,7 @@ export async function GET(req: NextRequest) {
           offset: safeOffset,
         }),
         listClassroomPrompts({
-          stageId: release.stageId,
+          stageIds: promptStageIds,
           ownerId,
           limit: safeLimit,
           offset: safeOffset,
@@ -156,7 +159,7 @@ export async function GET(req: NextRequest) {
     const [visits, scores, prompts, sceneVisits, quizResults, emailByOwner] = await Promise.all([
       summarizeClassroomSceneVisits({ stageId: release.stageId }),
       summarizeClassroomQuizScores({ stageId: release.stageId }),
-      summarizeClassroomPrompts({ stageId: release.stageId }),
+      summarizeClassroomPrompts({ stageIds: promptStageIds }),
       summarizeClassroomSceneVisitsByScene({ stageId: release.stageId }),
       listClassroomQuizSceneResults({ stageId: release.stageId }),
       summarizeClassroomLearnerEmails({ stageId: release.stageId }),

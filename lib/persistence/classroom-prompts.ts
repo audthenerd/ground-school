@@ -204,27 +204,40 @@ export async function updateClassroomPromptAnswer(input: {
   return row ? mapPrompt(row) : null;
 }
 
-export function updateClassroomPromptAnswerSafe(input: {
+export async function updateClassroomPromptAnswerSafe(input: {
   id: string;
   answerText: string;
   respondingAgentId?: string | null;
-}): void {
-  void updateClassroomPromptAnswer(input).catch((error) => {
+}): Promise<void> {
+  try {
+    await updateClassroomPromptAnswer(input);
+  } catch (error) {
     console.warn('[classroom-prompts] failed to store answer', error);
-  });
+  }
+}
+
+function promptStageIds(input: { stageId?: string; stageIds?: readonly string[] }): string[] {
+  const ids = [...(input.stageIds ?? []), ...(input.stageId ? [input.stageId] : [])]
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return [...new Set(ids)];
 }
 
 export async function listClassroomPrompts(input: {
-  stageId: string;
+  stageId?: string;
+  stageIds?: readonly string[];
   limit?: number;
   offset?: number;
   ownerId?: string;
 }): Promise<{ prompts: ClassroomPromptRow[]; total: number }> {
+  const stageIds = promptStageIds(input);
+  if (stageIds.length === 0) return { prompts: [], total: 0 };
+
   const db = await promptsDb();
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
   const offset = Math.max(input.offset ?? 0, 0);
 
-  const params: unknown[] = [input.stageId];
+  const params: unknown[] = [stageIds];
   let ownerClause = '';
   if (input.ownerId) {
     params.push(input.ownerId);
@@ -232,7 +245,7 @@ export async function listClassroomPrompts(input: {
   }
 
   const countResult = await db.query<{ count: string } & Record<string, unknown>>(
-    `SELECT COUNT(*)::text AS count FROM classroom_prompts WHERE stage_id = $1${ownerClause}`,
+    `SELECT COUNT(*)::text AS count FROM classroom_prompts WHERE stage_id = ANY($1::text[])${ownerClause}`,
     params,
   );
   const total = Number(countResult.rows[0]?.count ?? 0);
@@ -241,7 +254,7 @@ export async function listClassroomPrompts(input: {
   const result = await db.query<RawPrompt>(
     `SELECT ${PROMPT_SELECT_COLUMNS}
        FROM classroom_prompts
-      WHERE stage_id = $1${ownerClause}
+      WHERE stage_id = ANY($1::text[])${ownerClause}
       ORDER BY created_at DESC
       LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
@@ -250,14 +263,20 @@ export async function listClassroomPrompts(input: {
   return { prompts: result.rows.map(mapPrompt), total };
 }
 
-/** Aggregate prompt counts per owner for a stage. */
-export async function summarizeClassroomPrompts(input: { stageId: string }): Promise<
+/** Aggregate prompt counts per owner for one or more stages. */
+export async function summarizeClassroomPrompts(input: {
+  stageId?: string;
+  stageIds?: readonly string[];
+}): Promise<
   Array<{
     ownerId: string;
     promptCount: number;
     lastPromptAt: Date;
   }>
 > {
+  const stageIds = promptStageIds(input);
+  if (stageIds.length === 0) return [];
+
   const db = await promptsDb();
   const result = await db.query<
     {
@@ -270,9 +289,9 @@ export async function summarizeClassroomPrompts(input: { stageId: string }): Pro
             COUNT(*)::text AS prompt_count,
             MAX(created_at) AS last_prompt_at
        FROM classroom_prompts
-      WHERE stage_id = $1
+      WHERE stage_id = ANY($1::text[])
       GROUP BY owner_id`,
-    [input.stageId],
+    [stageIds],
   );
 
   return result.rows.map((row) => ({
