@@ -2009,6 +2009,22 @@ function formatQuestionsForPrompt(questions: QuizQuestion[]): string {
     .join('\n\n');
 }
 
+/** Speech with any agent id read out as that agent's name: ids are for actions only. */
+function withoutAgentIds(text: string, agents: readonly AgentInfo[] = []): string {
+  return agents.reduce((spoken, { id, name }) => {
+    if (!spoken.includes(id)) return spoken;
+    const [quoted, escapedName] = [id, name].map((part) =>
+      part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    );
+    return spoken
+      .replace(
+        new RegExp(`(${escapedName}),?\\s*\\(?["']?${quoted}(?![\\w-])["']?\\)?`, 'gi'),
+        '$1',
+      )
+      .replace(new RegExp(`(?<![\\w-])${quoted}(?![\\w-])`, 'g'), () => name);
+  }, text);
+}
+
 /**
  * Process and validate Actions
  */
@@ -2029,6 +2045,10 @@ function processActions(
       ...action,
       id: action.id || `action_${nanoid(8)}`,
     };
+
+    if (processedAction.type === 'speech') {
+      processedAction.text = withoutAgentIds(processedAction.text, agents);
+    }
 
     // Validate spotlight elementId
     if (processedAction.type === 'spotlight') {

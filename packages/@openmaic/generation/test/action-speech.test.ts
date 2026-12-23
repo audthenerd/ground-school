@@ -27,6 +27,30 @@ describe('speech in a model reply', () => {
   });
 });
 
+describe('agent ids in narration', () => {
+  it('are never read out', async () => {
+    const lines = [
+      "I'm instructor gen-RJc8VDky, and this is gen-w1.",
+      'Ask the Instructor (gen-RJc8VDky) about gen-w12.',
+    ];
+    const actions = await generateSceneActions(
+      { id: 'o1', type: 'slide', title: 'T', description: '', order: 1, keyPoints: [] } as never,
+      { elements: [{ id: 't1', type: 'text', content: '<p>x</p>' }] } as never,
+      async () => JSON.stringify(lines.map((content) => ({ type: 'text', content }))),
+      {
+        agents: [
+          { id: 'gen-RJc8VDky', name: 'Instructor', role: 'teacher' },
+          { id: 'gen-w1', name: 'Wingman', role: 'student' },
+        ],
+      } as never,
+    );
+    expect(actions.map((action) => (action as { text?: string }).text)).toEqual([
+      "I'm instructor, and this is Wingman.",
+      'Ask the Instructor about gen-w12.',
+    ]);
+  });
+});
+
 describe('slides without narration', () => {
   const outline = {
     id: 'o1',
