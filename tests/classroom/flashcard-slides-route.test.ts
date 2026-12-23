@@ -404,6 +404,31 @@ describe('shared classroom flashcard deck', () => {
     expect(misplacesUnit(question, answer)).toBe(wrong);
   });
 
+  it('drops a card whose question holds its answer, however short', async () => {
+    mocks.resolveModel.mockResolvedValue({ model: 'test-model', serverManaged: true });
+    const card = (question: string) => ({
+      sourceId: 'apgc',
+      question,
+      answer: 'APGC',
+      excerpt: 'APGC runs the air bases.',
+    });
+    mocks.callLLM.mockResolvedValue({
+      text: JSON.stringify([
+        card('Which command runs the air bases under APGC?'),
+        card('Which command runs the air bases?'),
+        card('Which command looks after the bases?'),
+      ]),
+    });
+    const deck = await buildClassroomFlashcardDeck(
+      [slide('apgc', 1, 'Bases', '<p>APGC runs the air bases.</p>')],
+      new AbortController().signal,
+    );
+    expect(deck.cards.map(({ question }) => question)).not.toContain(
+      'Which command runs the air bases under APGC?',
+    );
+    expect(deck).toMatchObject({ method: 'ai' });
+  });
+
   it('drops cut-off answers and tops a short deck up from the slides', async () => {
     mocks.resolveModel.mockResolvedValue({ model: 'test-model', serverManaged: true });
     const excerpt = 'Compost improves sandy soil structure.';

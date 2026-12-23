@@ -153,6 +153,7 @@ function verifiedAiDeck(
       if (!UNIT_NAME.test(answer)) continue;
     }
     if (misplacesUnit(card.question, answer)) continue;
+    if (holdsPhrase(card.question, answer)) continue;
     if (answer.length >= 5 && key.includes(answer.toLowerCase())) continue;
     questions.add(key);
     cards.push({
