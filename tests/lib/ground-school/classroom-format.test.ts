@@ -20,6 +20,25 @@ function slide(id: string, order: number): SceneOutline {
 }
 
 describe('normalizeSortieOutlines', () => {
+  it('fills a short plan with real recap slides, starting with what it left out', () => {
+    const planned = ['ADOC', 'APGC', 'ACC', 'PC', 'UAV Command', 'Summary of All Six Commands'];
+    const slides = normalizeSortieOutlines(planned.map((id, i) => slide(id, i + 1))).filter(
+      ({ type }) => type === 'slide',
+    );
+    expect(slides.slice(6).map(({ title }) => title)).toEqual([
+      'Groups That Are Easy to Confuse',
+      'Air Force Training Command (AFTC)',
+      'Why Command Boundaries Matter',
+    ]);
+
+    const all = normalizeSortieOutlines([]).filter(({ type }) => type === 'slide');
+    expect(new Set(all.map(({ title }) => title)).size).toBe(9);
+    for (const { title, keyPoints } of [...slides.slice(6), ...all]) {
+      expect(title).not.toMatch(/\d/);
+      expect(keyPoints.join(' ')).not.toMatch(/bank facts|question id/i);
+    }
+  });
+
   it('repairs a short outline into 9 slide + 1 interactive + 1 quiz/20', () => {
     const raw: SceneOutline[] = [
       slide('s1', 1),

@@ -19,10 +19,21 @@ export const STEP_DEADLINES_MS = {
   /** Per attempt. */
   sceneContent: 300_000,
   /** Per attempt. */
-  sceneActions: 60_000,
-  /** Per clip attempt (POST /api/generate/tts). */
-  narrationClip: 30_000,
+  sceneActions: 180_000,
+  /**
+   * Per clip attempt: the wait for a rate-limited provider's free slot
+   * (NARRATION_QUEUE_MS), then the slot's provider and its failover, which each
+   * time out on their own (30 s by default).
+   */
+  narrationClip: 330_000,
 } as const;
+
+/**
+ * How long a clip may wait for a rate-limited provider's free slot before its
+ * failover voices it instead. Nobody is waiting on a run, so one voice
+ * throughout is worth the time.
+ */
+export const NARRATION_QUEUE_MS = 240_000;
 
 /** A step ran out of its budget. A gateway timeout to the retries: retried. */
 export class StepTimeoutError extends Error {

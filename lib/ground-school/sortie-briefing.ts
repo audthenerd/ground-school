@@ -143,6 +143,9 @@ introduce an acronym the source does not contain. Follow Singapore government
 spellings — "Defence" not "Defense", "Air Defence and Operations Command" not
 "Air Defence Operations Centre".
 
+LANGUAGE
+Teach in English: every slide, narration line, activity, question and reply.
+
 TONE
 Plain and specific. No "exciting world of" openings. This is a professional being
 brought up to speed on a domain, not a student being entertained.`;

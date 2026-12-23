@@ -1,4 +1,4 @@
-import { supportedLocales } from './locales';
+import { enabledLocales } from './locales';
 import { defaultLocale, type Locale } from './types';
 
 /**
@@ -9,17 +9,17 @@ import { defaultLocale, type Locale } from './types';
 export const LOCALE_COOKIE = 'locale';
 
 /**
- * Map a language tag onto a supported locale: an exact match (any case),
- * else the first registered locale with the same language subtag
- * (`en-GB` → `en-US`, `zh` → `zh-CN`; see `TRANSLATION_GUIDE.md` on order).
+ * Map a language tag onto an enabled locale: an exact match (any case),
+ * else the first enabled locale with the same language subtag
+ * (`en-GB` → `en-US`; see `TRANSLATION_GUIDE.md` on order).
  */
 export function matchLocale(tag: string | null | undefined): Locale | undefined {
   const lower = tag?.trim().toLowerCase();
   if (!lower) return undefined;
-  const exact = supportedLocales.find((l) => l.code.toLowerCase() === lower);
-  if (exact) return exact.code;
+  const exact = enabledLocales.find((code) => code.toLowerCase() === lower);
+  if (exact) return exact;
   const language = `${lower.split('-')[0]}-`;
-  return supportedLocales.find((l) => l.code.toLowerCase().startsWith(language))?.code;
+  return enabledLocales.find((code) => code.toLowerCase().startsWith(language));
 }
 
 /** `Accept-Language` tags, most preferred first, without `*` or `q=0` entries. */

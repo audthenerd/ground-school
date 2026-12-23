@@ -210,7 +210,7 @@ customer.
 
 - Title and frame it as a quiz / assessment. Never call it a practice quiz.
 - Its items are drawn from the question bank and presented exactly as supplied.
-  Do not reword a question, reorder its options, or alter its answer.
+  Do not reword a question or alter its answer. The application sets the option order.
 - Do not invent quiz stems. Do not pad with items outside the bank for this sortie.
 
 **Grading behaviour**

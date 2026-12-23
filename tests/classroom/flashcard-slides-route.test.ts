@@ -2,8 +2,16 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/admin/flashcards/slides/route';
 import { GET } from '@/app/api/stages/[id]/flashcards/route';
-import { buildClassroomFlashcardDeck } from '@/lib/server/classroom-flashcard-deck';
-import { flashcardSlideText } from '@/lib/server/flashcard-slide-sources';
+import {
+  buildClassroomFlashcardDeck,
+  misplacesUnit,
+  parseModelCards,
+} from '@/lib/server/classroom-flashcard-deck';
+import {
+  collectFlashcardSlides,
+  flashcardSlideText,
+  slideTextDeck,
+} from '@/lib/server/flashcard-slide-sources';
 import type { AppScene } from '@/lib/types/stage';
 
 const mocks = vi.hoisted(() => ({
@@ -368,6 +376,86 @@ describe('shared classroom flashcard deck', () => {
       workspaceId: 'owner-1',
     });
     expect(mocks.callLLM).toHaveBeenCalledOnce();
+  });
+
+  it('reads a bare list, a wrapped answer and a list with a stray brace', () => {
+    const card = (n: number) =>
+      `{"sourceId":"s","question":"What is fact number ${n}?","answer":"fact ${n}","excerpt":"This is fact ${n} here"}`;
+    expect(parseModelCards(`[${card(1)},${card(2)}]`)).toHaveLength(2);
+    expect(parseModelCards(`<think>{ hm }</think>{"cards":[${card(1)},${card(2)}]}`)).toHaveLength(
+      2,
+    );
+    expect(parseModelCards(`{"cards":[${card(1)},${card(2)}},${card(3)}]}`)).toHaveLength(3);
+    expect(parseModelCards('No cards today.')).toEqual([]);
+  });
+
+  it.each([
+    [
+      'Which squadron under APGC provides ground-based air defence for homeland airspace?',
+      'ADG',
+      true,
+    ],
+    ['Which ADOC group provides ground-based air defence?', 'Air Defence Group (ADG)', false],
+    ['Which PC group covers the Army?', 'Air Defence Group', true],
+    ['Which PC group covers the Army?', 'Divisional Air Defence Group (DAG)', false],
+    ['Which group within ACC writes doctrine?', 'ODG', false],
+    ['Which unit supports APGC and ADOC?', '9 AELG', false],
+  ])('%s %s', (question, answer, wrong) => {
+    expect(misplacesUnit(question, answer)).toBe(wrong);
+  });
+
+  it('drops cut-off answers and tops a short deck up from the slides', async () => {
+    mocks.resolveModel.mockResolvedValue({ model: 'test-model', serverManaged: true });
+    const excerpt = 'Compost improves sandy soil structure.';
+    const card = (question: string, answer: string) => ({
+      sourceId: 'compost',
+      question,
+      answer,
+      excerpt,
+    });
+    mocks.callLLM.mockResolvedValue({
+      text: JSON.stringify([
+        card('What does compost improve?', 'sandy soil structure'),
+        card('What gets better with compost?', 'sandy soil struc'),
+        card('What improves the structure of soil?', 'Compost'),
+      ]),
+    });
+    const deck = await buildClassroomFlashcardDeck([multipleFacts], new AbortController().signal);
+    expect(deck.method).toBe('ai');
+    expect(deck.cards.map(({ answer }) => answer)).toEqual([
+      'sandy soil structure',
+      'Compost',
+      'Mulch',
+      'humus',
+    ]);
+  });
+
+  it('makes no card from a heading, a plural "Commands" or a wrapped half sentence', () => {
+    const scene = {
+      ...first,
+      title: 'Commands',
+      content: {
+        type: 'slide',
+        canvas: {
+          elements: [
+            { id: 't', type: 'text', top: 50, content: '<p>What commands (ADOC) provides</p>' },
+            {
+              id: 'b',
+              type: 'text',
+              top: 130,
+              content:
+                '<p>• RSAF Commands define who owns the work</p>' +
+                '<p>• Confusing command boundaries leads to</p><p>tickets in the wrong queue</p>' +
+                '<p>• AOCG within ADOC runs the 24/7 RSAF</p><p>operations centre</p>',
+            },
+          ],
+        },
+      },
+    } as unknown as AppScene;
+    const deck = slideTextDeck(collectFlashcardSlides([scene]));
+    expect(deck.cards.map(({ question, answer }) => [question, answer])).toEqual([
+      ['Which command or group runs the 24/7 RSAF operations centre?', 'AOCG'],
+    ]);
   });
 
   it('keeps the fallback when the classroom model fails', async () => {

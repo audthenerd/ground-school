@@ -251,7 +251,7 @@ describe('Pi Director read_scene', () => {
     const text = result.content[0]?.type === 'text' ? result.content[0].text : '';
 
     expect(result.details).toMatchObject({ status: 'ok', sceneId: 'scene-game' });
-    expect(text).toContain('课件源码中的静态说明');
+    expect(text).toContain('Courseware source static information');
     expect(text).toContain('Each word rolls away after 12 seconds — that costs a life.');
     expect(text).toContain('Wrong box → −5 points, the word comes back.');
     expect(text).toContain('Lives: 3');

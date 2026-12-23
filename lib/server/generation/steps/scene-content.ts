@@ -30,6 +30,12 @@ import {
 } from '@/lib/ground-school/assessment-level';
 import { SORTIE_QUIZ_QUESTION_COUNT } from '@/lib/ground-school/classroom-format';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
+import {
+  LECTURE_SLIDE_RULES,
+  lectureSlideProblem,
+  rebuildLectureSlide,
+} from '@/lib/ground-school/lecture-slides';
+import { buildSortieActivityPage } from '@/lib/ground-school/sortie-activity-page';
 import { appendDraftQuestions, DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
 import { sampleQuizQuestionsFromBank } from '@/lib/ground-school/question-bank-quiz';
 import {
@@ -105,6 +111,9 @@ export async function generateSceneContent(
   // Detect vision capability
   const hasVision = !!modelInfo?.capabilities?.vision;
 
+  /** Appended to the prompt of a sortie's lecture slides; a retry adds what was wrong. */
+  let layoutRules = '';
+
   // Images are resolved and prepared before the generator builds its prompt,
   // so its placeholders and attachments describe the same set. The
   // resolution below is a DEFENSIVE NO-OP for those concrete data URLs
@@ -115,9 +124,10 @@ export async function generateSceneContent(
     userPrompt: string,
     images?: Array<{ id: string; src: string }>,
   ): Promise<string> => {
-    const system = withGenerationSystemPrompt(systemPrompt, {
-      questionBankTopics: DEFAULT_SORTIE_TOPICS,
-    });
+    const system =
+      withGenerationSystemPrompt(systemPrompt, {
+        questionBankTopics: DEFAULT_SORTIE_TOPICS,
+      }) + layoutRules;
     if (images?.length && hasVision) {
       const resolvedImages = await ctx.resolveVisionImages(images);
       const result = await callLLM(
@@ -403,7 +413,20 @@ export async function generateSceneContent(
     };
   }
 
-  const content = await generateContent(effectiveOutline, aiCall, {
+  const sortie = isSortieRequirement(requirementText);
+  if (sortie) {
+    const activity = buildSortieActivityPage(effectiveOutline);
+    if (activity) {
+      log.info(`Built the activity page for "${effectiveOutline.title}" from the question bank`);
+      return { content: activity, effectiveOutline };
+    }
+  }
+
+  // A slide that shows a document image keeps the layout the image needs.
+  const lectureSlide = sortie && effectiveOutline.type === 'slide' && !assignedImages?.length;
+  if (lectureSlide) layoutRules = `\n\n---\n\n${LECTURE_SLIDE_RULES}`;
+
+  const options: Parameters<typeof generateContent>[2] = {
     assignedImages,
     imageMapping: visionImageMapping,
     visionEnabled: hasVision,
@@ -426,7 +449,26 @@ export async function generateSceneContent(
             ),
         }
       : {}),
-  });
+  };
+  let content = await generateContent(effectiveOutline, aiCall, options);
+
+  if (lectureSlide && content && 'elements' in content) {
+    const { title, keyPoints = [] } = effectiveOutline;
+    let problem = lectureSlideProblem(title, content);
+    if (problem) {
+      log.warn(`Slide "${title}" is not a title with bullets, asking again: ${problem}`);
+      layoutRules += `\n\nYour last answer was rejected. ${problem}`;
+      const second = await generateContent(effectiveOutline, aiCall, options);
+      if (second && 'elements' in second) {
+        content = second;
+        problem = lectureSlideProblem(title, second);
+      }
+      if (problem && 'elements' in content) {
+        log.warn(`Slide "${title}" rebuilt as a title with bullets: ${problem}`);
+        content = rebuildLectureSlide(title, content, keyPoints);
+      }
+    }
+  }
 
   if (!content) {
     log.error(`Failed to generate content for: "${effectiveOutline.title}"`);

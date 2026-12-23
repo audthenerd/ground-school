@@ -652,7 +652,7 @@ async function generateSlideContent(
   onFailure?: (failure: SceneContentFailure) => void,
 ): Promise<GeneratedSlideContent | null> {
   // Build assigned images description for the prompt
-  let assignedImagesText = '无可用图片，禁止插入任何 image 元素';
+  let assignedImagesText = 'No images available. Do not insert any image element.';
   let visionImages: Array<{ id: string; src: string }> | undefined;
 
   if (assignedImages && assignedImages.length > 0) {
@@ -729,7 +729,7 @@ async function generateSlideContent(
 
     if (mediaParts.length > 0) {
       const mediaText = mediaParts.join('\n\n');
-      if (assignedImagesText.includes('禁止插入') || assignedImagesText.includes('No images')) {
+      if (assignedImagesText.includes('No images')) {
         assignedImagesText = mediaText;
       } else {
         assignedImagesText += `\n\n${mediaText}`;
@@ -745,7 +745,7 @@ async function generateSlideContent(
       title: outline.title,
       description: outline.description,
       keyPoints: (outline.keyPoints || []).map((p, i) => `${i + 1}. ${p}`).join('\n'),
-      elements: '（根据要点自动生成）',
+      elements: '(generate from the key points)',
       assignedImages: assignedImagesText,
       teacherContext,
       languageDirective: languageDirective || '',
@@ -1787,6 +1787,10 @@ function buildPBLProjectSummary(outline: SceneOutline, project: PBLProject | und
     .join('\n');
 }
 
+function hasSpeech(actions: readonly Action[]): boolean {
+  return actions.some((action) => action.type === 'speech');
+}
+
 /**
  * Step 3.2: Generate Actions based on content and script
  */
@@ -1831,10 +1835,15 @@ export async function generateSceneActions(
       return generateDefaultSlideActions(outline, content.elements);
     }
 
-    const response = await aiCall(prompts.system, prompts.user);
-    const actions = parseActionsFromStructuredOutput(response, outline.type, undefined, log);
+    let actions: Action[] = [];
+    // A slide whose reply holds no speech plays silently, so it is asked for once more.
+    for (let attempt = 0; attempt < 2 && !hasSpeech(actions); attempt++) {
+      if (attempt > 0) log.warn(`No narration in the actions of "${outline.title}"; asking again`);
+      const response = await aiCall(prompts.system, prompts.user);
+      actions = parseActionsFromStructuredOutput(response, outline.type, undefined, log);
+    }
 
-    if (actions.length > 0) {
+    if (hasSpeech(actions)) {
       // Validate and fill in Action IDs
       return processActions(actions, content.elements, agents, log);
     }
@@ -1953,8 +1962,8 @@ function generateDefaultPBLActions(_outline: SceneOutline): Action[] {
     {
       id: `action_${nanoid(8)}`,
       type: 'speech',
-      title: 'PBL 项目介绍',
-      text: '现在让我们开始一个项目式学习活动，了解项目的驱动问题，并在项目工作区中逐步探索和实践。',
+      title: 'Project introduction',
+      text: "Let's start a project-based activity. Read the driving question, then work through it step by step in the project workspace.",
     },
   ];
 }
@@ -2068,19 +2077,19 @@ function generateDefaultSlideActions(outline: SceneOutline, elements: PPTElement
     actions.push({
       id: `action_${nanoid(8)}`,
       type: 'spotlight',
-      title: '聚焦重点',
+      title: 'Focus on the key point',
       elementId: textElements[0].id,
     });
   }
 
   // Add opening speech based on key points
   const speechText = outline.keyPoints?.length
-    ? outline.keyPoints.join('。') + '。'
+    ? outline.keyPoints.map((point) => point.trim().replace(/[.。]$/, '')).join('. ') + '.'
     : outline.description || outline.title;
   actions.push({
     id: `action_${nanoid(8)}`,
     type: 'speech',
-    title: '场景讲解',
+    title: 'Scene narration',
     text: speechText,
   });
 
@@ -2095,8 +2104,8 @@ function generateDefaultQuizActions(_outline: SceneOutline): Action[] {
     {
       id: `action_${nanoid(8)}`,
       type: 'speech',
-      title: '测验引导',
-      text: '现在让我们来做一个小测验，检验一下学习成果。',
+      title: 'Quiz introduction',
+      text: "Let's take a short quiz to check what you've learned.",
     },
   ];
 }
@@ -2109,8 +2118,8 @@ function generateDefaultInteractiveActions(_outline: SceneOutline): Action[] {
     {
       id: `action_${nanoid(8)}`,
       type: 'speech',
-      title: '交互引导',
-      text: '现在让我们通过交互式可视化来探索这个概念。请尝试操作页面中的元素，观察变化。',
+      title: 'Activity introduction',
+      text: "Let's explore this concept with an interactive activity. Try the controls on the page and watch what changes.",
     },
   ];
 }

@@ -74,6 +74,9 @@ export function deploymentAuthorizedModels(
   const providers = config?.providers;
   if (!providers || !Object.hasOwn(providers, providerId)) return [];
   const provider = providers[providerId];
+  // `models` lists the provider's own ids: a speech provider's are not chat models.
+  const preset = getProviderPreset(provider.preset);
+  if (preset && !preset.capabilities[capability]) return [];
   const models = new Set(provider.models ?? []);
   const prefix = `${providerId}:`;
   const addReference = (reference: string | undefined) => {

@@ -124,15 +124,16 @@ describe('I18nProvider initial locale', () => {
     expect(document.cookie).toContain('locale=en-US');
   });
 
-  it('applies a language saved only in localStorage by an earlier version', async () => {
+  it('stays in English when an earlier version saved another language', async () => {
     document.cookie = 'locale=garbage; Path=/';
     localStorage.setItem('locale', 'zh-CN');
     await act(async () => {
       root = createRoot(container);
       root.render(enApp());
     });
-    await waitFor(() => expect(container.textContent).toBe('嗨，Ada'));
-    expect(document.cookie).toContain('locale=zh-CN');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(container.textContent).toBe('Hi, Ada');
+    expect(document.cookie).not.toContain('locale=zh-CN');
   });
 
   it('lets a valid locale cookie win over a different localStorage value, and syncs it', async () => {

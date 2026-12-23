@@ -168,4 +168,28 @@ describe('Pi Director request-scoped selected-element evidence', () => {
     expect(mocks.callAgentExecutions).toBe(2);
     expect(mocks.streamLLM).toHaveBeenCalledTimes(3);
   });
+
+  it('hands the question to an agent when the director answers it itself', async () => {
+    mocks.streamLLM.mockReturnValueOnce(
+      resultFrom([
+        { type: 'text-delta', text: 'AOCG runs the ops centre.' },
+        { type: 'finish', finishReason: 'stop', totalUsage: ZERO_USAGE },
+      ]),
+    );
+    const controller = new AbortController();
+    await runPiDirectorLoop({
+      body,
+      agentConfigs: [teacher],
+      send: async () => {},
+      languageModel: {} as never,
+      thinkingConfig: {} as never,
+      abortSignal: controller.signal,
+      signal: controller.signal,
+      maxAgentTurns: 2,
+      maxActionsPerAgent: 1,
+      enableWhiteboardTools: false,
+      handOverUnanswered: true,
+    });
+    expect(mocks.callAgentExecutions).toBe(1);
+  });
 });

@@ -65,7 +65,9 @@ export type ThinkingRequestAdapter =
   | 'openrouter'
   | 'hunyuan'
   | 'xiaomi'
-  | 'lemonade';
+  | 'lemonade'
+  /** vLLM/NIM: `chat_template_kwargs.enable_thinking`. */
+  | 'chat-template';
 
 /**
  * Describes a model's thinking/reasoning API control capability.

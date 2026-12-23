@@ -1215,6 +1215,8 @@ export const TTS_PROVIDERS: Record<BuiltInTTSProviderId, TTSProviderConfig> = {
     requiresApiKey: true,
     // Quota, rate limits and timeouts are common; ElevenLabs covers the clip.
     serverFailoverProviderId: 'elevenlabs-tts',
+    // The hosted API answers 429 past this, without a Retry-After.
+    requestsPerMinute: 5,
     defaultBaseUrl: 'https://api.meralion.ai/v1',
     models: [
       { id: 'sg-english', name: 'Singapore English' },

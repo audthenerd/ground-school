@@ -18,7 +18,7 @@ import type { AICallFn, GenerationResult } from './pipeline-types.js';
 import { buildPrompt, PROMPT_IDS } from './prompts/index.js';
 
 export const DEFAULT_LANGUAGE_DIRECTIVE =
-  'Teach in the language that matches the user requirement.';
+  'Deliver the entire course in English, including titles, slides, narration, quizzes and button labels. Translate any non-English source material into English.';
 
 export interface OutlinePromptContext {
   pdfText?: string;

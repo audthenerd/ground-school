@@ -12,8 +12,8 @@ const source = readFileSync(
 );
 
 describe('SlideThumbnail lazy placeholder i18n', () => {
-  it('uses common.loading instead of hardcoded Chinese', () => {
-    expect(source).toContain("t('common.loading')");
+  it('shows a quiet placeholder, not a loading message', () => {
+    expect(source).not.toContain("t('common.loading')");
     expect(source).not.toMatch(/加载中/);
   });
 });

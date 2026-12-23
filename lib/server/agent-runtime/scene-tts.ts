@@ -375,6 +375,7 @@ export async function synthesizeSceneNarration(input: SceneTtsInput): Promise<Sc
                       speed: speech.speed,
                       // The provider's own options (a VoxCPM backend, say).
                       providerOptions: adapterOptions(connection),
+                      pacing: { maxWaitMs: remainingBudgetMs(input, startedAt) },
                       signal: input.signal,
                     },
                     speech.text,

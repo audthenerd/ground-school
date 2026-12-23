@@ -33,6 +33,8 @@ import {
   slotTTSModel,
 } from '@/lib/server/provider-config';
 import { adapterOptions, type MediaConnection } from '@/lib/server/model-config/media';
+import { deploymentConfig } from '@/lib/server/model-config/runtime';
+import { presetIdFor } from '@/lib/config/preset-ids';
 
 import { StepRefusal, type StepContext } from './context';
 
@@ -49,6 +51,8 @@ export interface NarrationInput {
   /** The model a deprecated request names; it applies only to a requested provider. */
   requestedModelId?: string;
   speed?: number;
+  /** How to wait for a provider that limits requests a minute. */
+  pacing?: TTSModelConfig['pacing'];
   /** The voice's provider options (a VoxCPM voice prompt or registered voice, say). */
   providerOptions?: Record<string, unknown>;
   /** Filled in as the provider and voice resolve, for the caller's failure log. */
@@ -164,6 +168,7 @@ export async function synthesizeNarration(
     // The provider's own options (a VoxCPM backend, say) with the voice's.
     // A run cancels the request when it loses its lease or its course.
     signal: ctx.signal,
+    pacing: input.pacing,
     providerOptions: {
       ...adapterOptions(connection, ttsProviderOptions),
       ...(qwenCloneVoice ? { qwenVoiceClone: true } : {}),
@@ -197,7 +202,17 @@ export async function synthesizeNarration(
         error instanceof Error ? error.message : String(error)
       }`,
     );
-    const { audio, format } = await generateTTS(fallback, text);
+    let result: TTSGenerationResult;
+    try {
+      result = await generateTTS(fallback, text);
+    } catch (fallbackError) {
+      if (ctx.signal?.aborted) throw fallbackError;
+      ctx.log.warn(`${providerName(fallback.providerId)} fallback failed too:`, fallbackError);
+      // The primary's failure decides whether the clip is retried: a refused
+      // fallback key must not turn its passing rate limit into a permanent one.
+      throw error;
+    }
+    const { audio, format } = result;
     void recordGenerationUsage({
       kind: 'tts',
       unit: 'character',
@@ -221,14 +236,21 @@ export function isTtsFailoverError(error: unknown): boolean {
   return error instanceof Error || typeof error === 'string';
 }
 
+/** The deployment's own settings for a TTS provider (openmaic.yml). */
+function deploymentTTSProvider(providerId: string) {
+  const providers = deploymentConfig().layer?.config.providers ?? {};
+  const presetId = presetIdFor('tts', providerId);
+  return Object.values(providers).find((provider) => provider.preset === presetId);
+}
+
 function providerName(providerId: string): string {
   return TTS_PROVIDERS[providerId as keyof typeof TTS_PROVIDERS]?.name ?? providerId;
 }
 
 /**
  * The config for the primary provider's declared server failover
- * (`serverFailoverProviderId` in the TTS catalog), with its default voice, or
- * null when the primary declares none or the failover is disabled or unkeyed.
+ * (`serverFailoverProviderId` in the TTS catalog), with the deployment's model
+ * and voice for it (else the catalogue's), or null when the primary declares none or the failover is disabled or unkeyed.
  */
 function serverFailoverConfig(
   primaryProviderId: string,
@@ -243,10 +265,15 @@ function serverFailoverConfig(
   const apiKey = resolveTTSApiKey(failoverId);
   if (!apiKey) return null;
 
+  const configured = deploymentTTSProvider(failoverId);
   return {
     providerId: failoverId,
-    modelId: DEFAULT_TTS_MODELS[failoverId as keyof typeof DEFAULT_TTS_MODELS],
-    voice: DEFAULT_TTS_VOICES[failoverId as keyof typeof DEFAULT_TTS_VOICES],
+    modelId:
+      configured?.models?.[0] ?? DEFAULT_TTS_MODELS[failoverId as keyof typeof DEFAULT_TTS_MODELS],
+    voice:
+      configuredDefaultVoice(configured?.options, configured?.voices) ??
+      DEFAULT_TTS_VOICES[failoverId as keyof typeof DEFAULT_TTS_VOICES],
+    ...(configured?.voices ? { voices: configured.voices } : {}),
     speed: Math.min(1.2, Math.max(0.7, speed)),
     apiKey,
     baseUrl: resolveTTSBaseUrl(failoverId),

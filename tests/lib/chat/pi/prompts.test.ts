@@ -46,7 +46,7 @@ function makeBody(overrides: Partial<StatelessChatRequest> = {}): StatelessChatR
       {
         id: 'user-1',
         role: 'user',
-        parts: [{ type: 'text', text: '我知道了' }],
+        parts: [{ type: 'text', text: 'got it' }],
       },
     ],
     storeState: {
@@ -339,7 +339,7 @@ describe('Pi director prompt closure routing', () => {
     expect(prompt).toContain('2-4 clear, mutually exclusive choices');
     expect(prompt).toContain('Each option is a short string');
     expect(prompt).not.toContain('end_discussion');
-    expect(prompt).toContain('e.g. 可以继续下课 / 继续课程 / 回到课程 / 继续上课');
+    expect(prompt).toContain('e.g. continue the lesson / back to the lesson / carry on');
     expect(prompt).toContain('Use exactly one terminal tool per loop');
     expect(prompt).toContain('`cue_user` and `close_session` are mutually exclusive');
     expect(prompt).toContain('If you call `close_session`, do not call `cue_user` afterward');
@@ -351,7 +351,7 @@ describe('Pi director prompt closure routing', () => {
 
     expect(prompt).toContain('Before you call `close_session`');
     expect(prompt).toContain('short, visible closing line');
-    expect(prompt).toContain('有问题的话你还可以继续问');
+    expect(prompt).toContain('ask again any time');
     expect(prompt).toContain('Never make `close_session` the first tool');
   });
 
@@ -359,9 +359,9 @@ describe('Pi director prompt closure routing', () => {
     const prompt = buildDirectorPrompt(makeBody(), agents, 4);
 
     expect(prompt).toContain('low-intent finishers as closure');
-    expect(prompt).toContain('我知道了');
-    expect(prompt).toContain('明白了');
-    expect(prompt).toContain('可以继续下课');
+    expect(prompt).toContain('got it');
+    expect(prompt).toContain('makes sense');
+    expect(prompt).toContain('continue the lesson');
     expect(prompt).toContain('back_to_lesson');
     expect(prompt).toContain('A bare acknowledgment with no new request is closure');
   });
@@ -705,7 +705,7 @@ describe('Pi child prompt structured output', () => {
     expect(prompt).toContain('You are NOT the Instructor');
     expect(prompt).toContain('Do not take the first substantive explanation');
     expect(prompt).toContain('agent-to-agent self-chat');
-    expect(prompt).toContain('around 40 Chinese characters');
+    expect(prompt).toContain('around 25 words');
     expect(prompt).toContain('If your response is as long as the teacher response, it is wrong');
     expect(prompt).toContain('Ground School domain brief');
   });
@@ -908,27 +908,25 @@ describe('Pi child prompt sections that follow the request', () => {
     }
   });
 
-  it.each([
-    ['includes', 'Deliver the entire course in Chinese (Simplified, zh-CN).'],
-    ['omits', undefined],
-  ] as const)('%s the language constraint for the stage directive', (mode, languageDirective) => {
-    const body = makeBody({
-      storeState: {
-        stage: { id: 'stage-1', name: 'City Cooling', languageDirective },
-        scenes: [],
-        currentSceneId: null,
-        mode: 'autonomous',
-        whiteboardOpen: false,
-      } as never,
-    });
-    const prompt = buildChildPrompt(body, agents[0], [], [], []);
+  it.each(['Deliver the entire course in Chinese (Simplified, zh-CN).', undefined])(
+    'always asks for English, whatever the stage directive (%s)',
+    (languageDirective) => {
+      const body = makeBody({
+        storeState: {
+          stage: { id: 'stage-1', name: 'City Cooling', languageDirective },
+          scenes: [],
+          currentSceneId: null,
+          mode: 'autonomous',
+          whiteboardOpen: false,
+        } as never,
+      });
+      const prompt = buildChildPrompt(body, agents[0], [], [], []);
 
-    if (mode === 'includes') {
-      expect(prompt).toContain(`# Language (CRITICAL)\n${languageDirective}`);
-    } else {
-      expect(prompt).not.toContain('# Language (CRITICAL)');
-    }
-  });
+      expect(prompt).toContain('# Language (CRITICAL)\nAlways speak English');
+      expect(prompt).not.toContain('Chinese');
+      expect(prompt).not.toMatch(/\p{Script=Han}/u);
+    },
+  );
 });
 
 describe('Pi history keeps the human turn distinct from agent turns (#511)', () => {

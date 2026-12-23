@@ -1,6 +1,7 @@
 import { setDeploymentConfigForTests } from '@/lib/server/model-config/runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TTSRateLimitError, TTSRequestTimeoutError } from '@/lib/audio/tts-providers';
 import { StepRefusal } from '@/lib/server/generation/steps/context';
 import { synthesizeNarration } from '@/lib/server/generation/steps/narration';
 import type { MediaConnection } from '@/lib/server/model-config/media';
@@ -185,7 +186,10 @@ describe('narration step', () => {
       base64: Buffer.from(stepped.audio).toString('base64'),
       format: stepped.format,
     });
-    expect(mocks.generateTTS.mock.calls[0]).toEqual(routedCall);
+    // Only the wait differs: a listener is served ahead of a run.
+    const [{ pacing, ...routedConfig }, text] = routedCall;
+    expect(pacing).toMatchObject({ urgent: true });
+    expect(mocks.generateTTS.mock.calls[0]).toEqual([routedConfig, text]);
   });
 
   it('answers a refusal with the 400 the route always answered', async () => {
@@ -260,6 +264,65 @@ describe('narration step', () => {
     expect(mocks.recordGenerationUsage).toHaveBeenCalledWith(
       expect.objectContaining({ providerId: 'elevenlabs-tts', quantity: 'Hello SG'.length }),
     );
+  });
+
+  describe('with a deployment ElevenLabs voice', () => {
+    const meralion: MediaConnection = {
+      providerId: 'meralion-tts',
+      modelId: 'sg-english',
+      apiKey: 'meralion-key',
+      managed: true,
+      userEndpoint: false,
+      origin: 'configuration',
+    };
+    const narrate = () =>
+      synthesizeNarration(
+        { text: 'Hello', audioId: 'a1', connection: meralion, requestedVoice: 'default' },
+        { log: testLogger() },
+      );
+
+    beforeEach(() => {
+      setDeploymentConfigForTests({
+        layer: {
+          source: 'deployment',
+          config: {
+            providers: {
+              'meralion-tts': { preset: 'meralion-tts', apiKey: 'meralion-key' },
+              voices: {
+                preset: 'elevenlabs-tts',
+                apiKey: 'eleven-key',
+                models: ['eleven_flash_v2_5'],
+                options: { defaultVoice: 'kopi' },
+              },
+            },
+            slots: { tts: 'meralion-tts' },
+          },
+        },
+        legacy: false,
+        notices: [],
+      });
+      mocks.isServerConfiguredProvider.mockReturnValue(true);
+      mocks.resolveTTSApiKey.mockReturnValue('eleven-key');
+    });
+
+    it('fails over after a timeout, with the deployment voice and model', async () => {
+      mocks.generateTTS.mockRejectedValueOnce(
+        new TTSRequestTimeoutError('meralion-tts', 'TTS request timed out'),
+      );
+      expect(await narrate()).toMatchObject({
+        providerId: 'elevenlabs-tts',
+        modelId: 'eleven_flash_v2_5',
+      });
+      expect(mocks.generateTTS.mock.calls[1][0]).toMatchObject({ voice: 'kopi' });
+    });
+
+    it('reports the retryable failure when the failover key is refused too', async () => {
+      const limited = new TTSRateLimitError('meralion-tts', 'rate limit');
+      mocks.generateTTS
+        .mockRejectedValueOnce(limited)
+        .mockRejectedValueOnce(new Error('invalid_api_key'));
+      await expect(narrate()).rejects.toBe(limited);
+    });
   });
 
   it('does not fall back when the caller aborted', async () => {

@@ -72,9 +72,72 @@ export function postProcessInteractiveHtml(html: string): string {
     if (converted !== source)
       patches.push({ start: range.startOffset, end: range.endOffset, text: converted });
   }
-  processed = patchHtml(processed, patches);
+  processed = repairStatePublication(patchHtml(processed, patches));
   return hasMath ? injectKatex(processed) : processed;
 }
+
+const CALLS_PUBLISH_STATE = /(?<!function\s+)(?<![.\w$])publishState\s*\(/;
+const DEFINES_PUBLISH_STATE = /function\s+publishState\b|\bpublishState\s*=(?!=)/;
+
+/**
+ * Make `publishState` work in a page that calls it but leaves part of the
+ * contract out (snippets/interactive-observation.md). Without the helper, or
+ * without the `#experiment` element it writes to, the first call throws and
+ * the activity stops there. A repaired page is left alone by a later pass.
+ */
+function repairStatePublication(html: string): string {
+  const nodes = htmlNodes(html);
+  const scripts = nodes
+    .flatMap((node) =>
+      node.nodeName === 'script' && 'childNodes' in node
+        ? node.childNodes.map((child) => ('value' in child ? child.value : ''))
+        : [],
+    )
+    .join('\n');
+  if (!CALLS_PUBLISH_STATE.test(scripts)) return html;
+
+  let repaired = html;
+  const body = nodes.find((node) => node.nodeName === 'body');
+  const scoped = nodes.some(
+    (node) =>
+      'attrs' in node &&
+      node.attrs.some(({ name, value }) => name === 'id' && value === 'experiment'),
+  );
+  const bodyTag = body && 'attrs' in body ? body.sourceCodeLocation?.startTag : undefined;
+  if (!scoped && bodyTag && body && 'attrs' in body && !body.attrs.some((a) => a.name === 'id')) {
+    const at = bodyTag.startOffset + '<body'.length;
+    repaired = `${html.slice(0, at)} id="experiment"${html.slice(at)}`;
+  }
+  return DEFINES_PUBLISH_STATE.test(scripts)
+    ? repaired
+    : insertAtHeadStart(repaired, PUBLISH_STATE_HELPER);
+}
+
+const PUBLISH_STATE_HELPER = `
+<script data-openmaic-publish-state>
+window.publishState = function (observation) {
+  const root = document.getElementById('experiment') || document.body;
+  if (!root) return;
+  let node = root.querySelector('script[data-maic-observation]');
+  try {
+    const raw = JSON.stringify(observation);
+    if (typeof raw !== 'string' || new TextEncoder().encode(raw).length > 32768) {
+      if (node) node.remove();
+      return;
+    }
+    if (!node) {
+      node = document.createElement('script');
+      node.type = 'application/json';
+      node.setAttribute('data-maic-observation', '');
+      root.appendChild(node);
+    }
+    node.textContent = raw;
+  } catch (error) {
+    if (node) node.remove();
+  }
+};
+</script>
+`;
 
 /** Remove marked nodes together with the newline the injection puts before each, and after the last. */
 function stripKatexInjection(html: string): string {

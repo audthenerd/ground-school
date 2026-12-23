@@ -5,6 +5,7 @@ import {
   describeNarrationGaps,
   describeNarrationVoices,
   formatSlideRanges,
+  summarizeNarrationGaps,
   summarizeNarrationVoices,
 } from '@/lib/ground-school/narration-audit';
 
@@ -129,5 +130,18 @@ describe('narration voices', () => {
     const none = await auditNarration('s', scenes);
     expect(none).toMatchObject({ mainProvider: null, providers: {} });
     expect(describeNarrationVoices(none)).toBeNull();
+  });
+});
+
+describe('slides with no narration written', () => {
+  it('flags lecture slides only, apart from missing audio', async () => {
+    const audit = await auditNarration('s', [
+      { id: 'a', type: 'slide', order: 1, actions: [{ type: 'spotlight' }] },
+      { id: 'b', type: 'slide', order: 2, actions: [{ type: 'speech', text: 'x', audioId: 'c' }] },
+      { id: 'c', type: 'probe_pack', order: 3, actions: [] },
+    ]);
+    expect(audit.unnarratedSlides).toEqual([1]);
+    expect(summarizeNarrationGaps(audit)).toBe('No narration written on slide 1');
+    expect(describeNarrationGaps(audit)).toMatch(/^Slide 1 has no narration written/);
   });
 });

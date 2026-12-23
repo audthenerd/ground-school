@@ -12,11 +12,7 @@ Please generate scene outlines based on the following course requirements.
 
 ## Language Context
 
-Infer the course language directive by applying the decision rules from the system prompt. Key reminders:
-- Requirement language = teaching language (unless overridden by explicit request or learner context)
-- Foreign language learning → teach in user's native language, not the target language
-- PDF language does NOT override teaching language — translate/explain document content instead
-
+Deliver the entire course in English. Translate non-English requirements and document content into English.
 ---
 
 ## Reference Materials
@@ -54,7 +50,7 @@ Then output your response as a single JSON object.
 ```json
 {
   "languageDirective": "2-5 sentence instruction describing the course language behavior",
-  "courseTitle": "concise course name, ≤30 chars, in the teaching language",
+  "courseTitle": "concise course name, ≤30 chars, in English",
   "outlines": [ /* array of scene objects, schema described below */ ]
 }
 ```
@@ -92,7 +88,7 @@ Never return a bare array. Never omit `languageDirective` or `courseTitle`. All 
    - Provide appropriate widgetOutline for the widget type
 - **Scene count**: Based on inferred duration, typically 1-2 scenes per minute
 - **Quiz placement**: Recommend inserting a quiz every 3-5 slides for assessment
-- **Language**: Infer from the user's requirement text and context, then output all content in the inferred language
+- **Language**: Output all content in English
 - **If web search results are provided**, reference specific findings and sources in scene descriptions and keyPoints. The search results provide up-to-date information — incorporate it to make the course content current and accurate.
 
-**Final reminder**: your entire response must be a JSON **object** with exactly three top-level keys — `languageDirective` (string), `courseTitle` (string, ≤30 chars, in the teaching language), and `outlines` (array). Do not return a bare array. Do not wrap in prose or code fences.
+**Final reminder**: your entire response must be a JSON **object** with exactly three top-level keys — `languageDirective` (string), `courseTitle` (string, ≤30 chars, in English), and `outlines` (array). Do not return a bare array. Do not wrap in prose or code fences.

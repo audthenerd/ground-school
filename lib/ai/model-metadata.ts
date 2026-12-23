@@ -486,6 +486,18 @@ const THINKING_CAPABILITIES: Record<string, ThinkingCapability> = {
   [getModelMetadataKey('tokendance', 'minimax-m3')]: tokendanceEffort,
 };
 
+/**
+ * NVIDIA Nemotron 3 behind an OpenAI-compatible endpoint (NIM or vLLM). It
+ * thinks unless told not to, which takes minutes per classroom step, so
+ * thinking is off unless a slot asks for it.
+ */
+const NEMOTRON_3 = /(?:^|\/)nemotron-3(?:[.-]|$)/i;
+const nemotronToggle: ThinkingCapability = {
+  control: 'toggle',
+  requestAdapter: 'chat-template',
+  defaultMode: 'disabled',
+};
+
 export function getCatalogThinkingCapability(
   providerId: string,
   modelId: string,
@@ -497,6 +509,8 @@ export function getCatalogThinkingCapability(
   if (providerId === 'lemonade') {
     return lemonadeToggleBudget;
   }
+
+  if (providerId === 'openai' && NEMOTRON_3.test(canonicalModelId)) return nemotronToggle;
 
   return undefined;
 }

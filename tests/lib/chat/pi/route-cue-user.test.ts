@@ -612,7 +612,7 @@ describe('POST /api/chat/pi cue_user', () => {
     await readSseEvents(response);
 
     expect(response.status).toBe(200);
-    expect(captured.childPrompts[0]).toContain('课件源码中的静态说明');
+    expect(captured.childPrompts[0]).toContain('Courseware source static information');
     expect(captured.childPrompts[0]).toContain(
       'Each word rolls away after 12 seconds — that costs a life.',
     );
@@ -624,7 +624,7 @@ describe('POST /api/chat/pi cue_user', () => {
     expect(captured.childPrompts[0]).not.toContain('PAGE-REPORTED STATE');
     expect(captured.childPrompts[0]).not.toContain('SCRIPT_SECRET');
     expect(captured.childPrompts[0]).not.toContain('STYLE_SECRET');
-    expect(captured.childPrompts[1]).not.toContain('课件源码中的静态说明');
+    expect(captured.childPrompts[1]).not.toContain('Courseware source static information');
   });
 
   it('delegates base evidence and an availability note to Teacher after a parser failure', async () => {
@@ -713,7 +713,7 @@ describe('POST /api/chat/pi cue_user', () => {
       expect(captured.childPrompts[0]).not.toContain('STATIC_SENTINEL');
       if (oversizedBase) {
         expect(captured.callAgentResults[0]?.details).not.toHaveProperty('sceneEvidence');
-        expect(captured.childPrompts[0]).not.toContain('课件源码中的静态说明');
+        expect(captured.childPrompts[0]).not.toContain('Courseware source static information');
       } else {
         expect(captured.childPrompts[0]).toContain('Sort each word into the correct category.');
         expect(captured.childPrompts[0]).toContain('A new word appears every 3 seconds');
@@ -749,7 +749,7 @@ describe('POST /api/chat/pi cue_user', () => {
 
     const teacherEvidence = captured.childPrompts[0] ?? '';
     expect(response.status).toBe(200);
-    expect(teacherEvidence).toContain('课件源码中的静态说明');
+    expect(teacherEvidence).toContain('Courseware source static information');
     expect(teacherEvidence).toContain('Wrong box → −5 points, the word comes back.');
     expect(teacherEvidence).toContain('PAGE-REPORTED STATE');
     expect(teacherEvidence).toContain('"status":"unavailable","reason":"not-sampled"');

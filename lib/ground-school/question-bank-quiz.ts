@@ -71,7 +71,43 @@ function matchOptionIndex(options: string[], answer: string): number {
   return -1;
 }
 
-/** Convert one bank item into a classroom quiz question (exact wording). */
+/**
+ * The options of a bank row in an order of their own, the same on every call.
+ * The bank mostly lists the right answer first, so bank order would let a
+ * learner pass by always answering A. True/False and Yes/No keep their order,
+ * and so does a row whose explanation counts options ("the second option").
+ */
+function shuffledOptions(item: QuestionBankItem): string[] {
+  const options = Array.isArray(item.options) ? [...item.options] : [];
+  const fixed =
+    options.every((o) => /^(true|false|yes|no)$/i.test(o.trim())) ||
+    /\b(?:first|second|third|fourth|last) option\b/i.test(item.explanation);
+  if (!fixed) {
+    shuffleInPlace(options, mulberry32(hashSeed(`options:${item.id}`)));
+  }
+  return options;
+}
+
+/** Point "(b)" and "option C" in a bank explanation at the option's letter after the shuffle. */
+function relabelExplanation(item: QuestionBankItem, shown: string[]): string {
+  const bank = Array.isArray(item.options) ? item.options : [];
+  const shownLetter = (letter: string) => {
+    const option = bank[LETTERS.indexOf(letter.toUpperCase())];
+    const index = option === undefined ? -1 : shown.indexOf(option);
+    return index < 0 ? undefined : LETTERS[index];
+  };
+  return item.explanation
+    .replace(/\(([a-z])\)/g, (reference, letter: string) => {
+      const next = shownLetter(letter);
+      return next ? `(${next.toLowerCase()})` : reference;
+    })
+    .replace(/\b(option) ([A-Z])\b/gi, (reference, word: string, letter: string) => {
+      const next = shownLetter(letter);
+      return next ? `${word} ${next}` : reference;
+    });
+}
+
+/** Convert one bank item into a classroom quiz question (exact wording, own option order). */
 export function bankItemToQuizQuestion(item: QuestionBankItem): QuizQuestion {
   const type = fieldTypeToQuizType(item.fieldType);
   if (type === 'short_answer') {
@@ -89,7 +125,7 @@ export function bankItemToQuizQuestion(item: QuestionBankItem): QuizQuestion {
     };
   }
 
-  const rawOptions = Array.isArray(item.options) ? item.options : [];
+  const rawOptions = shuffledOptions(item);
   const options = rawOptions.map((label, index) => ({
     label,
     value: LETTERS[index] ?? `O${index + 1}`,
@@ -107,7 +143,7 @@ export function bankItemToQuizQuestion(item: QuestionBankItem): QuizQuestion {
     question: item.question,
     options,
     answer: answerValues.length > 0 ? answerValues : undefined,
-    analysis: item.explanation,
+    analysis: relabelExplanation(item, rawOptions),
     hasAnswer: answerValues.length > 0,
     points: 1,
     bloomsLevel: item.bloomsLevel ?? undefined,

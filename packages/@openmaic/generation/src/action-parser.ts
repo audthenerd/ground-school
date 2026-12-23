@@ -25,6 +25,30 @@ function stripCodeFences(text: string): string {
 }
 
 /**
+ * Give a speech item back the key some models leave out:
+ * `{"type": "text": "Hello"}` → `{"type": "text", "content": "Hello"}`. It is
+ * not JSON, and no repair library recovers it: the parse stopped there and
+ * every line after it was lost.
+ */
+function restoreContentKeys(json: string): string {
+  return json.replace(/("type"\s*:\s*"text")\s*:\s*(?=")/g, '$1, "content": ');
+}
+
+/** The speech of an item, wherever the model put it; empty when it is not speech. */
+function speechText(item: Record<string, unknown>): string {
+  const isSpeech =
+    item.type === 'text' ||
+    item.type === 'speech' ||
+    (item.type === 'action' && (item.name === 'text' || item.name === 'speech'));
+  if (!isSpeech) return '';
+  const params = (item.params ?? {}) as Record<string, unknown>;
+  const text = [item.content, item.text, params.content, params.text].find(
+    (value): value is string => typeof value === 'string' && value.trim() !== '',
+  );
+  return text?.trim() ?? '';
+}
+
+/**
  * Parse a complete LLM response in JSON Array format into an ordered Action[] array.
  *
  * Expected format (new):
@@ -57,7 +81,9 @@ export function parseActionsFromStructuredOutput(
     return [];
   }
 
-  const jsonStr = endIdx > startIdx ? cleaned.slice(startIdx, endIdx + 1) : cleaned.slice(startIdx); // unclosed array — let partial-json handle it
+  const jsonStr = restoreContentKeys(
+    endIdx > startIdx ? cleaned.slice(startIdx, endIdx + 1) : cleaned.slice(startIdx), // unclosed array — let partial-json handle it
+  );
 
   // Step 3: Parse — try JSON.parse first, then jsonrepair, fallback to partial-json
   let items: unknown[];
@@ -93,15 +119,13 @@ export function parseActionsFromStructuredOutput(
     if (!item || typeof item !== 'object' || !('type' in item)) continue;
     const typedItem = item as Record<string, unknown>;
 
-    if (typedItem.type === 'text') {
-      const text = ((typedItem.content as string) || '').trim();
-      if (text) {
-        actions.push({
-          id: `action_${nanoid(8)}`,
-          type: 'speech',
-          text,
-        });
-      }
+    const text = speechText(typedItem);
+    if (text) {
+      actions.push({
+        id: `action_${nanoid(8)}`,
+        type: 'speech',
+        text,
+      });
     } else if (typedItem.type === 'action') {
       try {
         // Support both new format (name/params) and legacy format (tool_name/parameters)

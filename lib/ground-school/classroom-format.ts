@@ -152,15 +152,115 @@ function asProbePack(
   };
 }
 
-function padSlide(order: number, index: number): SceneOutline {
-  return {
-    id: `scene_slide_pad_${index}`,
+/**
+ * Slides for a plan that came back short, in the order they are used. Every fact
+ * is a question bank answer. One whose subject a planned slide already names is
+ * passed over while another is left.
+ */
+const SPARE_SLIDES: readonly { title: string; subject: RegExp; keyPoints: string[] }[] = [
+  {
+    title: 'Groups That Are Easy to Confuse',
+    subject: /confus|distinc|distinguish|\bvs\b|versus/i,
+    keyPoints: [
+      "ADG (ADOC) safeguards Singapore's territorial airspace; DAG (PC) covers the Army's area of operations",
+      'ASCG keeps round-the-clock air surveillance and control; AOCG serves as the RSAF Operations Centre',
+      'AOMS rapidly repairs unserviceable aircraft; ASMS takes complex defects and off-aircraft components',
+      'Helicopter Group sits under PC; Fighter Group and Transport Group sit under ACC',
+    ],
+  },
+  {
+    title: 'Six Commands at a Glance',
+    subject: /six commands|all commands|overview|at a glance|summary|recap/i,
+    keyPoints: [
+      "ADOC protects Singapore's territorial airspace and commands peacetime operations",
+      'ACC plans, controls and executes air combat operations',
+      'APGC manages airbase operability and aircraft generation',
+      'PC delivers air power to ground and maritime battles',
+      'UAV Command runs unmanned aircraft and turns their data into intelligence',
+      'AFTC is responsible for training and doctrinal development',
+    ],
+  },
+  {
+    title: 'Air Defence and Operations Command (ADOC)',
+    subject: /ADOC|air defence and operations/i,
+    keyPoints: [
+      "ADOC protects the integrity of Singapore's territorial airspace",
+      'It plans, controls, executes and commands all peacetime RSAF operations',
+      'AOCG serves as the RSAF Operations Centre',
+      'ADG provides ground-based air defence',
+    ],
+  },
+  {
+    title: 'Air Power Generation Command (APGC)',
+    subject: /APGC|air power generation/i,
+    keyPoints: [
+      'APGC manages airbase operability and aircraft generation',
+      'Control Squadron provides air traffic control, weather monitoring and flight information',
+      'Air Base Civil Engineering Squadron carries out airfield damage recovery',
+      'Force Protection Squadron provides ground defence and airbase security',
+    ],
+  },
+  {
+    title: 'Air Combat Command (ACC)',
+    subject: /\bACC\b|air combat/i,
+    keyPoints: [
+      'ACC aims to achieve and maintain air superiority',
+      'Fighter Group develops the professional skills of the fighter force',
+      'Transport Group trains transport aircrew to a high level of proficiency',
+    ],
+  },
+  {
+    title: 'Participation Command (PC)',
+    subject: /\bPC\b|participation/i,
+    keyPoints: [
+      'PC delivers air power to decisively influence ground and maritime battles',
+      "Helicopter Group operates the RSAF's helicopter fleet",
+      "DAG provides low-level ground-based air defence for the Army's area of operations",
+      'TASG coordinates integration between the Air Force, Navy and Army',
+    ],
+  },
+  {
+    title: 'Unmanned Aerial Vehicle Command (UAV Command)',
+    subject: /UAV|unmanned/i,
+    keyPoints: [
+      'UAV Command is staffed by personnel from all three Services and the Joint Staff',
+      'UAV Group governs all UAV operations in the SAF',
+      'Air Intelligence Group turns data from unmanned platforms into actionable intelligence',
+    ],
+  },
+  {
+    title: 'Air Force Training Command (AFTC)',
+    subject: /AFTC|training command/i,
+    keyPoints: [
+      'AFTC is responsible for training and doctrinal development',
+      'It was inaugurated in 2010, the most recent of the six commands',
+    ],
+  },
+  {
+    title: 'Why Command Boundaries Matter',
+    subject: /boundar|why/i,
+    keyPoints: [
+      'Each command owns a different part of RSAF operations',
+      'A requirement sent to the wrong command is designed for the wrong users',
+      'Match the need to the command, then to the group inside it',
+    ],
+  },
+];
+
+function padSlides(planned: readonly SceneOutline[], count: number): SceneOutline[] {
+  const named = planned.map((outline) => outline.title).join('\n');
+  const spares = [
+    ...SPARE_SLIDES.filter(({ subject }) => !subject.test(named)),
+    ...SPARE_SLIDES.filter(({ subject }) => subject.test(named)),
+  ];
+  return spares.slice(0, Math.max(0, count)).map(({ title, keyPoints }, index) => ({
+    id: `scene_slide_pad_${planned.length + index + 1}`,
     type: 'slide',
-    title: `Commands foundation ${index}`,
-    description: 'Teach remaining RSAF Commands bank facts for this sortie.',
-    keyPoints: ['Bank facts', 'Command distinctions', 'Unlock question IDs'],
-    order,
-  };
+    title,
+    description: `Recap: ${title}.`,
+    keyPoints: [...keyPoints],
+    order: planned.length + index + 1,
+  }));
 }
 
 function padInteractive(order: number, level: AssessmentLevel): SceneOutline {
@@ -226,12 +326,10 @@ export function normalizeSortieOutlines(
 
   const probeSource = outlines.find((o) => o.type === 'probe_pack');
 
-  const result: SceneOutline[] = [];
-  for (let i = 0; i < slideCount; i += 1) {
-    const order = i + 1;
-    const source = slides[i];
-    result.push(source ? asSlide(source, order) : padSlide(order, i + 1));
-  }
+  const result: SceneOutline[] = [
+    ...slides.map((source, index) => asSlide(source, index + 1)),
+    ...padSlides(slides, slideCount - slides.length),
+  ];
 
   const interactiveOrder = slideCount + 1;
   const activity = pickSortieActivity(

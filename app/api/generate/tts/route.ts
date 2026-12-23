@@ -116,6 +116,8 @@ export async function POST(req: NextRequest) {
         requestedModelId: ttsModelId,
         speed: ttsSpeed,
         providerOptions: ttsProviderOptions,
+        // Someone is listening: go ahead of any run, and fail over rather than wait long.
+        pacing: { urgent: true, maxWaitMs: 15_000 },
         trace,
       },
       { log },

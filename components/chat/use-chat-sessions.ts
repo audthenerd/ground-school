@@ -21,6 +21,7 @@ import type { Action } from '@/lib/types/action';
 import type { Stage } from '@/lib/types/stage';
 import type { UIMessage } from 'ai';
 import { useStageStore } from '@/lib/store';
+import { flushStageSave } from '@/lib/store/stage';
 import { useCanvasStore } from '@/lib/store/canvas';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useUserProfileStore } from '@/lib/store/user-profile';
@@ -30,6 +31,7 @@ import { classroomChatUsable, loadModelCapabilities } from '@/lib/model-settings
 import { USER_AVATAR } from '@/lib/types/roundtable';
 import { StreamBuffer } from '@/lib/buffer/stream-buffer';
 import type { AgentStartItem, ActionItem } from '@/lib/buffer/stream-buffer';
+import { withFinishedReplies, withoutEmptyReplies } from '@/lib/chat/reply-persistence';
 import type { AgentLoopStoreState } from '@/lib/chat/store-state';
 import { ActionEngine } from '@/lib/action/engine';
 import {
@@ -265,7 +267,7 @@ type StatelessStreamConsumerFactory = (
 };
 
 export function normalizeStoredSessionsForRestore(sessions: ChatSession[]): ChatSession[] {
-  return sessions.map((session) => {
+  return withoutEmptyReplies(sessions).map((session) => {
     if (session.status === 'active') {
       return {
         ...withChatSessionStatus(session, 'interrupted'),
@@ -624,11 +626,26 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     return getPiSessionBoundaryContext(piSessionBoundariesRef.current, sessionId);
   }, []);
 
+  // Replies that have fully arrived; the display may still be revealing them.
+  const finishedRepliesRef = useRef(new Map<string, Map<string, string>>());
+  const unsavedRepliesRef = useRef(new Set<string>());
+
   // Sync sessions back to store for persistence (debounced via store's debouncedSave)
   // Guard: only write to the currently active stage
   useEffect(() => {
     if (stageIdRef.current && stageIdRef.current === useStageStore.getState().stage?.id) {
-      useStageStore.getState().setChats(sessions);
+      useStageStore.getState().setChats(withFinishedReplies(sessions, finishedRepliesRef.current));
+      // The reveal updates sessions faster than the save's quiet period, so the
+      // debounce alone would hold a finished reply back until its last word shows.
+      const unsaved = unsavedRepliesRef.current;
+      const arrived = sessions.flatMap(({ messages }) =>
+        messages.filter(({ id }) => unsaved.delete(id)),
+      );
+      if (arrived.length > 0) {
+        void flushStageSave().catch(() => {
+          // The change stays queued and the store retries it.
+        });
+      }
     }
   }, [sessions]);
 
@@ -1106,6 +1123,15 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             fullText: string,
             agentId: string | null,
           ) {
+            if (type !== 'lecture') {
+              const segments = finishedRepliesRef.current.get(messageId) ?? new Map();
+              finishedRepliesRef.current.set(messageId, segments.set(partId, fullText));
+              unsavedRepliesRef.current.add(messageId);
+              // Save it now: a reload during the reveal must find the whole reply.
+              setSessions((prev) =>
+                prev.map((s) => (s.id === sessionId ? withChatSegmentReveal(s, true) : s)),
+              );
+            }
             onSegmentSealedRef.current?.(messageId, partId, fullText, agentId);
           },
 
