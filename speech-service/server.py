@@ -1,13 +1,13 @@
 """Kokoro narration behind an OpenAI-style POST /v1/audio/speech.
 
 The process stays small until the voice model is needed. POST /start (the admin
-page's button) or the first speech request loads it, and it is dropped again
-after KOKORO_IDLE_MINUTES without a request. See README.md.
+page's button) or the first speech request loads it. POST /stop drops it again,
+and so do KOKORO_IDLE_MINUTES without a request. See README.md.
 """
 
-import gc
 import io
 import json
+import multiprocessing
 import os
 import re
 import sys
@@ -34,16 +34,70 @@ def speakable(text):
     return re.sub(r"\b([A-Z]{2,5})(s?)\b", spell, text)
 
 
-def load_kokoro():
-    from kokoro_onnx import Kokoro
+def run_kokoro(pipe):
+    """The child process: report the voices, then speak each request until the pipe closes."""
+    try:
+        from kokoro_onnx import Kokoro
 
-    return Kokoro(os.path.join(MODEL_DIR, "model.onnx"), os.path.join(MODEL_DIR, "voices.npz"))
+        model = Kokoro(os.path.join(MODEL_DIR, "model.onnx"), os.path.join(MODEL_DIR, "voices.npz"))
+        pipe.send((model.get_voices(), None))
+    except Exception as error:
+        return pipe.send((None, str(error) or type(error).__name__))
+    while True:
+        try:
+            request = pipe.recv()
+        except EOFError:
+            return
+        try:
+            pipe.send((model.create(**request), None))
+        except Exception as error:
+            pipe.send((None, str(error) or type(error).__name__))
+
+
+class KokoroProcess:
+    """Kokoro in a child process: ending it is what gives all its memory back."""
+
+    def __init__(self):
+        context = multiprocessing.get_context("spawn")
+        self._pipe, child = context.Pipe()
+        self._process = context.Process(target=run_kokoro, args=(child,), daemon=True)
+        self._process.start()
+        child.close()
+        try:
+            self._voices = self._answer()
+        except Exception:
+            self.close()
+            raise
+
+    def _answer(self):
+        try:
+            result, error = self._pipe.recv()
+        except EOFError:
+            raise RuntimeError("the voice process ended") from None
+        if error:
+            raise RuntimeError(error)
+        return result
+
+    def alive(self):
+        return self._process.is_alive()
+
+    def get_voices(self):
+        return self._voices
+
+    def create(self, text, **options):
+        self._pipe.send({"text": text, **options})
+        return self._answer()
+
+    def close(self):
+        self._pipe.close()
+        self._process.terminate()
+        self._process.join()
 
 
 class Engine:
     """The voice model, loaded on demand. One request is spoken at a time."""
 
-    def __init__(self, load=load_kokoro, idle_seconds=IDLE_SECONDS):
+    def __init__(self, load=KokoroProcess, idle_seconds=IDLE_SECONDS):
         self._load, self._idle_seconds = load, idle_seconds
         self._lock = threading.Lock()
         self._model = None
@@ -53,11 +107,13 @@ class Engine:
 
     @property
     def ready(self):
-        return self._model is not None
+        model = self._model  # another thread may drop it meanwhile
+        return model is not None and model.alive()
 
     def _ensure(self):
         self._last_used = time.monotonic()
-        if self._model is None:
+        if not self.ready:
+            self._unload()
             self.loading, self.error = True, None
             try:
                 self._model = self._load()
@@ -92,11 +148,20 @@ class Engine:
             self._last_used = time.monotonic()
             return result
 
+    def stop(self):
+        """Drop the model after the line being spoken. The next request loads it again."""
+        with self._lock:
+            self._unload()
+
     def unload_if_idle(self):
         with self._lock:
-            if self._model is not None and time.monotonic() - self._last_used >= self._idle_seconds:
-                self._model = None
-                gc.collect()
+            if time.monotonic() - self._last_used >= self._idle_seconds:
+                self._unload()
+
+    def _unload(self):
+        if self._model is not None:
+            self._model.close()
+            self._model = None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -121,6 +186,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/start":
             self.engine.start()
             return self.reply(202, self.health())
+        if self.path == "/stop":
+            self.engine.stop()
+            return self.reply(200, self.health())
         if self.path != "/v1/audio/speech":
             return self.reply(404, {"error": "not found"})
         try:

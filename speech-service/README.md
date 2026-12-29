@@ -10,7 +10,10 @@ a request (`KOKORO_IDLE_MINUTES`).
 
 An admin who generates, resumes or repairs a classroom also starts it, when the classroom's voice is
 this service. The app waits up to 30 seconds for the voice, then goes on without it. Learners never
-start it.
+launch the service.
+
+**Stop voice** ends the process that holds the model, which frees its memory, but the small process keeps answering.
+The next narration request loads the model again, so stopping during a lesson doesn't lose lines.
 
 ## Connect the app
 

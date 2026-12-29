@@ -18,7 +18,7 @@ const COPY: Record<Exclude<SpeechServiceState, 'unconfigured'>, { label: string;
   failed: { label: 'Voice did not start', help: 'Try again, or check the server log.' },
 };
 
-async function request(method: 'GET' | 'POST'): Promise<SpeechServiceStatus | null> {
+async function request(method: 'GET' | 'POST' | 'DELETE'): Promise<SpeechServiceStatus | null> {
   try {
     const res = await fetch(ENDPOINT, { method, credentials: 'same-origin' });
     return res.ok ? ((await res.json()) as SpeechServiceStatus) : null;
@@ -27,10 +27,10 @@ async function request(method: 'GET' | 'POST'): Promise<SpeechServiceStatus | nu
   }
 }
 
-/** Whether the self-hosted narration voice is running, with a button to start it. */
+/** Whether the self-hosted narration voice is running, with a button to start or stop it. */
 export function SpeechServiceControl() {
   const [status, setStatus] = useState<SpeechServiceStatus | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<'start' | 'stop' | null>(null);
 
   const refresh = useCallback(() => {
     void request('GET').then((next) => {
@@ -49,12 +49,18 @@ export function SpeechServiceControl() {
   if (!status || status.state === 'unconfigured') return null;
 
   const start = async () => {
-    setPending(true);
+    setPending('start');
     setStatus((await request('POST')) ?? { state: 'failed', canStart: true });
-    setPending(false);
+    setPending(null);
+  };
+  const stop = async () => {
+    setPending('stop');
+    const next = await request('DELETE');
+    if (next) setStatus(next);
+    setPending(null);
   };
   const copy = COPY[status.state];
-  const starting = pending || status.state === 'starting';
+  const starting = pending === 'start' || status.state === 'starting';
 
   return (
     <section
@@ -93,6 +99,17 @@ export function SpeechServiceControl() {
         >
           {starting ? <Loader2 className="size-4 animate-spin" /> : null}
           {starting ? 'Starting…' : 'Start voice'}
+        </button>
+      ) : status.canStop ? (
+        <button
+          type="button"
+          data-testid="admin-stop-speech-service"
+          onClick={() => void stop()}
+          disabled={pending === 'stop'}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pending === 'stop' ? <Loader2 className="size-4 animate-spin" /> : null}
+          {pending === 'stop' ? 'Stopping…' : 'Stop voice'}
         </button>
       ) : null}
     </section>
