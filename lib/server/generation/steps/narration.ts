@@ -24,6 +24,8 @@ import {
 import type { ConfiguredTTSVoice, TTSModelConfig, TTSProviderId } from '@/lib/audio/types';
 import { isPermanentTtsFailure } from '@/lib/audio/tts-failure';
 import { deploymentConfig } from '@/lib/server/model-config/runtime';
+import { storedDeploymentActive } from '@/lib/server/model-config/stored-state';
+import { getProviderPreset, registryDefaultBaseUrl } from '@/lib/config/provider-presets';
 import { VOXCPM_AUTO_VOICE_ID, VOXCPM_TTS_PROVIDER_ID } from '@/lib/audio/voxcpm';
 import { recordGenerationUsage } from '@/lib/server/usage-storage';
 import {
@@ -300,13 +302,14 @@ function serverFailoverConfigs(
     TTS_PROVIDERS[primaryProviderId as keyof typeof TTS_PROVIDERS]?.serverFailoverProviderId;
   if (!failoverId) return [];
   if (isServerTTSProviderDisabled(failoverId)) return [];
-  if (!isServerConfiguredProvider('tts', failoverId)) return [];
-  const apiKey = resolveTTSApiKey(failoverId);
+  const declared = deploymentTtsProvider(failoverId);
+  const stored = storedDeploymentActive();
+  if (!stored && !isServerConfiguredProvider('tts', failoverId)) return [];
+  const apiKey = stored ? declared?.apiKey : resolveTTSApiKey(failoverId);
   if (!apiKey) return [];
 
   const catalogueModel = DEFAULT_TTS_MODELS[failoverId as keyof typeof DEFAULT_TTS_MODELS];
   const catalogueVoice = DEFAULT_TTS_VOICES[failoverId as keyof typeof DEFAULT_TTS_VOICES];
-  const declared = deploymentTtsProvider(failoverId);
   const declaredModels = declared?.models ?? [];
   const modelId =
     !declaredModels.length || declaredModels.includes(catalogueModel)
@@ -320,7 +323,11 @@ function serverFailoverConfigs(
     modelId,
     speed: Math.min(1.2, Math.max(0.7, speed)),
     apiKey,
-    baseUrl: resolveTTSBaseUrl(failoverId),
+    baseUrl: stored
+      ? (declared?.baseUrl ??
+        getProviderPreset(failoverId)?.capabilities.tts?.baseUrl ??
+        registryDefaultBaseUrl('tts', failoverId))
+      : resolveTTSBaseUrl(failoverId),
     publicOnly: false,
     managed: true,
     signal,

@@ -33,6 +33,7 @@ import {
 import { generationRunConfig } from '@/lib/server/generation/run/config';
 import { startGenerationRun, startRefusal } from '@/lib/server/generation/run/start';
 import { listActiveGenerationRuns, runSnapshot } from '@/lib/server/generation/run/store';
+import { adminForbiddenResponse, mayGenerate } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import { createLogger } from '@/lib/logger';
 
@@ -42,6 +43,7 @@ export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
   return withRequestOwner(req, async (principal, responseHeaders) => {
+    if (!mayGenerate(principal)) return adminForbiddenResponse(responseHeaders);
     const { ownerId } = principal;
     const body = await readJsonBody(req, MAX_START_BODY_BYTES);
     if (!body.ok) {

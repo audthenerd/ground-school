@@ -10,11 +10,13 @@ import {
 } from '@/lib/server/provider-config';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { createLogger } from '@/lib/logger';
+import { refreshDeploymentConfig } from '@/lib/server/model-config/runtime';
 
 const log = createLogger('ServerProviders');
 
 export async function GET() {
   try {
+    await refreshDeploymentConfig();
     return apiSuccess({
       providers: getServerProviders(),
       tts: getServerTTSProviders(),

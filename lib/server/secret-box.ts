@@ -17,7 +17,16 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { createLogger } from '@/lib/logger';
+import { createLogger, redactFromLogs } from '@/lib/logger';
+
+/** Keep a provider's key and credentials out of the logs. */
+export function redactProviderSecrets(secret: {
+  apiKey?: string;
+  credentials?: Record<string, string>;
+}): void {
+  redactFromLogs(secret.apiKey);
+  for (const value of Object.values(secret.credentials ?? {})) redactFromLogs(value);
+}
 
 const log = createLogger('SecretBox');
 
@@ -27,7 +36,8 @@ const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
 export interface SealedSecret {
-  v: 1;
+  /** 1: bound to the provider id alone. 2: bound to its scope, owner and provider. */
+  v: 1 | 2;
   /** Which instance secret sealed this value (hex digest prefix). */
   kid: string;
   iv: string;
@@ -191,6 +201,32 @@ export function instanceKey(
 
 export function resetInstanceKeyForTests(): void {
   cached = undefined;
+  previous = undefined;
+}
+
+let previous: { source: string; key: InstanceKey } | undefined;
+
+/** The secret being rotated away from (`OPENMAIC_SECRET_KEY_PREVIOUS`), if set. */
+export function previousInstanceKey(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): InstanceKey | undefined {
+  const configured = env.OPENMAIC_SECRET_KEY_PREVIOUS?.trim();
+  if (!configured) return undefined;
+  if (previous?.source !== configured)
+    previous = { source: configured, key: deriveKey(configured) };
+  return previous.key;
+}
+
+/**
+ * Whether `OPENMAIC_SECRET_KEY` is set and long enough to protect stored keys:
+ * at least 32 characters with some variety. A generated data-directory file
+ * does not count.
+ */
+export function hasStrongInstanceSecret(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  const configured = env.OPENMAIC_SECRET_KEY?.trim() ?? '';
+  return configured.length >= 32 && new Set(configured).size >= 10;
 }
 
 /**
@@ -198,13 +234,18 @@ export function resetInstanceKeyForTests(): void {
  * authenticated data): a value sealed for one context does not open under
  * another.
  */
-export function sealSecret(plaintext: string, context: string, key = instanceKey()): SealedSecret {
+export function sealSecret(
+  plaintext: string,
+  context: string,
+  key = instanceKey(),
+  version: SealedSecret['v'] = 1,
+): SealedSecret {
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(ALGORITHM, key.key, iv, { authTagLength: TAG_BYTES });
   cipher.setAAD(Buffer.from(context, 'utf8'));
   const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   return {
-    v: 1,
+    v: version,
     kid: key.kid,
     iv: iv.toString('base64'),
     tag: cipher.getAuthTag().toString('base64'),
@@ -216,7 +257,7 @@ export function isSealedSecret(value: unknown): value is SealedSecret {
   if (!value || typeof value !== 'object') return false;
   const box = value as Record<string, unknown>;
   return (
-    box.v === 1 &&
+    (box.v === 1 || box.v === 2) &&
     typeof box.kid === 'string' &&
     typeof box.iv === 'string' &&
     typeof box.tag === 'string' &&
@@ -224,7 +265,12 @@ export function isSealedSecret(value: unknown): value is SealedSecret {
   );
 }
 
-export function openSecret(sealed: SealedSecret, context: string, key = instanceKey()): string {
+export function openSecret(sealed: SealedSecret, context: string, given?: InstanceKey): string {
+  let key = given ?? instanceKey();
+  if (!given && sealed.kid !== key.kid) {
+    const rotated = previousInstanceKey();
+    if (rotated?.kid === sealed.kid) key = rotated;
+  }
   if (sealed.kid !== key.kid) throw new SecretKeyMismatchError();
   const iv = Buffer.from(sealed.iv, 'base64');
   const tag = Buffer.from(sealed.tag, 'base64');

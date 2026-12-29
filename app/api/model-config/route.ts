@@ -22,7 +22,10 @@ import {
   WorkspaceConfigConflictError,
   WorkspaceConfigInvalidError,
 } from '@/lib/persistence/workspace-model-config';
+import { isSameOriginJsonRequest } from '@/lib/persistence/owner-claim-http';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import { isManagedModelMode } from '@/lib/server/model-config/managed-mode';
+import { refreshDeploymentConfig } from '@/lib/server/model-config/runtime';
 import {
   applyModelSettingsChange,
   keysClearedBy,
@@ -44,6 +47,8 @@ async function pool() {
 export async function GET(req: NextRequest) {
   if (!isServerPersistenceConfigured()) return new Response('Not found', { status: 404 });
   return withRequestOwner(req, async ({ ownerId }, headers) => {
+    headers.set('Cache-Control', 'no-store');
+    await refreshDeploymentConfig();
     const stored = await readWorkspaceModelConfig(await pool(), ownerId);
     return NextResponse.json(modelSettingsView(stored), { headers });
   });
@@ -81,6 +86,10 @@ const bodySchema = z
 
 export async function PUT(req: NextRequest) {
   if (!isServerPersistenceConfigured()) return new Response('Not found', { status: 404 });
+  const managed = isManagedModelMode();
+  if (managed && !isSameOriginJsonRequest(req)) {
+    return jsonError(403, 'FORBIDDEN', 'Cross-site request refused', new Headers());
+  }
   let raw: unknown;
   try {
     raw = await req.json();
@@ -100,7 +109,12 @@ export async function PUT(req: NextRequest) {
   const revision = parsed.data.revision;
   const change = parsed.data.change as ModelSettingsChange;
 
-  return withRequestOwner(req, async ({ ownerId }, headers) => {
+  return withRequestOwner(req, async ({ ownerId, assurance }, headers) => {
+    headers.set('Cache-Control', 'no-store');
+    if (managed && assurance !== 'verified') {
+      return jsonError(403, 'FORBIDDEN', 'Sign in to change model settings', headers);
+    }
+    await refreshDeploymentConfig();
     const queryable = await pool();
     try {
       const current = await readWorkspaceModelConfig(queryable, ownerId);

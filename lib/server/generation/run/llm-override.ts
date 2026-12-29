@@ -39,12 +39,13 @@ export async function resolveGenerationLlmOverride(
 ): Promise<ResolvedModel | null> {
   const ref = generationLlmOverride();
   if (!ref) return null;
+  // Resolving the stage first also refreshes the deployment configuration.
+  const resolution = await lookupStage(stage, workspaceId);
   const { layer } = deploymentConfig();
   if (!layer) {
     throw new Error(`No deployment model configuration to resolve ${ref}`);
   }
   const target = resolveModelReference(ref, 'chat', [layer]);
-  const resolution = await lookupStage(stage, workspaceId);
   const slot = resolution.status === 'assigned' ? resolution : undefined;
   const resolved = await languageModelFor(target, slot?.thinking);
   // The slot's own fallback; when that is the model already chosen, the slot's

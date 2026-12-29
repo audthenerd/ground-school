@@ -298,6 +298,13 @@ const SHIPPED: readonly (readonly [
     false,
     'bf2216ec1691da0086d5b8cfef383d4fdfd1822c25890b1e35e10034b1abc8f1',
   ],
+  [
+    'deployment-model-config',
+    1,
+    'baseline',
+    false,
+    '909454322b08e86d1e012fabe51dc5db5b1832ac58dba73d5e77cd6d3eb97a27',
+  ],
 ];
 
 /**

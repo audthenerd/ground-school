@@ -65,7 +65,7 @@ export async function languageModelFor(
       `The ${target.presetId} preset has no chat adapter`,
     );
   }
-  const userEndpoint = target.providerSource === 'workspace';
+  const userEndpoint = target.providerSource === 'workspace' || target.appManaged === true;
   if (userEndpoint) {
     // Bedrock signs with the server's AWS credential chain when it has no key
     // of its own, and a proxy would route around the transport below: neither

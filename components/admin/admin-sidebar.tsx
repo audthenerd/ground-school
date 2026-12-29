@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   BookOpen,
   ChevronRight,
+  Cpu,
   FileText,
   Layers3,
   PanelLeftClose,
@@ -57,6 +58,12 @@ const NAV_ITEMS = [
     labelKey: 'admin.promptsLink',
     icon: FileText,
     testId: 'admin-prompts-link',
+  },
+  {
+    href: '/admin/models',
+    labelKey: 'admin.modelsLink',
+    icon: Cpu,
+    testId: 'admin-models-link',
   },
 ] as const;
 

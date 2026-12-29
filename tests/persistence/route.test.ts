@@ -63,6 +63,7 @@ describe('embedded persistence route', () => {
       ],
       ['@/lib/persistence/quiz-pass-settings', 'ensureQuizPassSettingsSchema'],
       ['@/lib/persistence/prompt-settings', 'ensurePromptSettingsSchema'],
+      ['@/lib/persistence/deployment-model-config', 'ensureDeploymentModelConfigSchema'],
     ] as const) {
       vi.doMock(module, async (importOriginal) => ({
         ...(await importOriginal<object>()),

@@ -47,7 +47,9 @@ import {
   presetRegionalEndpointTemplate,
 } from '@/lib/config/official-endpoints';
 
+import type { PersonalLlmView } from '@/lib/model-settings/managed';
 import { acceptsWorkspaceToolBaseUrl, isForceDisabled, isLocalEndpoint } from './media';
+import { applyPersonalChange, PersonalConfigError, personalLlmView } from './personal-config';
 import {
   checkModelConfigShape,
   thinkingEffortIssue,
@@ -141,7 +143,7 @@ export interface PresetView {
  */
 export type TargetView = Omit<
   ResolvedModelTarget,
-  'apiKey' | 'credentials' | 'proxy' | 'baseUrl' | 'customBaseUrl'
+  'apiKey' | 'credentials' | 'proxy' | 'baseUrl' | 'customBaseUrl' | 'appManaged'
 > & { baseUrl?: string };
 
 export type EffectiveView =
@@ -203,6 +205,8 @@ export interface ModelSettingsView {
   presets: PresetView[];
   providers: ProviderView[];
   slots: SlotView[];
+  /** Present in Ground School's app-managed mode. */
+  personal?: PersonalLlmView;
 }
 
 export type ModelSettingsChange =
@@ -397,6 +401,7 @@ function stripTarget(target: ResolvedModelTarget): TargetView {
     proxy: _proxy,
     baseUrl,
     customBaseUrl: _customBaseUrl,
+    appManaged: _appManaged,
     ...rest
   } = target;
   return {
@@ -510,7 +515,9 @@ export function modelSettingsView(stored: StoredWorkspaceConfig | null): ModelSe
       ...(provider.voices ? { voices: provider.voices.map((voice) => ({ ...voice })) } : {}),
       capabilities: capabilityModels(getProviderPreset(provider.preset), provider.models, {
         // An official regional endpoint is the service's own, not a custom one.
-        chatOnly: provider.baseUrl !== undefined && !officialEndpointOf(provider),
+        chatOnly:
+          deployment?.managed !== undefined ||
+          (provider.baseUrl !== undefined && !officialEndpointOf(provider)),
         baseUrl: provider.baseUrl,
       }),
       key: {
@@ -538,7 +545,8 @@ export function modelSettingsView(stored: StoredWorkspaceConfig | null): ModelSe
       parent: (definition.parent as SlotId | null) ?? null,
       capability: definition.capability,
       configOnly: 'configOnly' in definition && definition.configOnly === true,
-      locked: lockingNode(deployment?.config, id) !== undefined,
+      locked:
+        deployment?.managed !== undefined || lockingNode(deployment?.config, id) !== undefined,
       source: sourceFor(id, deployment, counted),
       ...(Object.hasOwn(workspaceSlots, id)
         ? { assignment: workspaceSlots[id as keyof typeof workspaceSlots] }
@@ -553,7 +561,8 @@ export function modelSettingsView(stored: StoredWorkspaceConfig | null): ModelSe
     };
   });
 
-  const allowUserKeys = userKeysAllowed(deployment);
+  // App-managed mode edits personal providers through its own panel.
+  const allowUserKeys = !deployment?.managed && userKeysAllowed(deployment);
   const presets: PresetView[] = allowUserKeys
     ? PROVIDER_PRESETS.filter((preset) => !workspacePresetProblem(preset)).map((preset) => {
         const capabilities = capabilityModels(preset);
@@ -583,6 +592,7 @@ export function modelSettingsView(stored: StoredWorkspaceConfig | null): ModelSe
     providers,
     slots,
     webFetchProviders: webFetchProviderMetadata(),
+    ...(deployment?.managed ? { personal: personalLlmView(stored, deployment) } : {}),
   };
 }
 
@@ -665,6 +675,16 @@ export async function applyModelSettingsChange(
   change: ModelSettingsChange,
 ): Promise<ModelConfigFile> {
   const { layer: deployment } = deploymentConfig();
+  if (deployment?.managed) {
+    try {
+      return applyPersonalChange(current, deployment, change);
+    } catch (error) {
+      if (error instanceof PersonalConfigError) {
+        throw new ModelSettingsError(error.code, error.message);
+      }
+      throw error;
+    }
+  }
   const deploymentProviders = deployment?.config.providers ?? {};
   const allowProviders = userKeysAllowed(deployment);
   const next: ModelConfigFile = {
@@ -946,6 +966,18 @@ export async function importModelSettings(
   let config: ModelConfigFile = current ?? {};
   const imported: ModelSettingsImport['imported'] = [];
   const skipped: ModelSettingsImport['skipped'] = [];
+  if (deployment?.managed) {
+    const skip = (kind: ModelSettingsItem['kind'], id: string) =>
+      skipped.push({
+        kind,
+        id,
+        code: 'PROVIDERS_NOT_ALLOWED',
+        reason: 'Add personal models in Settings',
+      });
+    for (const id of Object.keys(proposal.providers ?? {})) skip('provider', id);
+    for (const id of Object.keys(proposal.slots ?? {})) skip('slot', id);
+    return { config, imported, skipped };
+  }
   const attempt = async (item: ModelSettingsItem, change: ModelSettingsChange) => {
     try {
       config = await applyModelSettingsChange(config, change);

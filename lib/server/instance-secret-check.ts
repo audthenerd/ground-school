@@ -11,7 +11,11 @@
 import type { Queryable } from '@openmaic/storage/document/pg';
 
 import { createLogger } from '@/lib/logger';
-import { inspectInstanceSecret, type InstanceSecretState } from '@/lib/server/secret-box';
+import {
+  inspectInstanceSecret,
+  previousInstanceKey,
+  type InstanceSecretState,
+} from '@/lib/server/secret-box';
 
 const log = createLogger('SecretBox');
 
@@ -70,7 +74,23 @@ export async function storedSecretKids(queryable: Queryable): Promise<StoredSecr
         WHERE jsonb_typeof(s.value) = 'object' AND s.value ? 'kid'
         GROUP BY 1`,
     );
-    return Object.fromEntries(rows.map((row) => [row.kid, Number(row.count)]));
+    const counts: StoredSecretKids = Object.fromEntries(
+      rows.map((row) => [row.kid, Number(row.count)]),
+    );
+    const shared = await queryable
+      .query<{ kid: string; count: number } & Record<string, unknown>>(
+        `SELECT s.value->>'kid' AS kid, count(*)::int AS count
+           FROM deployment_model_config d
+           CROSS JOIN LATERAL jsonb_each(d.secrets) s
+          WHERE jsonb_typeof(s.value) = 'object' AND s.value ? 'kid'
+          GROUP BY 1`,
+      )
+      .catch((error: { code?: string }) => {
+        if (error.code === '42P01') return { rows: [] };
+        throw error;
+      });
+    for (const row of shared.rows) counts[row.kid] = (counts[row.kid] ?? 0) + Number(row.count);
+    return counts;
   } catch (error) {
     // No settings were ever saved on this database.
     if ((error as { code?: string }).code === '42P01') return {};
@@ -88,7 +108,15 @@ export async function warnAboutInstanceSecret(
     const state = inspectInstanceSecret();
     const { getServerPersistenceProvider } = await import('@/lib/persistence/server-provider');
     const { pool } = await getServerPersistenceProvider(databaseUrl);
-    for (const warning of instanceSecretWarnings(state, await storedSecretKids(pool))) {
+    const stored = await storedSecretKids(pool);
+    const previous = previousInstanceKey()?.kid;
+    if (previous && stored[previous]) {
+      log.warn(
+        `${stored[previous]} provider key(s) are still sealed under OPENMAIC_SECRET_KEY_PREVIOUS; keep it set until they are saved again.`,
+      );
+      delete stored[previous];
+    }
+    for (const warning of instanceSecretWarnings(state, stored)) {
       log.warn(warning);
     }
   } catch (error) {

@@ -89,6 +89,8 @@ export async function runClaimedGenerationRun(
   }, heartbeatIntervalMs);
   heartbeat.unref?.();
   try {
+    const { refreshDeploymentConfig } = await import('@/lib/server/model-config/runtime');
+    await refreshDeploymentConfig();
     const { withGenerationLlmOverride } = await import('./llm-override');
     const execute = () =>
       executeGenerationRun(claim, {

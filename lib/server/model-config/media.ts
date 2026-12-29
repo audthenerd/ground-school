@@ -155,7 +155,7 @@ async function fromTarget(
     throw new SlotDisabledError(slot);
   }
   const managed = target.providerSource !== 'workspace';
-  if (!managed) {
+  if (!managed || target.appManaged) {
     // Media, search and document adapters each connect their own way; a
     // workspace provider reaches them only at the preset's own endpoints. A
     // custom endpoint (and a proxy) is the deployment's to configure; for chat

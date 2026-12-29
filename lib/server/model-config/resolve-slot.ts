@@ -42,6 +42,7 @@ import {
 import { getProviderPreset } from '@/lib/config/provider-presets';
 import { retiredPresetReason } from '@/lib/config/preset-ids';
 import type { ThinkingConfig } from '@/lib/types/provider';
+import type { ManagedMode } from './managed-mode';
 import {
   parseModelRef,
   type ModelConfigFile,
@@ -60,6 +61,8 @@ export type SlotSource = 'default' | 'workspace' | 'locked';
 export interface ModelConfigLayer {
   source: ConfigSource;
   config: ModelConfigFile;
+  /** The deployment layer in Ground School's app-managed mode. */
+  managed?: ManagedMode;
 }
 
 /** Where a model comes from: one declared provider and one of its models. */
@@ -85,6 +88,8 @@ export interface ResolvedModelTarget {
   voices?: ConfiguredTTSVoice[];
   /** The base URL is the provider's own, not the preset's or registry's. */
   customBaseUrl?: true;
+  /** A shared provider saved in the app: its endpoint gets the strict transport. */
+  appManaged?: true;
   /** Absent: the provider's default model (never for chat). */
   modelId?: string;
 }
@@ -157,7 +162,7 @@ function findProvider(providerId: string, layers: readonly ModelConfigLayer[]) {
   for (const layer of layers) {
     const providers = layer.config.providers;
     if (providers && Object.hasOwn(providers, providerId)) {
-      return { provider: providers[providerId], source: layer.source };
+      return { provider: providers[providerId], source: layer.source, managed: layer.managed };
     }
   }
   return undefined;
@@ -255,6 +260,9 @@ function resolveTarget(
     registryId: target.registryId,
     baseUrl: official ?? provider.baseUrl ?? target.baseUrl,
     ...(provider.baseUrl !== undefined && !official ? { customBaseUrl: true as const } : {}),
+    ...(found.managed?.stored && !found.managed.operatorProviders.includes(providerId)
+      ? { appManaged: true as const }
+      : {}),
     ...(provider.apiKey !== undefined ? { apiKey: provider.apiKey } : {}),
     ...(provider.credentials !== undefined ? { credentials: provider.credentials } : {}),
     ...(provider.proxy !== undefined ? { proxy: provider.proxy } : {}),

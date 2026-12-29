@@ -184,7 +184,7 @@ describe('workspace model configuration store', () => {
       await saveWorkspaceModelConfig(pool, ANON, withKey, null);
       expect(await rekeyWorkspaceModelConfig(pool, ANON, OWNER)).toBe(1);
       expect(await readWorkspaceModelConfig(pool, ANON)).toBeNull();
-      // Keys still open: the sealed value is bound to the provider, not the owner.
+      // Keys still open: the sealed value is re-sealed for the new owner.
       expect((await readWorkspaceModelConfig(pool, OWNER))?.config).toEqual(withKey);
     });
 

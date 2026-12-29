@@ -6,7 +6,7 @@
  *
  * Provider secrets (`apiKey`, `credentials`) never sit in the `config` column.
  * They are sealed per provider under the instance secret
- * (`lib/server/secret-box.ts`) in `secrets`, bound to the provider id, and
+ * (`lib/server/secret-box.ts`) in `secrets`, bound to the owner and provider id, and
  * opened on read. A secret that no longer opens (the instance secret was lost
  * or changed) is reported in `unreadableSecrets`, and a save that brings no new
  * secret for that provider keeps the sealed value as it is: a misconfigured
@@ -28,7 +28,13 @@ import {
   checkModelConfigShape,
   type ModelConfigFile,
 } from '@/lib/server/model-config/openmaic-yml';
-import { isSealedSecret, openSecret, sealSecret, type SealedSecret } from '@/lib/server/secret-box';
+import {
+  isSealedSecret,
+  openSecret,
+  redactProviderSecrets,
+  sealSecret,
+  type SealedSecret,
+} from '@/lib/server/secret-box';
 
 import { ensureOwnerMergeSchema, fenceOwnerWrite } from './owner-merges';
 
@@ -81,6 +87,21 @@ type ProviderSecret = Pick<Provider, 'apiKey' | 'credentials'>;
 
 const secretContext = (providerId: string) => `workspace-provider:${providerId}`;
 
+/** The owner-bound context of a version 2 secret. */
+const boundContext = (ownerId: string, providerId: string) =>
+  JSON.stringify(['workspace', ownerId, providerId]);
+
+function openProviderSecret(sealed: SealedSecret, ownerId: string, providerId: string): string {
+  return openSecret(
+    sealed,
+    sealed.v === 2 ? boundContext(ownerId, providerId) : secretContext(providerId),
+  );
+}
+
+function sealProviderSecret(plaintext: string, ownerId: string, providerId: string): SealedSecret {
+  return sealSecret(plaintext, boundContext(ownerId, providerId), undefined, 2);
+}
+
 function splitSecret(provider: Provider): { rest: Provider; secret?: ProviderSecret } {
   const { apiKey, credentials, ...rest } = provider;
   if (apiKey === undefined && credentials === undefined) return { rest };
@@ -99,7 +120,7 @@ interface Row {
   revision: number;
 }
 
-function openRow(row: Row): WorkspaceModelConfig {
+function openRow(row: Row, ownerId: string): WorkspaceModelConfig {
   const unreadableSecrets: string[] = [];
   const providers: NonNullable<ModelConfigFile['providers']> = {};
   for (const [id, provider] of Object.entries(row.config.providers ?? {})) {
@@ -109,10 +130,9 @@ function openRow(row: Row): WorkspaceModelConfig {
       continue;
     }
     try {
-      providers[id] = {
-        ...provider,
-        ...(JSON.parse(openSecret(sealed, secretContext(id))) as ProviderSecret),
-      };
+      const secret = JSON.parse(openProviderSecret(sealed, ownerId, id)) as ProviderSecret;
+      redactProviderSecrets(secret);
+      providers[id] = { ...provider, ...secret };
     } catch {
       unreadableSecrets.push(id);
       providers[id] = provider;
@@ -132,7 +152,7 @@ export async function readWorkspaceModelConfig(
     [ownerId],
   );
   const row = result.rows[0];
-  return row ? openRow(row) : null;
+  return row ? openRow(row, ownerId) : null;
 }
 
 /**
@@ -171,14 +191,15 @@ export async function saveWorkspaceModelConfig(
 
     const stored: ModelConfigFile = { ...config };
     const secrets: Record<string, SealedSecret> = {};
-    const unreadable = row ? new Set(openRow(row).unreadableSecrets) : new Set<string>();
+    const unreadable = row ? new Set(openRow(row, ownerId).unreadableSecrets) : new Set<string>();
     if (config.providers) {
       stored.providers = {};
       for (const [id, provider] of Object.entries(config.providers)) {
         const { rest, secret } = splitSecret(provider);
         stored.providers[id] = rest;
         if (secret) {
-          secrets[id] = sealSecret(JSON.stringify(secret), secretContext(id));
+          redactProviderSecrets(secret);
+          secrets[id] = sealProviderSecret(JSON.stringify(secret), ownerId, id);
         } else if (
           unreadable.has(id) &&
           !clearKeys.includes(id) &&
@@ -243,9 +264,23 @@ export async function rekeyWorkspaceModelConfig(
     await tx.query('DELETE FROM workspace_model_config WHERE owner_id = $1', [fromOwnerId]);
     return 0;
   }
-  await tx.query('UPDATE workspace_model_config SET owner_id = $2 WHERE owner_id = $1', [
-    fromOwnerId,
-    toOwnerId,
-  ]);
+  const { rows } = await tx.query<{ secrets: Record<string, unknown> } & Record<string, unknown>>(
+    'SELECT secrets FROM workspace_model_config WHERE owner_id = $1',
+    [fromOwnerId],
+  );
+  const moved: Record<string, unknown> = {};
+  for (const [id, sealed] of Object.entries(rows[0]?.secrets ?? {})) {
+    moved[id] = sealed;
+    if (!isSealedSecret(sealed)) continue;
+    try {
+      moved[id] = sealProviderSecret(openProviderSecret(sealed, fromOwnerId, id), toOwnerId, id);
+    } catch {
+      // Unreadable under the current instance secret: it stays unreadable.
+    }
+  }
+  await tx.query(
+    'UPDATE workspace_model_config SET owner_id = $2, secrets = $3::jsonb WHERE owner_id = $1',
+    [fromOwnerId, toOwnerId, encodeJson(moved, 'workspace provider secrets')],
+  );
   return 1;
 }
