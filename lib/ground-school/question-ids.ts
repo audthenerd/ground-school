@@ -15,12 +15,19 @@ const ID_LIST = new RegExp(
 );
 const ANY_ID = new RegExp(String.raw`\b${ID}\b`);
 
-/** One point as the learner may see it; undefined for a quiz item with its answer. */
+/**
+ * A point without the "Q191:" of a copied quiz item; undefined when it gives a
+ * true or false answer. References such as "(Q041)" stay: saved slides cite them.
+ */
+export function withoutQuizItem(point: string): string | undefined {
+  if (!ID_PREFIX.test(point)) return point;
+  const text = point.replace(ID_PREFIX, '').trim();
+  return text && !TRUE_FALSE.test(text) ? text : undefined;
+}
+
+/** One point as a new slide may show it: no quiz item, and no reference to one. */
 export function withoutQuestionId(point: string): string | undefined {
-  const marked = ID_PREFIX.test(point);
-  const text = point.replace(ID_PREFIX, '').replace(ID_ASIDE, '').replace(ID_LIST, '').trim();
-  if (!text || (marked && TRUE_FALSE.test(text))) return undefined;
-  return text;
+  return withoutQuizItem(point)?.replace(ID_ASIDE, '').replace(ID_LIST, '').trim() || undefined;
 }
 
 /** Narration without the sentences that talk about a bank item. */

@@ -2064,9 +2064,14 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   }
                   // Auto-switch to chat tab when user sends a message.
                   // Expand the rail for Ask Wingman so replies aren't only in a
-                  // collapsed transcript the learner never opens.
+                  // collapsed transcript the learner never opens. A suggested
+                  // reply picked in fullscreen leaves the slide as it is.
                   chatAreaRef.current?.switchToTab('chat');
-                  if (nextSessionType === 'wingman_qa' && chatAreaCollapsed) {
+                  if (
+                    nextSessionType === 'wingman_qa' &&
+                    chatAreaCollapsed &&
+                    !(isPresenting && sendOptions?.suggestedReply)
+                  ) {
                     setChatAreaCollapsed(false);
                   }
                   setIsCueUser(false);
