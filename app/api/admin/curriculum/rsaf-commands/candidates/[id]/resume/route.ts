@@ -1,6 +1,7 @@
 /**
  * POST /api/admin/curriculum/rsaf-commands/candidates/[id]/resume
  * Resume a paused/failed candidate generation run at the step it stopped on.
+ * Optional body: `{ model?: "provider:model", skipScene?: index }`.
  */
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
@@ -13,6 +14,8 @@ import {
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import { createLogger } from '@/lib/logger';
+
+import { readOptionalBody } from '../body';
 
 const log = createLogger('AdminCurriculumResumeCandidate');
 
@@ -37,8 +40,29 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
     }
 
+    const body = await readOptionalBody(req);
+    const { model, skipScene } = body.ok ? body.value : {};
+    const invalid = !body.ok
+      ? body.message
+      : model !== undefined && (typeof model !== 'string' || !model.trim())
+        ? 'model must be a "provider:model" string'
+        : skipScene !== undefined &&
+            (typeof skipScene !== 'number' || !Number.isInteger(skipScene) || skipScene < 0)
+          ? 'skipScene must be a scene index'
+          : null;
+    if (invalid) {
+      return NextResponse.json(
+        { error: 'invalid_request', message: invalid },
+        { status: 400, headers: responseHeaders },
+      );
+    }
+
     try {
-      const candidate = await resumeCurriculumCandidate({ candidateId });
+      const candidate = await resumeCurriculumCandidate({
+        candidateId,
+        ...(typeof model === 'string' ? { model } : {}),
+        ...(typeof skipScene === 'number' ? { skipScene } : {}),
+      });
       return NextResponse.json({ ok: true, candidate }, { status: 200, headers: responseHeaders });
     } catch (error) {
       if (error instanceof CurriculumResumeError) {

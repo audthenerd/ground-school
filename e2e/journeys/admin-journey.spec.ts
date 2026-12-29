@@ -59,8 +59,15 @@ test('approving a candidate makes it what learners open, at its own level only (
   await page.goto('/admin/curriculum');
   const card = page.getByTestId(`admin-candidate-${candidateId}`);
   await expect(card).toBeVisible();
-  page.once('dialog', (dialog) => dialog.accept());
+  // Seeded classrooms have no stored audio, so approval lists that issue first.
+  await expect(card).toContainText('Needs attention');
   await card.getByTestId('admin-approve').click();
+  const review = page.getByTestId('admin-approve-issues-dialog');
+  await expect(review).toContainText('Missing audio');
+  await review.getByRole('button', { name: 'Fix first' }).click();
+  await expect(review).toHaveCount(0);
+  await card.getByTestId('admin-approve').click();
+  await page.getByTestId('admin-approve-anyway').click();
   await expect(page.getByTestId('admin-live-release')).toContainText(next.stageId);
 
   expect(await liveStageId('L1')).toBe(next.stageId);

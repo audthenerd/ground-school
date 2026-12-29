@@ -67,6 +67,33 @@ interface SceneLike {
   actions?: unknown;
 }
 
+export interface SkippedSceneAudit {
+  /** 1-based position in the original outline. */
+  position: number;
+  title: string;
+  type: string;
+}
+
+/** Everything a finished candidate can still need, on top of the narration audit. */
+export interface CandidateAudit extends NarrationAudit {
+  /** Clips that were named but are gone from storage. */
+  missingClips: number;
+  /** How the stored flashcard deck was built, or null when none is stored. */
+  flashcardMethod: 'ai' | 'slide-text' | null;
+  /** Scenes the admin skipped during generation. */
+  skippedScenes: SkippedSceneAudit[];
+  /** Why the voice provider stopped during generation, when it did. */
+  voiceRefusal: string | null;
+}
+
+export interface CandidateAuditExtras {
+  flashcardMethod?: 'ai' | 'slide-text' | null;
+  runInput?: {
+    skippedScenes?: readonly { index: number; title: string; type: string }[];
+    voiceRefusal?: string;
+  } | null;
+}
+
 interface SpeechLike {
   type?: unknown;
   text?: unknown;
@@ -164,6 +191,31 @@ export async function auditNarration(
     otherVoiceSlides: slides
       .filter((s) => Object.keys(s.providers).some((id) => id !== mainProvider))
       .map((s) => s.slide),
+  };
+}
+
+/** A slide the narration repair can write a script for. */
+export function lacksNarrationScript(scene: SceneLike): boolean {
+  return scene.type === 'slide' && narratedLines(scene).length === 0;
+}
+
+export async function auditCandidate(
+  stageId: string,
+  scenes: readonly SceneLike[],
+  checkClip: ClipChecker | undefined,
+  extras: CandidateAuditExtras = {},
+): Promise<CandidateAudit> {
+  const narration = await auditNarration(stageId, scenes, checkClip);
+  return {
+    ...narration,
+    missingClips: narration.slides.reduce((sum, slide) => sum + slide.missingClips, 0),
+    flashcardMethod: extras.flashcardMethod ?? null,
+    skippedScenes: (extras.runInput?.skippedScenes ?? []).map(({ index, title, type }) => ({
+      position: index + 1,
+      title,
+      type,
+    })),
+    voiceRefusal: extras.runInput?.voiceRefusal?.trim() || null,
   };
 }
 

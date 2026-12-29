@@ -186,10 +186,19 @@ export async function buildClassroomFlashcardDeck(
   scenes: readonly AppScene[],
   signal: AbortSignal,
   ownerId?: string,
+  options: {
+    /** Told why the deck fell back to slide text. */
+    onFallback?: (reason: string) => void;
+  } = {},
 ): Promise<FlashcardDeck> {
   const slides = collectFlashcardSlides(scenes);
   const fallback = slideTextDeck(slides);
-  if (!slides.length) return fallback;
+  const fallbackWith = (reason: string) => {
+    options.onFallback?.(reason);
+    return fallback;
+  };
+  const noText = 'This classroom has no slide text for flashcards.';
+  if (!slides.length) return fallbackWith(noText);
 
   const sources = slides
     .map(({ id, title, text }) => ({
@@ -203,7 +212,7 @@ export async function buildClassroomFlashcardDeck(
     .filter(({ text }) => text)
     .slice(0, 18)
     .map(({ id, title, text }) => ({ id, title, text: text.slice(0, 900) }));
-  if (!sources.length) return fallback;
+  if (!sources.length) return fallbackWith(noText);
 
   try {
     const callSignal = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
@@ -229,9 +238,9 @@ export async function buildClassroomFlashcardDeck(
       if (cards.length >= 2) return { cards: toppedUp(cards, fallback.cards), method: 'ai' };
     }
     log.warn('classroom model returned too few grounded flashcards; using slide-text fallback');
-    return fallback;
+    return fallbackWith('The model returned too few usable flashcards.');
   } catch (error) {
     log.warn('classroom flashcard model failed; using slide-text fallback', error);
-    return fallback;
+    return fallbackWith(error instanceof Error ? error.message : String(error));
   }
 }

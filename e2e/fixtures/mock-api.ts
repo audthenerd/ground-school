@@ -209,11 +209,17 @@ export class MockApi {
         outlineTitle?: string | null;
         errorMessage?: string | null;
         errorStep?: string | null;
+        errorCode?: string | null;
+        failedScene?: { index: number; title: string; type: string } | null;
+        attempts?: number | null;
+        model?: string | null;
         createdAt?: string;
         runUpdatedAt?: string | null;
         activity?: Array<{ ts: string; type: string; summary: string }>;
       }>;
       generatedStageIds?: readonly string[];
+      issues?: Record<string, unknown[]>;
+      extraModels?: string[];
       prompts?: Array<{
         id: string;
         ownerId: string;
@@ -229,6 +235,10 @@ export class MockApi {
     const generateCalls: unknown[] = [];
     const approveCalls: unknown[] = [];
     const deleteCalls: unknown[] = [];
+    const resumeCalls: unknown[] = [];
+    const repairCalls: unknown[] = [];
+    const issues = { ...options.issues };
+    const repairs = new Map<string, Record<string, unknown>>();
 
     const overview = () => ({
       release: release
@@ -252,6 +262,10 @@ export class MockApi {
         outlineTitle: c.outlineTitle ?? null,
         errorMessage: c.errorMessage ?? null,
         errorStep: c.errorStep ?? null,
+        errorCode: c.errorCode ?? null,
+        failedScene: c.failedScene ?? null,
+        attempts: c.attempts ?? null,
+        model: c.model ?? null,
         createdAt: c.createdAt ?? new Date(0).toISOString(),
         runUpdatedAt: c.runUpdatedAt ?? c.createdAt ?? new Date(0).toISOString(),
         activity: c.activity ?? [],
@@ -263,6 +277,10 @@ export class MockApi {
           modelId: 'gemini-3.5-flash-lite',
           label: 'google / gemini-3.5-flash-lite',
         },
+        ...(options.extraModels ?? []).map((id) => {
+          const [providerId, modelId] = id.split(':');
+          return { id, providerId, modelId, label: `${providerId} / ${modelId}` };
+        }),
       ],
       currentModel: 'google:gemini-3.5-flash-lite',
     });
@@ -319,6 +337,46 @@ export class MockApi {
         };
         return route.fulfill({ json: { release } });
       }
+      const issuesMatch = path.match(
+        /^\/api\/admin\/curriculum\/rsaf-commands\/candidates\/([^/]+)\/issues$/,
+      );
+      if (issuesMatch && method === 'GET') {
+        const candidateId = decodeURIComponent(issuesMatch[1]!);
+        return route.fulfill({
+          json: {
+            issues: issues[candidateId] ?? [],
+            narrationLines: 4,
+            voicedLines: issues[candidateId]?.length ? 2 : 4,
+            repair: repairs.get(candidateId) ?? null,
+          },
+        });
+      }
+      const repairsMatch = path.match(
+        /^\/api\/admin\/curriculum\/rsaf-commands\/candidates\/([^/]+)\/repairs$/,
+      );
+      if (repairsMatch && method === 'POST') {
+        const candidateId = decodeURIComponent(repairsMatch[1]!);
+        const body = request.postDataJSON() as { kind: string; model?: string };
+        repairCalls.push(body);
+        const repair = {
+          id: `repair-${repairCalls.length}`,
+          kind: body.kind,
+          status: 'running',
+          done: 0,
+          total: 2,
+          model: body.model ?? null,
+          error: null,
+          startedAt: new Date().toISOString(),
+          finishedAt: null,
+        };
+        repairs.set(candidateId, repair);
+        return route.fulfill({ status: 202, json: { repair } });
+      }
+      if (repairsMatch && method === 'GET') {
+        return route.fulfill({
+          json: { repair: repairs.get(decodeURIComponent(repairsMatch[1]!)) ?? null },
+        });
+      }
       const resumeMatch = path.match(
         /^\/api\/admin\/curriculum\/rsaf-commands\/candidates\/([^/]+)\/resume$/,
       );
@@ -335,6 +393,7 @@ export class MockApi {
             json: { error: 'not_paused', message: 'Run is not paused' },
           });
         }
+        resumeCalls.push(request.postData() ? request.postDataJSON() : {});
         const resumed = {
           ...current,
           status: 'generating' as const,
@@ -361,7 +420,27 @@ export class MockApi {
       return route.fulfill({ status: 404, body: 'Not found' });
     });
 
-    return { generateCalls, approveCalls, deleteCalls, overview };
+    const finishRepair = (candidateId: string, error?: string) => {
+      const repair = repairs.get(candidateId)!;
+      if (!error) issues[candidateId] = [];
+      repairs.set(candidateId, {
+        ...repair,
+        status: error ? 'failed' : 'succeeded',
+        done: 2,
+        error: error ?? null,
+        finishedAt: new Date().toISOString(),
+      });
+    };
+
+    return {
+      generateCalls,
+      approveCalls,
+      deleteCalls,
+      resumeCalls,
+      repairCalls,
+      finishRepair,
+      overview,
+    };
   }
 }
 

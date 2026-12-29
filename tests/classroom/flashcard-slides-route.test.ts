@@ -570,6 +570,68 @@ describe('shared classroom flashcard deck', () => {
     ]);
   });
 
+  describe('one retry of an unusable answer', () => {
+    const cards = [
+      {
+        sourceId: 'compost',
+        question: 'What improves sandy soil structure?',
+        answer: 'Compost',
+        excerpt: 'Compost improves sandy soil structure.',
+      },
+      {
+        sourceId: 'compost',
+        question: 'What reduces water loss from soil?',
+        answer: 'Mulch',
+        excerpt: 'Mulch reduces water loss from soil.',
+      },
+    ];
+    const build = (options = {}) =>
+      buildClassroomFlashcardDeck(
+        [multipleFacts],
+        new AbortController().signal,
+        undefined,
+        options,
+      );
+    beforeEach(() => {
+      mocks.resolveModel.mockResolvedValue({ model: 'test-model', serverManaged: true });
+    });
+
+    it.each(['not json at all', JSON.stringify({ cards: cards.slice(0, 1) })])(
+      'retries once after %s',
+      async (text) => {
+        mocks.callLLM
+          .mockResolvedValueOnce({ text })
+          .mockResolvedValueOnce({ text: JSON.stringify({ cards }) });
+        expect((await build()).method).toBe('ai');
+        expect(mocks.callLLM).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it('accepts a bare array of cards', async () => {
+      mocks.callLLM.mockResolvedValueOnce({ text: JSON.stringify(cards) });
+      expect((await build()).method).toBe('ai');
+      expect(mocks.callLLM).toHaveBeenCalledOnce();
+    });
+
+    it('gives up after the second unusable answer', async () => {
+      mocks.callLLM.mockResolvedValue({ text: 'still not json' });
+      const onFallback = vi.fn();
+      expect((await build({ onFallback })).method).toBe('slide-text');
+      expect(mocks.callLLM).toHaveBeenCalledTimes(2);
+      expect(onFallback).toHaveBeenCalledWith(expect.stringContaining('too few usable flashcards'));
+    });
+
+    it.each([
+      Object.assign(new Error('insufficient_quota'), { statusCode: 429 }),
+      Object.assign(new Error('unauthorized'), { statusCode: 401 }),
+      new DOMException('The operation timed out', 'TimeoutError'),
+    ])('does not retry %s', async (error) => {
+      mocks.callLLM.mockRejectedValue(error);
+      expect((await build()).method).toBe('slide-text');
+      expect(mocks.callLLM).toHaveBeenCalledOnce();
+    });
+  });
+
   it('keeps the fallback when the classroom model fails', async () => {
     const deck = await buildClassroomFlashcardDeck([multipleFacts], new AbortController().signal);
     expect(deck.method).toBe('slide-text');

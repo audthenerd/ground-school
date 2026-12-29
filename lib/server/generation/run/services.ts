@@ -107,6 +107,8 @@ export interface NarrateClipInput {
   speed: number;
   /** The voice's provider options (a VoxCPM voice prompt, say). */
   providerOptions?: Record<string, unknown>;
+  /** Voice with this provider alone: the slot's or its server failover. */
+  onlyProvider?: string;
   /** The run's lease check, on the clip's asset allocation. */
   fence: (tx: Queryable) => Promise<void>;
 }
@@ -536,6 +538,7 @@ export const defaultRunStepServices: RunStepServices = {
         speed: input.speed,
         pacing: { maxWaitMs: NARRATION_QUEUE_MS },
         ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
+        ...(input.onlyProvider ? { onlyProvider: input.onlyProvider } : {}),
       },
       ctx,
     );

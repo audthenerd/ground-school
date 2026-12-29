@@ -57,6 +57,8 @@ export interface NarrationInput {
   providerOptions?: Record<string, unknown>;
   /** Filled in as the provider and voice resolve, for the caller's failure log. */
   trace?: { providerId?: string; voice?: string };
+  /** Voice with this provider alone, without falling back to another. */
+  onlyProvider?: string;
 }
 
 export type NarrationRefusal =
@@ -182,6 +184,35 @@ export async function synthesizeNarration(
 
   // Generate audio
   authorizeMediaModel(connection, 'tts', config.modelId);
+  if (input.onlyProvider && input.onlyProvider !== ttsProviderId) {
+    const pinned = serverFailoverConfigs(ttsProviderId, requestedSpeed, ctx.signal).filter(
+      (fallback) => fallback.providerId === input.onlyProvider,
+    );
+    if (!pinned.length) {
+      throw Object.assign(new Error(`TTS provider ${input.onlyProvider} is not available`), {
+        statusCode: 403,
+      });
+    }
+    for (const [index, fallback] of pinned.entries()) {
+      try {
+        const { audio, format } = await generateTTS(fallback, text);
+        void recordGenerationUsage({
+          kind: 'tts',
+          unit: 'character',
+          providerId: fallback.providerId,
+          modelId: fallback.modelId,
+          quantity: text.length,
+        });
+        trace.providerId = fallback.providerId;
+        trace.voice = fallback.voice;
+        return { audio, format, providerId: fallback.providerId, modelId: fallback.modelId };
+      } catch (error) {
+        if (ctx.signal?.aborted || index === pinned.length - 1 || !isPermanentTtsFailure(error)) {
+          throw error;
+        }
+      }
+    }
+  }
   try {
     const { audio, format } = await generateTTS(config, text);
     void recordGenerationUsage({
@@ -193,7 +224,7 @@ export async function synthesizeNarration(
     });
     return { audio, format, providerId: ttsProviderId, modelId: config.modelId };
   } catch (error) {
-    if (ctx.signal?.aborted || !isTtsFailoverError(error)) throw error;
+    if (ctx.signal?.aborted || input.onlyProvider || !isTtsFailoverError(error)) throw error;
     const fallbacks = serverFailoverConfigs(ttsProviderId, requestedSpeed, ctx.signal);
     if (!fallbacks.length) throw error;
 

@@ -45,11 +45,6 @@ import { ModelAuthorizationError } from '@/lib/server/model-config/model-authori
 import { isAbortError } from '@openmaic/generation';
 import type { Queryable } from '@openmaic/storage/document/pg';
 
-import { pickNarratorAgent, resolveServerAgentVoiceOptions } from '@/lib/audio/agent-voice-options';
-import { voiceBindingKey } from '@/lib/audio/unavailable-voice-bindings';
-import type { ResolvedVoice } from '@/lib/audio/voice-resolver';
-
-import { isPermanentTtsFailure } from '@/lib/audio/tts-failure';
 import { splitLongSpeechActions } from '@/lib/audio/tts-utils';
 import { validateAppScene } from '@/lib/document-store/validators';
 import { sceneCarriesMediaReference } from '@/lib/media/generated-media-references';
@@ -60,8 +55,6 @@ import {
   isSortieRequirement,
 } from '@/lib/ground-school/sortie-presence';
 import { createLogger } from '@/lib/logger';
-import { BUILT_IN_AGENTS } from '@/lib/orchestration/registry/built-in';
-import type { AgentConfig } from '@/lib/orchestration/registry/types';
 import { generateClassroomId } from '@/lib/server/classroom-persistence';
 import { normalizeSceneOutlines } from '@/lib/server/generation/outline-schema';
 import type { StepContext } from '@/lib/server/generation/steps/context';
@@ -81,7 +74,9 @@ import {
   isNonRetryableHostFailure,
   runGenerationExecution,
 } from '@/lib/server/generation-run-hooks/runtime';
-import type { GeneratedAgentConfig, Scene, Stage } from '@/lib/types/stage';
+import type { Scene, Stage } from '@/lib/types/stage';
+import { SceneContentRejection } from '@/lib/server/generation/steps/scene-content-rejection';
+import { isSkippableScene } from '@/lib/ground-school/skippable-scene';
 import { lazyBoundedMap } from '@/lib/utils/concurrency';
 
 import {
@@ -94,14 +89,8 @@ import {
   RunCourseDeletedError,
   touchRunCourseIn,
 } from './document';
-import {
-  advertisedVoices,
-  clipProviderConfig,
-  clipVoice,
-  clipVoiceAfterMissingClone,
-  narratorVoiceForGeneration,
-  slotVoice,
-} from './narration-voice';
+import { advertisedVoices, narratorVoiceForGeneration } from './narration-voice';
+import { clipNarrator, newClipSession, runNarrator } from './narration-clip';
 import {
   doneOf,
   endsLane,
@@ -151,7 +140,6 @@ import {
 } from './store';
 import type {
   GenerationRunAgentsResult,
-  GenerationRunCustomAgent,
   GenerationRunInput,
   GenerationRunMediaCheckpoint,
   GenerationRunOutline,
@@ -162,13 +150,6 @@ const log = createLogger('GenerationRun');
 
 /** Pause before each sequential retry of a clip the parallel pass left silent. */
 const SILENT_CLIP_RETRY_DELAY_MS = 1_500;
-
-/**
- * Lines in a row that failed every retry before the voice counts as down. From
- * then on a line gets one try, so an outage costs minutes and not hours; the
- * first line voiced again restores the retries.
- */
-const VOICE_DOWN_AFTER_LINES = 2;
 
 /** The avatars the agent-profiles step may pick from, as the generation preview offers them. */
 const AGENT_AVATARS = [
@@ -372,30 +353,6 @@ function assertValidScene(scene: unknown, stepId: string): void {
   }
 }
 
-function errorCode(error: unknown): unknown {
-  return error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
-}
-
-/** The built-in agents the browser's registry always holds, ahead of a generated roster. */
-function builtInAgents(): AgentConfig[] {
-  return Object.values(BUILT_IN_AGENTS);
-}
-
-/** A roster entry as the registry holds it (for the narrator's voice options). */
-function rosterAgent(
-  agent: GeneratedAgentConfig | GenerationRunCustomAgent,
-  generated: boolean,
-): AgentConfig {
-  return {
-    ...agent,
-    allowedActions: [],
-    createdAt: new Date(0),
-    updatedAt: new Date(0),
-    isDefault: false,
-    ...(generated ? { isGenerated: true } : {}),
-  } as AgentConfig;
-}
-
 /**
  * Execute one claimed run to its next stop, inside the host's
  * `wrapExecution` when one is registered. A wrapper that refuses the
@@ -442,6 +399,15 @@ async function executeClaimedRun(
   const { services, signal } = options;
   let run: StoredRun = claim.run;
   const input = run.input;
+  const sortie = isSortieRequirement(input.requirement);
+  /** Scenes an admin skipped on resume: treated as done and left out of the course. */
+  const adminSkipped = new Set(
+    (input.skippedScenes ?? [])
+      .filter(({ index }) => isSkippableScene(index, run.outline?.outlines[index]?.type))
+      .map(({ index }) => index),
+  );
+  const keptOutline = (index: number) => !adminSkipped.has(index);
+  const attemptsByStep = new Map<string, number>();
   // The owner the run works for now, refreshed at every step boundary: a
   // claim may move the run's owner into an account while it generates.
   let owner = await currentOwnerOf(run.ownerId);
@@ -470,6 +436,7 @@ async function executeClaimedRun(
     sleep: services.sleep,
     signal: retrySignal,
     onRetry: async (event) => {
+      attemptsByStep.set(stepId, (attemptsByStep.get(stepId) ?? 1) + 1);
       log.warn(
         `run ${run.id}: retrying ${stepId} (${event.attempt}/${event.maxAttempts}): ${event.cause}`,
       );
@@ -544,6 +511,7 @@ async function executeClaimedRun(
     const { outlines, languageDirective, taskEngineMode } = outline();
     const stepId = sceneStepId(sceneIndex, 'content');
     const research = output<ResearchOutput>('research');
+    let previousRejection: string | undefined;
     return withRouteRetry(
       () =>
         withDeadline(stepId, STEP_DEADLINES_MS.sceneContent, contentSignal, (callSignal) =>
@@ -551,6 +519,7 @@ async function executeClaimedRun(
             owner,
             {
               outline: outlines[sceneIndex]!,
+              ...(previousRejection ? { previousRejection } : {}),
               ...materialImages(),
               agents: agents().agents.agents,
               languageDirective,
@@ -572,7 +541,10 @@ async function executeClaimedRun(
             },
             { log, signal: callSignal },
           ),
-        ),
+        ).catch((error: unknown) => {
+          if (error instanceof SceneContentRejection) previousRejection = error.rejection;
+          throw error;
+        }),
       retryOptions(stepId, sceneIndex, 500, contentSignal),
     );
   };
@@ -588,7 +560,7 @@ async function executeClaimedRun(
     const sceneCount = outline().outlines.length;
     const pending: number[] = [];
     for (let index = fromIndex; index < sceneCount; index += 1) {
-      if (!steps.has(sceneStepId(index, 'content'))) pending.push(index);
+      if (keptOutline(index) && !steps.has(sceneStepId(index, 'content'))) pending.push(index);
     }
     if (concurrency <= 1 || pending.length <= 1) return;
     const promises = lazyBoundedMap(
@@ -623,13 +595,12 @@ async function executeClaimedRun(
   // on with the others, pausing once they are done; these are those scenes.
   const skippedScenes = new Map<number, { message: string } & RunFailureCode>();
   const skippedStepIds = () =>
-    [...skippedScenes.keys()].flatMap((index) =>
+    [...skippedScenes.keys(), ...adminSkipped].flatMap((index) =>
       SCENE_STEP_KINDS.map((kind) => sceneStepId(index, kind)),
     );
 
-  // Voice bindings this execution found unusable (a deleted clone).
-  const unavailableBindings = new Set<string>();
-  let voiceFailuresInRow = 0;
+  // What this execution learned about the voice provider.
+  const clipSession = newClipSession();
 
   // ── One step ──
   /** What a step commits; `null` for a scene skipped in parallel mode. */
@@ -768,7 +739,10 @@ async function executeClaimedRun(
                 owner,
                 {
                   outline: content.effectiveOutline || outlines[index]!,
-                  allOutlines: outlines,
+                  allOutlines: adminSkipped.size
+                    ? outlines.filter((_, i) => keptOutline(i))
+                    : outlines,
+                  ...(sortie ? { requireNarration: true } : {}),
                   // The route receives the content as JSON; so does this step.
                   content: content.content as SceneActionsInput['content'],
                   stageId: agents().stage.id,
@@ -806,6 +780,7 @@ async function executeClaimedRun(
    */
   const previousSpeechesFor = (index: number): string[] => {
     for (let before = index - 1; before >= 0; before -= 1) {
+      if (!keptOutline(before)) continue;
       if (before === 0) {
         const first = output<NarrationOutput>(sceneStepId(0, 'narration'));
         return first ? speechesOf(first.scene) : [];
@@ -842,6 +817,7 @@ async function executeClaimedRun(
           append([{ type: 'outline_item', data: { index: event.index, outline: event.data } }]);
           break;
         case 'retry':
+          attemptsByStep.set(stepId, (attemptsByStep.get(stepId) ?? 1) + 1);
           append([
             { type: 'outline_reset', data: {} },
             {
@@ -1037,17 +1013,6 @@ async function executeClaimedRun(
     const speechActions = scene.actions.filter(
       (action): action is SpeechAction => action.type === 'speech' && !!action.text,
     );
-    // The narrator as the browser's registry finds it: the built-in agents
-    // first, then the owner's custom agents, then the course's generated roster.
-    const teacher = pickNarratorAgent([
-      ...builtInAgents(),
-      ...(agents().agents.customAgents ?? []).map((agent) => rosterAgent(agent, false)),
-      ...(agents().agents.generatedAgentConfigs ?? []).map((agent) => rosterAgent(agent, true)),
-    ]);
-    const bound = teacher?.voiceConfig;
-    const { speed } = slotVoice(target, input.voice);
-    const stageId = agents().stage.id;
-    const { languageDirective } = outline();
     const allocated: string[] = [];
     // Clips left silent: the asset store refused them, or the voice is not the slot's.
     let unvoiced = 0;
@@ -1055,91 +1020,34 @@ async function executeClaimedRun(
     let fallbackVoiced = 0;
     // Lines a retry cannot voice: refused by the account, the store, or the voice choice.
     const refused = new Set<string>();
-    const fence = (tx: Queryable) => fenceGenerationRunWriteIn(tx, lease);
+    const voice = clipNarrator({
+      services,
+      ownerId: owner,
+      target,
+      teacher: runNarrator(agents().agents),
+      preference: input.voice,
+      stageId: agents().stage.id,
+      languageDirective: outline().languageDirective,
+      fence: (tx: Queryable) => fenceGenerationRunWriteIn(tx, lease),
+      retry: retryOptions(stepId, sceneIndex, 400),
+      label: stepId,
+      signal,
+      log,
+      session: clipSession,
+      guarded: sortie,
+    });
 
-    const narrate = async (
-      action: SpeechAction,
-      override?: ResolvedVoice,
-      hops = 0,
-    ): Promise<NarratedClip | null> => {
-      const chosen = clipVoice({
-        target,
-        preference: input.voice,
-        bound,
-        unavailable: unavailableBindings,
-        override,
-      });
-      // A voice of a provider the slot does not name stays unvoiced.
-      if (!chosen) {
-        refused.add(action.id);
-        return null;
+    const narrate = async (action: SpeechAction): Promise<NarratedClip | null> => {
+      const stopped = clipSession.refusal !== null;
+      const outcome = await voice(action, `tts_s${scene.order}_${action.id}`);
+      if ('clip' in outcome) return outcome.clip;
+      // Keep generating: leave the line silent. Playback uses browser TTS
+      // or reading-time pacing when there is no server clip.
+      if (outcome.failure.refused) refused.add(action.id);
+      if (!stopped) {
+        log.warn(`run ${run.id}: leaving speech ${action.id} unvoiced: ${outcome.failure.reason}`);
       }
-      const { voice, globalVoice } = chosen;
-      const providerOptions = await resolveServerAgentVoiceOptions(teacher, {
-        providerId: voice.providerId,
-        providerConfig: clipProviderConfig(target, voice),
-        voiceId: voice.voiceId,
-        language: languageDirective,
-      });
-      try {
-        const clip = await withRouteRetry(
-          () =>
-            withDeadline(stepId, STEP_DEADLINES_MS.narrationClip, signal, (callSignal) =>
-              services.narrateClip(
-                owner,
-                {
-                  target,
-                  stageId,
-                  text: action.text,
-                  audioId: `tts_s${scene.order}_${action.id}`,
-                  voice: voice.voiceId,
-                  speed,
-                  ...(providerOptions ? { providerOptions } : {}),
-                  fence,
-                },
-                { log, signal: callSignal },
-              ),
-            ),
-          {
-            ...retryOptions(stepId, sceneIndex, 400),
-            ...(voiceFailuresInRow >= VOICE_DOWN_AFTER_LINES ? { maxRetries: 0 } : {}),
-            // Billing/auth refusals will not recover on retry — skip the sleep.
-            rethrow: (error) => isPermanentTtsFailure(error),
-          },
-        );
-        if (clip) voiceFailuresInRow = 0;
-        else refused.add(action.id);
-        return clip;
-      } catch (error) {
-        if (isAbortError(error) || signal.aborted) throw error;
-        // The bound voice's clone is gone: one retry with a different voice.
-        if (
-          errorCode(error) === 'QWEN_VC_VOICE_NOT_FOUND' &&
-          bound &&
-          hops < 1 &&
-          voiceBindingKey(voice) === voiceBindingKey(bound)
-        ) {
-          unavailableBindings.add(voiceBindingKey(bound));
-          const retryVoice = clipVoiceAfterMissingClone({
-            target,
-            bound,
-            globalVoice,
-            failed: voice,
-            usedFallbackVoice: !!override,
-          });
-          if (retryVoice) return narrate(action, retryVoice, hops + 1);
-        }
-        // Keep generating: leave the line silent. Playback uses browser TTS
-        // or reading-time pacing when there is no server clip.
-        if (isPermanentTtsFailure(error)) refused.add(action.id);
-        else voiceFailuresInRow += 1;
-        log.warn(
-          `run ${run.id}: leaving speech ${action.id} unvoiced after TTS failure: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        return null;
-      }
+      return null;
     };
     // Lines the first pass left silent, voiced again one at a time after it,
     // except those the account refused outright (billing, auth, voice).
@@ -1159,11 +1067,14 @@ async function executeClaimedRun(
     // the lines an outage or another process on the same account left silent.
     const retrySilent = async () => {
       for (const action of silent.splice(0)) {
-        if (refused.has(action.id)) {
+        if (refused.has(action.id) || clipSession.refusal) {
           unvoiced += 1;
           continue;
         }
-        await services.sleep(SILENT_CLIP_RETRY_DELAY_MS, signal);
+        await services.sleep(
+          Math.max(SILENT_CLIP_RETRY_DELAY_MS, clipSession.retryAfterMs),
+          signal,
+        );
         const clip = await narrate(action);
         if (clip) keepClip(action, clip);
         else unvoiced += 1;
@@ -1270,6 +1181,9 @@ async function executeClaimedRun(
           [...steps.keys()].filter((id) => id !== stepId && id.endsWith(':narration')).length + 1,
         ...(sceneIndex === 0 ? { stageId: stage.id } : {}),
         ...(unvoiced > 0 ? { narrationUnvoiced: unvoiced } : {}),
+        ...(clipSession.refusal && run.input.voiceRefusal !== clipSession.refusal.slice(0, 500)
+          ? { voiceRefusal: clipSession.refusal }
+          : {}),
       },
       events: [
         { type: 'step_completed', data: { step: stepId } },
@@ -1319,7 +1233,16 @@ async function executeClaimedRun(
     writeChain = next.catch(() => undefined);
     return next;
   };
-  const mediaItems = (): RunMediaItem[] => (run.outline ? mediaItemsOf(run.outline.outlines) : []);
+  const mediaItems = (): RunMediaItem[] => {
+    if (!run.outline) return [];
+    const { outlines } = run.outline;
+    if (!adminSkipped.size) return mediaItemsOf(outlines);
+    return mediaItemsOf(
+      outlines.map((item, index) =>
+        keptOutline(index) ? item : { ...item, mediaGenerations: [] },
+      ),
+    );
+  };
   const mediaCheckpoint = (elementId: string) =>
     steps.get(mediaStepId(elementId)) as GenerationRunMediaCheckpoint | undefined;
   const courseExists = () => steps.has(sceneStepId(0, 'narration'));
@@ -1766,7 +1689,12 @@ async function executeClaimedRun(
       patch: {
         state: 'paused',
         step: stepId,
-        error: { step: stepId, message: recordedMessage, ...code },
+        error: {
+          step: stepId,
+          message: recordedMessage,
+          ...code,
+          attempts: attemptsByStep.get(stepId) ?? 1,
+        },
         releaseLease: true,
       },
       events: [
@@ -1789,7 +1717,7 @@ async function executeClaimedRun(
     flashcardDeck ??= buildClassroomFlashcardDeck(
       outline().outlines.flatMap((_, index) => {
         const result = output<NarrationOutput>(sceneStepId(index, 'narration'));
-        return result ? [result.scene] : [];
+        return result && keptOutline(index) ? [result.scene] : [];
       }),
       signal,
       owner,
@@ -1801,6 +1729,7 @@ async function executeClaimedRun(
       lease,
       stageId,
       flashcardDeck: deck,
+      removedOutlineIds: [...adminSkipped].map((index) => outline().outlines[index]!.id),
       commit: async (tx) => {
         // A Retry that queued media since the pass settled is generated first.
         if (await hasMediaWorkIn(tx, run.id)) throw new MediaWorkPendingError();
@@ -1874,6 +1803,17 @@ async function executeClaimedRun(
   if (run.state === 'paused' || run.state === 'completed') {
     const outcome = await executeMediaOnly();
     if (outcome !== 'resume') return outcome;
+    // A resume that changed the input runs again from that input.
+    const changed =
+      run.input.llmModel !== input.llmModel ||
+      (run.input.skippedScenes?.length ?? 0) !== (input.skippedScenes?.length ?? 0);
+    if (changed) {
+      const resumed = { ...claim, run };
+      const llmModel = run.input.llmModel?.trim();
+      if (!llmModel) return executeClaimedRun(resumed, options);
+      const { withGenerationLlmOverride } = await import('./llm-override');
+      return withGenerationLlmOverride(llmModel, () => executeClaimedRun(resumed, options));
+    }
   }
 
   try {
@@ -1921,6 +1861,9 @@ async function executeClaimedRun(
         return 'completed';
       }
       const { step, state } = advance;
+      if (!(step.kind === 'content' && ahead.prewarm?.has(step.sceneIndex))) {
+        attemptsByStep.delete(step.id);
+      }
       // The scenes after the first are generated ahead once the course
       // exists, as the classroom does when it takes over from the preview.
       if (!ahead.prewarm && step.kind === 'content' && step.sceneIndex >= 1) {

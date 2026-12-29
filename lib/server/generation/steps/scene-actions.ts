@@ -9,6 +9,7 @@ import { prepareVisionImages } from '../vision-images';
 import { callLLM } from '@/lib/ai/llm';
 import {
   generateSceneActions as generateActions,
+  isAbortError,
   buildCompleteScene,
   buildVisionUserContent,
   type SceneGenerationContext,
@@ -27,6 +28,8 @@ import type { PBLContent } from '@/lib/types/stage';
 import { normalizeLegacyPBLContent } from '@/lib/pbl/legacy/read';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
 import { DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
+import { narratedLines } from '@/lib/ground-school/narration-audit';
+import { validateAppScene } from '@/lib/document-store/validators';
 import { withoutQuestionIdsInOutline, withoutQuestionTalk } from '@/lib/ground-school/question-ids';
 
 import { StepRefusal, type StepContext, type StepLanguageModel } from './context';
@@ -48,9 +51,24 @@ export interface SceneActionsInput {
   previousSpeeches?: string[];
   userProfile?: string;
   languageDirective?: string;
+  /**
+   * Sortie classrooms: when a slide comes back without speech, ask once more
+   * for narration before settling for the first answer.
+   */
+  requireNarration?: boolean;
   /** The scene-actions stage's model. */
   model: StepLanguageModel;
 }
+
+const NARRATION_CORRECTION = `# Narration required
+
+Your previous answer for this slide had no spoken narration. Every slide must be
+narrated: include at least one speech action whose text explains this slide aloud.`;
+
+/** The narration retry's own budget, so a slow retry still leaves the first answer. */
+const NARRATION_RETRY_BUDGET_MS = 60_000;
+/** The whole step's time with the retry, short of the run's 180-second step deadline. */
+const NARRATION_STEP_BUDGET_MS = 165_000;
 
 export type SceneActionsRefusal = 'assembly-failed';
 
@@ -80,21 +98,24 @@ export async function generateSceneActions(
   const hasVision = !!modelInfo?.capabilities?.vision;
 
   // AI call function (actions typically don't use vision, but kept for consistency)
+  let override: { instruction: string; signal: AbortSignal } | undefined;
   const aiCall = async (
     systemPrompt: string,
     userPrompt: string,
     images?: Array<{ id: string; src: string }>,
   ): Promise<string> => {
-    const system = withGenerationSystemPrompt(systemPrompt, {
+    const base = withGenerationSystemPrompt(systemPrompt, {
       questionBankTopics: DEFAULT_SORTIE_TOPICS,
     });
+    const system = override ? `${base}\n\n${override.instruction}` : base;
+    const abortSignal = override?.signal ?? ctx.signal;
     if (images?.length && hasVision) {
       const safeImages = await prepareVisionImages(images, log);
       const result = await callLLM(
         {
           model: languageModel,
           // A run cancels the call when it loses its lease or its course.
-          abortSignal: ctx.signal,
+          abortSignal,
           system,
           messages: [
             {
@@ -115,7 +136,7 @@ export async function generateSceneActions(
     const result = await callLLM(
       {
         model: languageModel,
-        abortSignal: ctx.signal,
+        abortSignal,
         system,
         prompt: userPrompt,
         maxOutputTokens: modelInfo?.outputWindow,
@@ -163,28 +184,61 @@ export async function generateSceneActions(
     | GeneratedInteractiveContent
     | GeneratedPBLContent;
 
-  const written = await generateActions(
-    withoutQuestionIdsInOutline(outline),
-    generationContent,
-    aiCall,
-    {
+  const spokenOutline = withoutQuestionIdsInOutline(outline);
+  const writeActions = async () => {
+    const written = await generateActions(spokenOutline, generationContent, aiCall, {
       ctx: generationCtx,
       agents,
       userProfile,
       languageDirective,
-    },
-  );
-  // A line that was only about a question-bank item goes with it.
-  const actions = written.flatMap((action): typeof written => {
-    if (action.type !== 'speech') return [action];
-    const text = withoutQuestionTalk(action.text);
-    return text ? [{ ...action, text }] : [];
-  });
+    });
+    // A line that was only about a question-bank item goes with it.
+    return written.flatMap((action): typeof written => {
+      if (action.type !== 'speech') return [action];
+      const text = withoutQuestionTalk(action.text);
+      return text ? [{ ...action, text }] : [];
+    });
+  };
+  const startedAt = Date.now();
+  const actions = await writeActions();
 
   log.info(`Generated ${actions.length} actions for: "${outline.title}"`);
 
   // ── Build complete scene ──
-  const scene = buildCompleteScene(outline, generationContent, actions, stageId);
+  let scene = buildCompleteScene(outline, generationContent, actions, stageId);
+
+  const retryMs = Math.min(
+    NARRATION_RETRY_BUDGET_MS,
+    NARRATION_STEP_BUDGET_MS - (Date.now() - startedAt),
+  );
+  if (
+    scene &&
+    input.requireNarration &&
+    retryMs > 0 &&
+    outline.type === 'slide' &&
+    !narratedLines(scene).length
+  ) {
+    log.warn(`Slide "${outline.title}" has no narration; retrying once`);
+    const budget = AbortSignal.timeout(retryMs);
+    override = {
+      instruction: NARRATION_CORRECTION,
+      signal: ctx.signal ? AbortSignal.any([ctx.signal, budget]) : budget,
+    };
+    try {
+      const retried = await writeActions();
+      const repaired = buildCompleteScene(outline, generationContent, retried, stageId, {
+        sceneId: scene.id,
+      });
+      if (repaired && narratedLines(repaired).length && validateAppScene(repaired).valid) {
+        scene = repaired;
+      } else {
+        log.warn(`Slide "${outline.title}" still has no narration after the retry`);
+      }
+    } catch (error) {
+      if (ctx.signal?.aborted || (isAbortError(error) && !budget.aborted)) throw error;
+      log.warn(`Narration retry for "${outline.title}" failed; keeping the first answer`, error);
+    }
+  }
 
   if (!scene) {
     log.error(`Failed to build scene: "${outline.title}"`);

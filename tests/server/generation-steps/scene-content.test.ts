@@ -3,7 +3,9 @@ import { buildSortieRequirement } from '@/lib/ground-school/sortie-briefing';
 import sharp from 'sharp';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SORTIE_REQUIREMENT } from '@/lib/ground-school/sortie-briefing';
 import { StepRefusal } from '@/lib/server/generation/steps/context';
+import { SceneContentRejection } from '@/lib/server/generation/steps/scene-content-rejection';
 import {
   generateSceneContent,
   type SceneContentInput,
@@ -86,6 +88,35 @@ describe('scene content step', () => {
       model: visionModel,
     };
   }
+
+  it('reports why an interactive sortie activity was rejected and feeds it to the retry', async () => {
+    const activity: SceneContentInput = {
+      outline: { ...outline, type: 'interactive', widgetType: 'simulation', suggestedImageIds: [] },
+      requirements: { requirement: SORTIE_REQUIREMENT },
+      model: fakeModel(),
+    };
+    const ctx = { log: testLogger(), resolveVisionImages: mocks.resolveVisionImagesStub };
+    mocks.callLLM.mockResolvedValue({ text: '' });
+    mocks.generateSceneContent.mockImplementation(async (_o, aiCall, options) => {
+      await aiCall('System', 'User');
+      options.logger.error('Could not extract HTML from response');
+      options.logger.error('Response preview:', 'xxx');
+      options.logger.error('Generated game widget has invalid markup');
+      return null;
+    });
+    const error = await generateSceneContent(activity, ctx).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SceneContentRejection);
+    expect((error as SceneContentRejection).rejection).toBe(
+      'Generated game widget has invalid markup',
+    );
+    await generateSceneContent(
+      { ...activity, previousRejection: (error as SceneContentRejection).rejection },
+      ctx,
+    ).catch(() => undefined);
+    expect(mocks.callLLM.mock.calls.at(-1)![0].system).toContain(
+      'rejected: Generated game widget has invalid markup',
+    );
+  });
 
   it("attaches the outline's images as resolved, dropping one that does not resolve", async () => {
     const resolveVisionImages = vi.fn(mocks.resolveVisionImagesStub);

@@ -38,6 +38,8 @@ import {
   summarizeCandidateActivity,
   type CandidateActivityLine,
 } from '@/lib/ground-school/candidate-progress';
+import type { FailedScene } from '@/lib/ground-school/candidate-issues';
+import { isSkippableScene, sceneIndexOfStep } from '@/lib/ground-school/skippable-scene';
 import { resolveSortieRequirement } from '@/lib/server/prompt-settings';
 import { createLogger } from '@/lib/logger';
 import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-scoped-documents';
@@ -61,7 +63,7 @@ export type { CurriculumSlot, CandidateActivityLine };
 
 export class CurriculumResumeError extends Error {
   constructor(
-    readonly code: 'not_found' | 'not_paused' | 'active_run_limit' | 'conflict',
+    readonly code: 'not_found' | 'not_paused' | 'active_run_limit' | 'conflict' | 'invalid_request',
     message: string,
   ) {
     super(message);
@@ -91,6 +93,14 @@ export interface CurriculumCandidateView {
   errorMessage: string | null;
   /** Step id the run paused on (from `run.error.step`), when known. */
   errorStep: string | null;
+  /** The failure's error code (e.g. `GENERATION_FAILED`, `PROVIDER_QUOTA_EXHAUSTED`). */
+  errorCode: string | null;
+  /** The scene the run failed at, when it failed on one. */
+  failedScene: FailedScene | null;
+  /** How many times the failed step was tried. */
+  attempts: number | null;
+  /** The `provider:model` this run generates with, when it names one. */
+  model: string | null;
   /** Last time the generation run row advanced (ISO), when known. */
   runUpdatedAt: string | null;
   /** Recent step/retry/failure lines from the run event log. */
@@ -170,6 +180,10 @@ async function syncCandidateFromRun(
       outlineTitle: null,
       errorMessage: null,
       errorStep: null,
+      errorCode: null,
+      failedScene: null,
+      attempts: null,
+      model: null,
       runUpdatedAt: null,
       activity: [],
     };
@@ -195,6 +209,13 @@ async function syncCandidateFromRun(
   }
 
   const activity = run ? await loadCandidateActivity(run.id, run.seq, status) : [];
+  const errorStep = run?.error?.step?.trim()
+    ? run.error.step.trim()
+    : status === 'failed' && run?.step?.trim()
+      ? run.step.trim()
+      : null;
+  const failedIndex = status === 'failed' ? sceneIndexOfStep(errorStep) : null;
+  const failedOutline = failedIndex === null ? undefined : run?.outline?.outlines?.[failedIndex];
 
   return {
     id: candidate.id,
@@ -212,11 +233,14 @@ async function syncCandidateFromRun(
     scenesTotal: run?.progress.scenesTotal ?? null,
     outlineTitle: run?.outline?.courseTitle ?? run?.outline?.outlines?.[0]?.title ?? null,
     errorMessage: run?.error?.message?.trim() ? run.error.message.trim() : null,
-    errorStep: run?.error?.step?.trim()
-      ? run.error.step.trim()
-      : status === 'failed' && run?.step?.trim()
-        ? run.step.trim()
+    errorStep,
+    errorCode: run?.error?.errorCode ?? null,
+    failedScene:
+      failedOutline && failedIndex !== null
+        ? { index: failedIndex, title: failedOutline.title, type: failedOutline.type }
         : null,
+    attempts: run?.error?.attempts ?? (run?.error ? 1 : null),
+    model: run?.input?.llmModel ?? null,
     runUpdatedAt: run?.updatedAt ?? null,
     activity,
   };
@@ -398,6 +422,10 @@ export async function deleteCurriculumCandidate(input: {
  */
 export async function resumeCurriculumCandidate(input: {
   candidateId: string;
+  /** Another authorized `provider:model` for the rest of the run. */
+  model?: string;
+  /** The failed scene to leave out of the course. */
+  skipScene?: number;
 }): Promise<CurriculumCandidateView> {
   const existing = await getCurriculumCandidate(input.candidateId);
   if (!existing || existing.slot !== CURRICULUM_SLOT_RSAF_COMMANDS) {
@@ -414,11 +442,40 @@ export async function resumeCurriculumCandidate(input: {
     );
   }
 
+  let llmModel: string | undefined;
+  if (input.model !== undefined) {
+    try {
+      llmModel = resolveCurriculumLlmModel(input.model.trim());
+    } catch (error) {
+      if ((error as { name?: string })?.name !== 'CurriculumModelRefusal') throw error;
+      throw new CurriculumResumeError('invalid_request', (error as Error).message);
+    }
+  }
+  if (input.skipScene !== undefined) {
+    const scene = synced.failedScene;
+    if (!scene || scene.index !== input.skipScene) {
+      throw new CurriculumResumeError(
+        'invalid_request',
+        'Only the scene this run failed at can be skipped',
+      );
+    }
+    if (!isSkippableScene(scene.index, scene.type)) {
+      throw new CurriculumResumeError(
+        'invalid_request',
+        'Only a later slide or an interactive activity can be skipped',
+      );
+    }
+  }
+
   try {
     const result = await retryGenerationRun(
       existing.runId,
       existing.createdBy,
-      { commandId: `curriculum-resume-${existing.id}-${randomUUID()}` },
+      {
+        commandId: `curriculum-resume-${existing.id}-${randomUUID()}`,
+        ...(llmModel ? { llmModel } : {}),
+        ...(input.skipScene !== undefined ? { skipScene: input.skipScene } : {}),
+      },
       { maxActiveRunsPerOwner: generationRunConfig().maxActiveRunsPerOwner },
     );
     if (!result) {

@@ -22,6 +22,7 @@ import type { Queryable } from '@openmaic/storage/document/pg';
 import { encodeJson } from '@openmaic/storage/pg-json';
 import type { ConnectableQueryable } from '@openmaic/storage/server/reference';
 
+import { isSkippableScene, sceneIndexOfStep } from '@/lib/ground-school/skippable-scene';
 import { ensureGenerationRunSchema } from '@/lib/persistence/generation-runs';
 import { startOwnerMaterialExtractions } from '@/lib/persistence/owner-materials';
 import { withSchemaBootstrapLock } from '@/lib/persistence/schema-bootstrap-lock';
@@ -37,7 +38,9 @@ import {
   FINAL_RUN_MEDIA_FAILURE_CODES,
   isRetryableRunMedia,
   MEDIA_STEP_PREFIX,
+  mediaItemsOf,
   mediaStepId,
+  sceneStepId,
   stateForRetry,
 } from './plan';
 import {
@@ -233,6 +236,8 @@ export interface RunPatch {
   error?: GenerationRunFailure | null;
   /** Speech clips this commit's scene left silent: added to the run's count. */
   narrationUnvoiced?: number;
+  /** Why voice recording stopped; kept on the run input, which outlives compaction. */
+  voiceRefusal?: string;
   /** Release the lease with this commit (the run waits, pauses or ends). */
   releaseLease?: boolean;
   /**
@@ -490,6 +495,10 @@ async function applyPatch(
   if (patch.narrationUnvoiced) {
     params.push(patch.narrationUnvoiced);
     sets.push(`narration_unvoiced = narration_unvoiced + $${params.length}`);
+  }
+  if (patch.voiceRefusal) {
+    params.push(JSON.stringify(patch.voiceRefusal.slice(0, 500)));
+    sets.push(`input = jsonb_set(input, '{voiceRefusal}', $${params.length}::jsonb)`);
   }
   if (patch.error !== undefined) {
     set('error', patch.error === null ? null : encodeJson(patch.error, 'error'), '::jsonb');
@@ -1546,7 +1555,14 @@ export async function confirmDueGenerationRunOutlines(limit = 10): Promise<numbe
 export async function retryGenerationRun(
   runId: string,
   ownerId: string,
-  command: { commandId: string; media?: { elementId: string } },
+  command: {
+    commandId: string;
+    media?: { elementId: string };
+    /** Server-side only: use this `provider:model` for the rest of the run. */
+    llmModel?: string;
+    /** Server-side only: leave out the scene the run failed at. */
+    skipScene?: number;
+  },
   /**
    * A step Retry makes a paused run active again: it counts toward the limit
    * from then on. A media Retry does not change the run's state.
@@ -1575,6 +1591,53 @@ export async function retryGenerationRun(
       }
       // The run is retryable: whether the owner may run one more decides.
       if (refusal) throw refusal;
+      if (command.llmModel !== undefined || command.skipScene !== undefined) {
+        const input: GenerationRunInput = { ...run.input };
+        if (command.llmModel !== undefined) input.llmModel = command.llmModel;
+        if (command.skipScene !== undefined) {
+          const index = command.skipScene;
+          const outline = run.outline?.outlines[index];
+          if (
+            !outline ||
+            sceneIndexOfStep(run.step) !== index ||
+            !isSkippableScene(index, outline.type)
+          ) {
+            throw new RunCommandConflictError('state', 'This scene cannot be skipped');
+          }
+          const stored = await tx.query(
+            'SELECT 1 FROM generation_run_steps WHERE run_id = $1 AND step_id = $2',
+            [runId, sceneStepId(index, 'narration')],
+          );
+          if (stored.rows.length) {
+            throw new RunCommandConflictError('state', 'This scene is already in the course');
+          }
+          input.skippedScenes = [
+            ...(input.skippedScenes ?? []).filter((scene) => scene.index !== index),
+            { index, outlineId: outline.id, title: outline.title, type: outline.type },
+          ];
+          // Media queued for the skipped scene must not hold completion up.
+          const skipped = new Set(input.skippedScenes.map((scene) => scene.index));
+          const outlines = run.outline!.outlines;
+          const kept = new Set(
+            mediaItemsOf(outlines.filter((_, i) => !skipped.has(i))).map(
+              (item) => item.request.elementId,
+            ),
+          );
+          const media = (outline.mediaGenerations ?? [])
+            .filter((request) => !kept.has(request.elementId))
+            .map((request) => mediaStepId(request.elementId));
+          if (media.length) {
+            await tx.query(
+              'DELETE FROM generation_run_steps WHERE run_id = $1 AND step_id = ANY($2::text[])',
+              [runId, media],
+            );
+          }
+        }
+        await tx.query('UPDATE generation_runs SET input = $2::jsonb WHERE id = $1', [
+          runId,
+          encodeJson(input, 'input'),
+        ]);
+      }
       // A run paused at its materials failed with an extraction's error:
       // Retry extracts the failed ones again.
       if (run.step === 'material-analysis') {

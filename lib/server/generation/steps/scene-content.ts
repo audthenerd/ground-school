@@ -53,6 +53,7 @@ import {
   type StepLanguageModel,
   type VisionPromptImage,
 } from './context';
+import { SceneContentRejection } from './scene-content-rejection';
 
 /**
  * Aggregate budget for the WHOLE resolve-with-refill phase, reused from the
@@ -81,6 +82,8 @@ export interface SceneContentInput {
   requirements?: UserRequirements;
   /** The learner's locale, when known. */
   targetLanguage?: string;
+  /** Why the previous attempt at this scene was rejected, for an informed retry. */
+  previousRejection?: string;
   /** The model of the outline type's scene-content stage. */
   model: StepLanguageModel;
 }
@@ -116,6 +119,12 @@ export async function generateSceneContent(
 
   /** Appended to the prompt of a sortie's lecture slides; a retry adds what was wrong. */
   let layoutRules = '';
+  const informedRetry =
+    outline.type === 'interactive' && isSortieRequirement(requirements?.requirement?.trim() ?? '');
+  const correction =
+    informedRetry && input.previousRejection
+      ? `\n\n# Previous attempt was rejected\n\nYour previous answer for this activity was rejected: ${input.previousRejection}\nFix that problem in this answer.`
+      : '';
 
   // Images are resolved and prepared before the generator builds its prompt,
   // so its placeholders and attachments describe the same set. The
@@ -130,7 +139,9 @@ export async function generateSceneContent(
     const system =
       withGenerationSystemPrompt(systemPrompt, {
         questionBankTopics: DEFAULT_SORTIE_TOPICS,
-      }) + layoutRules;
+      }) +
+      layoutRules +
+      correction;
     if (images?.length && hasVision) {
       const resolvedImages = await ctx.resolveVisionImages(images);
       const result = await callLLM(
@@ -433,9 +444,18 @@ export async function generateSceneContent(
       (!effectiveOutline.suggestedImageIds?.length && !effectiveOutline.mediaGenerations?.length));
   if (lectureSlide && sortie) layoutRules = `\n\n---\n\n${LECTURE_SLIDE_RULES}`;
 
+  // The generator logs why it rejected an answer, the most specific last.
+  let rejection: string | undefined;
   const options: Parameters<typeof generateContent>[2] = {
     // Why a scene's content was rejected belongs in the server log.
-    logger: { ...noopGenerationLogger, warn: log.warn, error: log.error },
+    logger: {
+      ...noopGenerationLogger,
+      warn: log.warn,
+      error: (message: string, ...meta: unknown[]) => {
+        if (message !== 'Response preview:') rejection = message;
+        log.error(message, ...meta);
+      },
+    },
     assignedImages,
     imageMapping: visionImageMapping,
     visionEnabled: hasVision,
@@ -490,6 +510,9 @@ export async function generateSceneContent(
   if (!content) {
     log.error(`Failed to generate content for: "${effectiveOutline.title}"`);
 
+    if (informedRetry && rejection) {
+      throw new SceneContentRejection(effectiveOutline.title, rejection);
+    }
     throw new StepRefusal<SceneContentRefusal>(
       'generation-failed',
       `Failed to generate content: ${effectiveOutline.title}`,
