@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { DEFAULT_TTS_VOICES, TTS_PROVIDERS } from '@/lib/audio/constants';
 import { generateTTS } from '@/lib/audio/tts-providers';
 
 const mockFetch = vi.hoisted(() => vi.fn() as Mock);
@@ -40,7 +41,27 @@ describe('Azure TTS SSML locale', () => {
     expect(ssml).not.toContain("xml:lang='zh-CN'");
   });
 
-  it('keeps zh-CN for the default Chinese voice', async () => {
+  it('speaks Singapore English by default', async () => {
+    const voice = DEFAULT_TTS_VOICES['azure-tts'];
+    expect(TTS_PROVIDERS['azure-tts'].voices.find(({ id }) => id === voice)?.language).toBe(
+      'en-SG',
+    );
+    await generateTTS(
+      {
+        providerId: 'azure-tts',
+        apiKey: 'azure-key',
+        baseUrl: 'https://southeastasia.tts.speech.microsoft.com',
+        voice,
+      },
+      'Hello',
+    );
+
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe('https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1');
+    expect(init.body).toContain(`<voice xml:lang='en-SG' name='${voice}'>`);
+  });
+
+  it('keeps zh-CN for a Chinese voice', async () => {
     await generateTTS(
       {
         providerId: 'azure-tts',

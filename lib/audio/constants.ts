@@ -286,6 +286,18 @@ export const TTS_PROVIDERS: Record<BuiltInTTSProviderId, TTSProviderConfig> = {
     defaultModelId: '',
     voices: [
       {
+        id: 'en-SG-LunaNeural',
+        name: 'Luna (Singapore)',
+        language: 'en-SG',
+        gender: 'female',
+      },
+      {
+        id: 'en-SG-WayneNeural',
+        name: 'Wayne (Singapore)',
+        language: 'en-SG',
+        gender: 'male',
+      },
+      {
         id: 'zh-CN-XiaoxiaoNeural',
         name: '晓晓 (女)',
         language: 'zh-CN',
@@ -1600,7 +1612,7 @@ export const ASR_PROVIDERS: Record<BuiltInASRProviderId, ASRProviderConfig> = {
  */
 export const DEFAULT_TTS_VOICES: Record<BuiltInTTSProviderId, string> = {
   'openai-tts': 'alloy',
-  'azure-tts': 'zh-CN-XiaoxiaoNeural',
+  'azure-tts': 'en-SG-LunaNeural',
   'glm-tts': 'tongtong',
   'qwen-tts': 'Cherry',
   'voxcpm-tts': VOXCPM_AUTO_VOICE_ID,
