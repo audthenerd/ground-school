@@ -260,6 +260,51 @@ allowUserKeys: false
     expect((await runtime.lookupSlot('tts', null)).status).toBe('unassigned');
   });
 
+  it('connects the speech service with its voices and uses it for narration', async () => {
+    vi.stubEnv('SPEECH_SERVICE_URL', 'http://127.0.0.1:13305/');
+    await adminChange({ kind: 'import' });
+    await adminChange({ kind: 'remove-provider', id: 'kokoro' });
+    expect((await adminChange({ kind: 'speech-service' })).status).toBe(200);
+    const runtime = await import('@/lib/server/model-config/runtime');
+    const tts = await runtime.lookupSlot('tts', null);
+    expect(tts).toMatchObject({ providerId: 'kokoro', baseUrl: 'http://127.0.0.1:13305/v1' });
+    expect('voices' in tts && tts.voices?.map(({ id }) => id)).toEqual(['bf_emma', 'bm_george']);
+  });
+
+  it('leaves the chosen voice service alone when connecting the speech service', async () => {
+    vi.stubEnv('SPEECH_SERVICE_URL', 'http://127.0.0.1:13305');
+    await adminChange({ kind: 'import' });
+    await adminChange({ kind: 'remove-provider', id: 'kokoro' });
+    await adminChange({ kind: 'slot', slot: 'tts', assignment: null });
+    expect((await adminChange({ kind: 'speech-service' })).status).toBe(200);
+    const runtime = await import('@/lib/server/model-config/runtime');
+    expect((await runtime.lookupSlot('tts', null)).status).toBe('disabled');
+  });
+
+  it("takes Polly's key pair in two parts and stores it as the one key Polly signs with", async () => {
+    await adminChange({ kind: 'import' });
+    const polly = (extra: object) =>
+      adminChange({ kind: 'provider', id: 'polly', preset: 'polly-tts', ...extra });
+    const pair = { accessKeyId: 'test-key-id', accessKeySecret: 'test/key+secret' };
+    expect((await polly({ apiKey: 'test-key-id' })).status).toBe(400);
+    expect((await polly({ credentials: { accessKeyId: 'test-key-id' } })).status).toBe(400);
+    expect((await polly({ credentials: { ...pair, accessKeyId: 'a:b' } })).status).toBe(400);
+    const saved = await polly({ credentials: pair });
+    expect(saved.status).toBe(200);
+    expect(await saved.text()).not.toContain(pair.accessKeySecret);
+    const view = await adminView();
+    expect(view.presets.find(({ id }) => id === 'polly-tts')?.credentialFields).toEqual([
+      'accessKeyId',
+      'accessKeySecret',
+    ]);
+    await adminChange({ kind: 'slot', slot: 'tts', assignment: { model: 'polly' } });
+    const runtime = await import('@/lib/server/model-config/runtime');
+    expect(await runtime.lookupSlot('tts', null)).toMatchObject({
+      providerId: 'polly',
+      apiKey: 'test-key-id:test/key+secret',
+    });
+  });
+
   it('fails model calls when the stored configuration cannot be read', async () => {
     const runtime = await import('@/lib/server/model-config/runtime');
     runtime.setStoredDeploymentSourceForTests({

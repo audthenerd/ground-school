@@ -68,8 +68,15 @@ export class SharedConfigError extends Error {
 
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CREDENTIAL_FIELDS = ['accessKeyId', 'accessKeySecret'];
+/** Presets whose key pair is stored as one `accessKeyId:accessKeySecret` key. */
+const JOINED_KEY_PAIR_PRESETS = new Set(['polly-tts']);
 const SPEECH_SERVICE_ID = 'kokoro';
 const SPEECH_SERVICE_PRESET = 'lemonade-tts';
+/** The voices `speech-service/` has; the first one narrates. */
+const SPEECH_SERVICE_VOICES: NonNullable<Provider['voices']> = [
+  { id: 'bf_emma', name: 'Emma', language: 'en-GB', gender: 'female' },
+  { id: 'bm_george', name: 'George', language: 'en-GB', gender: 'male' },
+];
 
 export const managedKeySchema = z
   .string()
@@ -182,6 +189,10 @@ export function isSharedPreset(preset: ProviderPreset | undefined): preset is Pr
   });
 }
 
+function takesKeyPair(preset: ProviderPreset): boolean {
+  return preset.requiresCredentials === true || JOINED_KEY_PAIR_PRESETS.has(preset.id);
+}
+
 function requiresKey(preset: ProviderPreset): boolean {
   if (preset.apiKeyOptional) return false;
   return capabilitiesOf(preset).some(([capability, target]) =>
@@ -213,7 +224,7 @@ function presetView(preset: ProviderPreset): ManagedPresetView {
     requiresKey: requiresKey(preset),
     requiresBaseUrl: preset.requiresBaseUrl === true || regionalEndpoint !== undefined,
     customEndpoint: allowsCustomEndpoint(preset) || regionalEndpoint !== undefined,
-    ...(preset.requiresCredentials ? { credentialFields: CREDENTIAL_FIELDS } : {}),
+    ...(takesKeyPair(preset) ? { credentialFields: CREDENTIAL_FIELDS } : {}),
     ...(regionalEndpoint ? { regionalEndpoint } : {}),
     ...(options.length ? { options } : {}),
   };
@@ -554,17 +565,25 @@ export async function applySharedConfigChange(
       if (change.credentials) {
         const names = Object.keys(change.credentials);
         if (
-          !preset.requiresCredentials ||
+          !takesKeyPair(preset) ||
           names.length !== CREDENTIAL_FIELDS.length ||
           !CREDENTIAL_FIELDS.every((field) => Object.hasOwn(change.credentials!, field))
         ) {
           throw new SharedConfigError('Enter both parts of the key pair');
         }
-        credentials = change.credentials;
-        apiKey = undefined;
+        if (JOINED_KEY_PAIR_PRESETS.has(preset.id)) {
+          const { accessKeyId, accessKeySecret } = change.credentials;
+          if (accessKeyId.includes(':')) {
+            throw new SharedConfigError('The accessKeyId cannot contain a colon');
+          }
+          apiKey = `${accessKeyId}:${accessKeySecret}`;
+          credentials = undefined;
+        } else {
+          credentials = change.credentials;
+          apiKey = undefined;
+        }
       } else if (change.apiKey) {
-        if (preset.requiresCredentials)
-          throw new SharedConfigError('Enter both parts of the key pair');
+        if (takesKeyPair(preset)) throw new SharedConfigError('Enter both parts of the key pair');
         apiKey = change.apiKey;
         credentials = undefined;
       }
@@ -604,8 +623,14 @@ export async function applySharedConfigChange(
         throw new SharedConfigError(`A provider named ${SPEECH_SERVICE_ID} already exists`, 409);
       }
       target = SPEECH_SERVICE_ID;
-      providers[SPEECH_SERVICE_ID] = { preset: SPEECH_SERVICE_PRESET, baseUrl };
+      providers[SPEECH_SERVICE_ID] = {
+        preset: SPEECH_SERVICE_PRESET,
+        baseUrl,
+        voices: SPEECH_SERVICE_VOICES.map((voice) => ({ ...voice })),
+      };
       operatorProviders.push(SPEECH_SERVICE_ID);
+      // A slot an admin switched off (null) stays off.
+      if (slots.tts === undefined) slots.tts = SPEECH_SERVICE_ID;
       break;
     }
     case 'remove-provider': {
