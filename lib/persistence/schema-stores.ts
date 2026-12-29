@@ -33,6 +33,7 @@ import { OWNER_MERGE_MIGRATIONS } from './owner-merges';
 import { SESSION_MATERIAL_LINK_MIGRATIONS } from './session-material-links';
 import { STAGE_META_MIGRATIONS } from './stage-meta';
 import { WORKSPACE_MODEL_CONFIG_MIGRATIONS } from './workspace-model-config';
+import { DEPLOYMENT_MODEL_CONFIG_MIGRATIONS } from './deployment-model-config';
 
 export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   RUNTIME_PG_MIGRATIONS,
@@ -57,4 +58,5 @@ export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   CLASSROOM_EMAIL_NOTIFICATIONS_MIGRATIONS,
   QUIZ_PASS_SETTINGS_MIGRATIONS,
   PROMPT_SETTINGS_MIGRATIONS,
+  DEPLOYMENT_MODEL_CONFIG_MIGRATIONS,
 ];

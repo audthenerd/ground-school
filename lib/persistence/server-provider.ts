@@ -29,6 +29,7 @@ import { ensureOwnerMaterialSchema } from '@/lib/persistence/owner-materials';
 import { fenceOwnerWrite } from '@/lib/persistence/owner-merges';
 import { withSchemaBootstrapLock } from '@/lib/persistence/schema-bootstrap-lock';
 import { ensureWorkspaceModelConfigSchema } from '@/lib/persistence/workspace-model-config';
+import { ensureDeploymentModelConfigSchema } from '@/lib/persistence/deployment-model-config';
 import { ensureStageMetaSchema } from '@/lib/persistence/stage-meta';
 import { APP_RUNTIME_PAYLOAD_VALIDATORS } from '@/lib/runtime/payload-validators';
 import { ensureOwnerAgentSchema } from '@/lib/server/agents/store';
@@ -101,6 +102,7 @@ async function createServerPersistenceProvider(
       await ensureClassroomEmailNotificationsSchema(locked);
       await ensureQuizPassSettingsSchema(locked);
       await ensurePromptSettingsSchema(locked);
+      await ensureDeploymentModelConfigSchema(locked);
     });
     const withTransaction = nodePostgresTransaction(queryable);
     const byteStore = configuredLazyAssetByteStore(queryable);

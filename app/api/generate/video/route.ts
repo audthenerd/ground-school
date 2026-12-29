@@ -13,6 +13,7 @@
  * Body: { prompt, duration?, aspectRatio?, resolution? }
  * Response: { success: boolean, result?: VideoGenerationResult, error?: string }
  */
+import { generationRefusal } from '@/lib/server/identity/require-admin';
 import { modelAuthorizationResponse } from '@/lib/server/api-response';
 
 import { NextRequest } from 'next/server';
@@ -49,6 +50,8 @@ const REFUSAL_RESPONSES: Record<
 };
 
 export async function POST(request: NextRequest) {
+  const refused = await generationRefusal(request);
+  if (refused) return refused;
   try {
     const body = (await request.json()) as VideoGenerationOptions;
 

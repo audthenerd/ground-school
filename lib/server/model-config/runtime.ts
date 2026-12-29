@@ -10,13 +10,16 @@
  * translated from the legacy variables (see {@link requestMayChoose}).
  */
 import { ModelAuthorizationError } from './model-authorization';
+import { DEFAULT_PERSONAL_LLM_POLICY } from '@/lib/model-settings/managed';
+import { isManagedModelMode, personalProviderAllowed, type ManagedMode } from './managed-mode';
+import { setStoredDeploymentActive } from './stored-state';
 import { slotForStage, type SlotCapability, type SlotId } from '@/lib/config/model-slots';
 import { createLogger } from '@/lib/logger';
 import type { LlmStage } from '@/lib/server/model-routes';
 import type { OwnerAuthRequest } from '@/lib/server/identity/types';
 
 import { loadDeploymentLayer, type DeploymentLayer } from './deployment-layer';
-import type { ModelConfigFile } from './openmaic-yml';
+import { parseModelRef, type ModelConfigFile, type SlotAssignment } from './openmaic-yml';
 import {
   resolveModelReference,
   resolveSlot,
@@ -44,8 +47,26 @@ export function deploymentConfig(): DeploymentLayer {
   if (cached) return cached;
   const loaded = loadDeploymentLayer();
   for (const notice of loaded.notices) log.warn(notice);
-  globalState[STATE_KEY] = loaded;
-  return loaded;
+  const current = isManagedModelMode()
+    ? {
+        ...loaded,
+        layer: managedLayer(loaded.layer?.config ?? {}, {
+          policy: DEFAULT_PERSONAL_LLM_POLICY,
+          stored: false,
+          operatorProviders: [],
+        }),
+      }
+    : loaded;
+  globalState[STATE_KEY] = current;
+  return current;
+}
+
+function managedLayer(config: ModelConfigFile, managed: ManagedMode): ModelConfigLayer {
+  return {
+    source: 'deployment',
+    config,
+    managed,
+  };
 }
 
 /** Replace (or, with undefined, forget) the loaded deployment configuration. */
@@ -54,8 +75,126 @@ export function setDeploymentConfigForTests(config?: DeploymentLayer): void {
   else delete globalState[STATE_KEY];
 }
 
+/** The shared configuration could not be read from the database. */
+export class DeploymentConfigUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super('The shared model configuration could not be read. Try again shortly.', { cause });
+    this.name = 'DeploymentConfigUnavailableError';
+  }
+}
+
+export interface StoredDeploymentSource {
+  revision(): Promise<number | null>;
+  read(): Promise<{
+    config: ModelConfigFile;
+    policy: ManagedMode['policy'];
+    operatorProviders: string[];
+    revision: number;
+    unreadableSecrets: string[];
+  } | null>;
+}
+
+interface RefreshState {
+  checkedAt: number;
+  revision: number | null;
+  pending?: Promise<void>;
+  source?: StoredDeploymentSource;
+}
+
+const REFRESH_KEY = Symbol.for('ground-school.model-config.refresh');
+const refreshHost = globalThis as typeof globalThis & { [REFRESH_KEY]?: RefreshState };
+const REFRESH_INTERVAL_MS = 2_000;
+
+function refreshState(): RefreshState {
+  return (refreshHost[REFRESH_KEY] ??= { checkedAt: 0, revision: null });
+}
+
+async function databaseSource(): Promise<StoredDeploymentSource | undefined> {
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  if (!databaseUrl) return undefined;
+  const [{ getServerPersistenceProvider }, store] = await Promise.all([
+    import('@/lib/persistence/server-provider'),
+    import('@/lib/persistence/deployment-model-config'),
+  ]);
+  const { pool } = await getServerPersistenceProvider(databaseUrl);
+  return {
+    revision: () => store.readDeploymentModelConfigRevision(pool),
+    read: () => store.readDeploymentModelConfig(pool),
+  };
+}
+
+export function setStoredDeploymentSourceForTests(source?: StoredDeploymentSource): void {
+  refreshHost[REFRESH_KEY] = { checkedAt: 0, revision: null, source };
+  setStoredDeploymentActive(false);
+}
+
+async function loadStoredDeployment(state: RefreshState): Promise<void> {
+  try {
+    const source = state.source ?? (await databaseSource());
+    if (!source) return;
+    const revision = await source.revision();
+    if (revision === null) {
+      if (state.revision !== null) throw new Error('the stored configuration disappeared');
+      state.checkedAt = Date.now();
+      return;
+    }
+    if (revision !== state.revision || !globalState[STATE_KEY]?.layer?.managed?.stored) {
+      const stored = await source.read();
+      if (!stored) throw new Error('the stored configuration disappeared');
+      if (stored.unreadableSecrets.length) {
+        log.warn(
+          `Shared keys for ${stored.unreadableSecrets.join(', ')} cannot be read with the current instance secret`,
+        );
+      }
+      const retired = retiredProviderIds([{ source: 'deployment', config: stored.config }]);
+      const config = retired.size
+        ? ({
+            ...stored.config,
+            slots: withoutAssignmentsNaming(stored.config.slots, retired),
+          } as ModelConfigFile)
+        : stored.config;
+      globalState[STATE_KEY] = {
+        layer: managedLayer(config, {
+          policy: stored.policy,
+          stored: true,
+          operatorProviders: stored.operatorProviders,
+        }),
+        legacy: false,
+        notices: [],
+      };
+      state.revision = stored.revision;
+      setStoredDeploymentActive(true);
+    }
+    state.checkedAt = Date.now();
+  } catch (error) {
+    state.checkedAt = 0;
+    log.error('Could not read the shared model configuration:', error);
+    throw new DeploymentConfigUnavailableError(error);
+  }
+}
+
+/**
+ * The deployment configuration, refreshed from the database in app-managed
+ * mode. Throws {@link DeploymentConfigUnavailableError} when it cannot be read.
+ */
+export async function refreshDeploymentConfig({
+  force = false,
+}: { force?: boolean } = {}): Promise<DeploymentLayer> {
+  if (!isManagedModelMode()) return deploymentConfig();
+  const state = refreshState();
+  if (force && state.pending) await state.pending.catch(() => undefined);
+  if (force || Date.now() - state.checkedAt >= REFRESH_INTERVAL_MS) {
+    state.pending ??= loadStoredDeployment(state).finally(() => {
+      state.pending = undefined;
+    });
+    await state.pending;
+  }
+  return deploymentConfig();
+}
+
 /** Whether users may add providers, keys and token plans of their own (`allowUserKeys`, default true). */
 export function userKeysAllowed(deployment: ModelConfigLayer | null): boolean {
+  if (deployment?.managed) return deployment.managed.policy.enabled;
   return deployment?.config.allowUserKeys !== false;
 }
 
@@ -67,6 +206,7 @@ export function userKeysAllowed(deployment: ModelConfigLayer | null): boolean {
  * endpoint is ignored and only the configuration decides.
  */
 export function requestProvidersAllowed(): boolean {
+  if (isManagedModelMode()) return false;
   return userKeysAllowed(deploymentConfig().layer);
 }
 
@@ -197,12 +337,54 @@ export function usableWorkspace(
         } as ModelConfigFile,
       }
     : stored;
+  if (deployment?.managed) return personalWorkspace(workspace, deployment);
   if (userKeysAllowed(deployment)) return workspace;
   const own = workspaceOnlyProviders(workspace, deployment);
   if (!own.size && !workspace.config.providers) return workspace;
   const slots = withoutAssignmentsNaming(workspace.config.slots, own);
   const { providers: _providers, ...rest } = workspace.config;
   return { ...workspace, config: { ...rest, slots } as ModelConfigFile };
+}
+
+/** The one slot a user chooses in app-managed mode. */
+export const PERSONAL_SLOT: SlotId = 'classroom';
+
+/**
+ * A user's settings in app-managed mode: only approved personal providers and
+ * only the chat slot. Anything stale falls back to the shared default.
+ */
+function personalWorkspace(
+  workspace: ModelConfigLayer,
+  deployment: ModelConfigLayer,
+): ModelConfigLayer {
+  const { policy } = deployment.managed!;
+  const shared = deployment.config.providers ?? {};
+  const providers = Object.fromEntries(
+    Object.entries(workspace.config.providers ?? {}).filter(
+      ([id, provider]) => !Object.hasOwn(shared, id) && personalProviderAllowed(policy, provider),
+    ),
+  );
+  const usable = (ref: string | undefined): ref is string => {
+    if (!ref) return false;
+    try {
+      const { providerId, modelId } = parseModelRef(ref);
+      if (!modelId || !Object.hasOwn(providers, providerId)) return false;
+      return providers[providerId].models?.includes(modelId) ?? false;
+    } catch {
+      return false;
+    }
+  };
+  const slots: Record<string, SlotAssignment> = {};
+  const chosen = workspace.config.slots?.[PERSONAL_SLOT];
+  if (chosen) {
+    const spec = typeof chosen === 'string' ? { model: chosen } : chosen;
+    if (usable(spec.model)) {
+      slots[PERSONAL_SLOT] = usable(spec.fallback)
+        ? { model: spec.model, fallback: spec.fallback }
+        : spec.model;
+    }
+  }
+  return { ...workspace, config: { providers, slots } as ModelConfigFile };
 }
 
 /** The resolution over given layers; {@link lookupSlot} gathers them for a workspace. */
@@ -221,14 +403,20 @@ export async function lookupSlot(
   slot: SlotId,
   workspaceId: string | null,
 ): Promise<SlotResolution> {
-  const { layer } = deploymentConfig();
-  const workspace = workspaceId ? await (loadWorkspace ?? workspaceLayer)(workspaceId) : null;
+  const { layer } = await refreshDeploymentConfig();
+  const personal = !layer?.managed || (slot === PERSONAL_SLOT && layer.managed.policy.enabled);
+  const workspace =
+    workspaceId && personal ? await (loadWorkspace ?? workspaceLayer)(workspaceId) : null;
   return lookupFromLayers(slot, { deployment: layer, workspace });
 }
 
-/** {@link lookupSlot} for a call site that knows its stage key. */
+/**
+ * {@link lookupSlot} for a call site that knows its stage key. In app-managed
+ * mode only chat uses a user's own choice; grading always uses the shared model.
+ */
 export function lookupStage(stage: LlmStage, workspaceId: string | null): Promise<SlotResolution> {
-  return lookupSlot(slotForStage(stage), workspaceId);
+  const sharedOnly = isManagedModelMode() && stage !== 'chat-adapter';
+  return lookupSlot(slotForStage(stage), sharedOnly ? null : workspaceId);
 }
 
 export class SlotDisabledError extends Error {
@@ -272,7 +460,7 @@ export async function savedProviderTarget(
     providerOnly?: boolean;
   } = {},
 ): Promise<ResolvedModelTarget> {
-  const { layer: deployment } = deploymentConfig();
+  const { layer: deployment } = await refreshDeploymentConfig();
   const stored = workspaceId ? await (loadWorkspace ?? workspaceLayer)(workspaceId) : null;
   const workspace = usableWorkspace(stored, deployment);
   const layers = workspaceOnly
@@ -295,7 +483,7 @@ export async function assertWorkspaceModelsAuthorized(
   workspaceId: string | null,
   slots: readonly SlotId[],
 ): Promise<void> {
-  const { layer: deployment } = deploymentConfig();
+  const { layer: deployment } = await refreshDeploymentConfig();
   const workspace = workspaceId ? await (loadWorkspace ?? workspaceLayer)(workspaceId) : null;
   for (const slot of slots) {
     try {

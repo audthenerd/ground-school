@@ -56,6 +56,10 @@ export async function registerNode(): Promise<void> {
   const { warnAboutInstanceSecret } = await import('@/lib/server/instance-secret-check');
   void warnAboutInstanceSecret();
 
+  // The shared model configuration admins manage in the app.
+  const { refreshDeploymentConfig } = await import('@/lib/server/model-config/runtime');
+  void refreshDeploymentConfig().catch(() => undefined);
+
   // The one-time import of classrooms earlier versions stored as files
   // (lib/server/legacy-classroom-import.ts). It reads the disk and the
   // database, so it runs in the background, retrying with backoff until it

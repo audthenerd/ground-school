@@ -189,6 +189,7 @@
     "learnersEmailResultReceived": "已收到 {{sent}} 封",
     "learnersClassroomId": "课堂 {{id}}",
     "promptsLink": "Prompts",
+    "modelsLink": "Models",
     "promptSettingsTitle": "Prompt defaults",
     "promptSettingsSubtitle": "Edit the Ground School system brief and the sortie generation requirement used for the next classroom generation and chat.",
     "promptSettingsBriefTitle": "System brief",

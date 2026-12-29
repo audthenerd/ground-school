@@ -46,4 +46,6 @@ if (process.env.TEST_LOAD_LOCAL_ENV === '1') {
 // not clear. Each test starts without it, so it is read from that test's env.
 beforeEach(() => {
   delete (globalThis as Record<symbol, unknown>)[Symbol.for('openmaic.model-config.deployment')];
+  delete (globalThis as Record<symbol, unknown>)[Symbol.for('ground-school.model-config.refresh')];
+  delete (globalThis as Record<symbol, unknown>)[Symbol.for('ground-school.model-config.stored')];
 });

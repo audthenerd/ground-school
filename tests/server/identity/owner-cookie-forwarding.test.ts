@@ -51,6 +51,8 @@ const EXEMPT: Record<string, string> = {
   // response of its own. An owner minted by the request gets no workspace, so
   // nothing depends on it.
   [join('lib', 'server', 'model-config', 'runtime.ts')]: 'model settings lookup, no response',
+  [join('lib', 'server', 'model-config', 'saved-provider.ts')]:
+    'saved provider lookup, no response',
 };
 
 describe('owner resolution cookies are forwarded', () => {

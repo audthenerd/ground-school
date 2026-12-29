@@ -143,6 +143,7 @@
     "questionBankSubtitle": "Manage Bloom's taxonomy levels for quiz questions",
     "questionBankSearch": "Search by ID, question, or topic...",
     "promptsLink": "Prompts",
+    "modelsLink": "Models",
     "promptSettingsTitle": "Prompt defaults",
     "promptSettingsSubtitle": "Edit the Ground School system brief and the sortie generation requirement used for the next classroom generation and chat.",
     "promptSettingsBriefTitle": "System brief",

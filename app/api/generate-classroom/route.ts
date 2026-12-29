@@ -20,6 +20,7 @@ import {
 import { MAX_START_BODY_BYTES, readJsonBody } from '@/lib/server/generation/run/input';
 import { startGenerationRun, startRefusal } from '@/lib/server/generation/run/start';
 import { ownerApiError, withOwnerResponseHeaders } from '@/lib/server/agent-runtime/route-response';
+import { adminForbiddenResponse, mayGenerate } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import { createLogger } from '@/lib/logger';
 
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest) {
   // every response, including a 400, carries its cookies (see
   // `withRequestOwner`).
   return withRequestOwner(req, async (principal, responseHeaders) => {
+    if (!mayGenerate(principal)) return adminForbiddenResponse(responseHeaders);
     const { ownerId } = principal;
     const body = await readJsonBody(req, MAX_START_BODY_BYTES);
     if (!body.ok) {

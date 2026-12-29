@@ -5,6 +5,7 @@
  * of that scene. Progress lives in this server process only: after a restart
  * the checklist shows what is left.
  */
+import { refreshDeploymentConfig } from '@/lib/server/model-config/runtime';
 import { randomUUID } from 'node:crypto';
 
 import type { Queryable } from '@openmaic/storage/document/pg';
@@ -507,6 +508,7 @@ export async function startCandidateRepair(input: {
       `Only finished candidates can be repaired (this one is ${candidate.status})`,
     );
   }
+  await refreshDeploymentConfig();
   let chosen: string | null = null;
   if (input.model !== undefined) {
     try {

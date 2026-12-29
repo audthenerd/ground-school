@@ -2,6 +2,7 @@
  * Admin curriculum operations: start candidate generation runs, refresh
  * candidate status from generation runs, approve a shared release per level.
  */
+import { refreshDeploymentConfig } from '@/lib/server/model-config/runtime';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -253,6 +254,7 @@ export async function getCurriculumOverview(
   const [releases, candidates] = await Promise.all([
     listCurriculumReleases(slot),
     listCurriculumCandidates(slot, filterLevel),
+    refreshDeploymentConfig(),
   ]);
   const views = await Promise.all(candidates.map((c) => syncCandidateFromRun(c, c.createdBy)));
   const releaseViews = releases.map(releaseView);
@@ -287,6 +289,7 @@ export async function createCurriculumCandidates(input: {
   const level = parseAssessmentLevel(input.assessmentLevel, 'L1');
   const { ownerId } = input.principal;
 
+  await refreshDeploymentConfig();
   const refused = await requiredModelRefusal(ownerId);
   if (refused) {
     throw Object.assign(new Error(refused.message), {
@@ -432,6 +435,7 @@ export async function resumeCurriculumCandidate(input: {
     throw new CurriculumResumeError('not_found', 'Candidate not found');
   }
 
+  await refreshDeploymentConfig();
   const synced = await syncCandidateFromRun(existing, existing.createdBy);
   if (synced.runState !== 'paused') {
     throw new CurriculumResumeError(

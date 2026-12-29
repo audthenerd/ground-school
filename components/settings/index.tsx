@@ -20,6 +20,7 @@ import {
   TAB_CAPABILITY,
   type ServiceTab,
 } from './model-services';
+import { PersonalLlmSettings } from './personal-llm-settings';
 import { ServerSettingsGate } from './server-settings';
 import type { SettingsSection } from '@/lib/types/settings';
 
@@ -150,7 +151,11 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
           </div>
         );
       case 'course-models':
-        return <h2 className="text-lg font-semibold">{t('settings.courseModels.nav')}</h2>;
+        return (
+          <h2 className="text-lg font-semibold">
+            {modelView?.personal ? 'Chat model' : t('settings.courseModels.nav')}
+          </h2>
+        );
       case 'general':
         return <h2 className="text-lg font-semibold">{t('settings.systemSettings')}</h2>;
       case 'skills':
@@ -167,7 +172,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     }
   };
 
-  const fillsHeight = activeSection === 'model-services' || activeSection === 'course-models';
+  const personal = modelView?.personal !== undefined;
+  const fillsHeight =
+    activeSection === 'model-services' || (activeSection === 'course-models' && !personal);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -197,7 +204,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{t(label)}</span>
+                <span className="truncate">
+                  {id === 'course-models' && personal ? 'Chat model' : t(label)}
+                </span>
               </button>
             ))}
           </div>
@@ -241,16 +250,20 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
 
               {activeSection === 'course-models' && (
                 <ServerSettingsGate>
-                  {(view, apply) => (
-                    <CourseModelMap
-                      view={view}
-                      apply={apply}
-                      onManageProviders={() => {
-                        setServiceTab('providers');
-                        setActiveSection('model-services');
-                      }}
-                    />
-                  )}
+                  {(view, apply) =>
+                    view.personal ? (
+                      <PersonalLlmSettings view={view} apply={apply} />
+                    ) : (
+                      <CourseModelMap
+                        view={view}
+                        apply={apply}
+                        onManageProviders={() => {
+                          setServiceTab('providers');
+                          setActiveSection('model-services');
+                        }}
+                      />
+                    )
+                  }
                 </ServerSettingsGate>
               )}
 

@@ -28,6 +28,7 @@ import { getModel, parseModelString } from '@/lib/ai/providers';
 import { resolveApiKey, resolveBaseUrl, resolveProxy } from '@/lib/server/provider-config';
 import { fetchWithRedirectValidation } from '@/lib/server/fetch-with-redirect-validation';
 import { createLogger } from '@/lib/logger';
+import { storedDeploymentActive } from '@/lib/server/model-config/stored-state';
 import { isUpstreamQuotaExhausted } from '@/lib/server/llm-error-response';
 import {
   isNonRetryableHostFailure,
@@ -52,6 +53,7 @@ export interface FallbackResolution {
  * (never client headers).
  */
 export async function resolveFallbackModel(): Promise<FallbackResolution | null> {
+  if (storedDeploymentActive()) return null;
   const fallbackStr = process.env.MODEL_FALLBACK?.trim();
   if (!fallbackStr) return null;
 

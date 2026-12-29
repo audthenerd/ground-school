@@ -144,6 +144,19 @@ function singlePresets(): ProviderPreset[] {
     trustsModelCatalogue: false,
     apiKeyOptional: true,
   });
+  presets.push({
+    id: 'nvidia',
+    name: 'NVIDIA NIM',
+    kind: 'single',
+    capabilities: {
+      chat: {
+        registryId: 'openai',
+        baseUrl: 'https://integrate.api.nvidia.com/v1',
+        models: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-bolt-e4b'],
+      },
+    },
+    trustsModelCatalogue: false,
+  });
   return presets;
 }
 

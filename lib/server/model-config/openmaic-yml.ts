@@ -117,7 +117,7 @@ export const providerOptionsSchema = z.record(
 
 export type ProviderOptions = z.infer<typeof providerOptionsSchema>;
 
-const providerVoicesSchema = z
+export const providerVoicesSchema = z
   .array(
     z
       .object({
@@ -450,6 +450,15 @@ export function checkModelConfigShape(value: unknown): {
       issues.push(`${formatPath(issue.path)}: ${issue.message}`);
   }
   return parsed.success && !issues.length ? { config: parsed.data, issues } : { issues };
+}
+
+/** {@link checkModelConfigShape} and the checks between entries, for a stored deployment layer. */
+export function checkModelConfig(value: unknown): { config?: ModelConfigFile; issues: string[] } {
+  const shape = checkModelConfigShape(value);
+  if (!shape.config) return shape;
+  const issues: string[] = [];
+  crossCheck(shape.config, new Set(), issues);
+  return issues.length ? { issues } : shape;
 }
 
 /** Parses and validates the text of a model configuration file. */

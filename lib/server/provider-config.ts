@@ -8,6 +8,7 @@ import {
   ModelAuthorizationError,
 } from '@/lib/server/model-config/model-authorization';
 import { deploymentConfig } from '@/lib/server/model-config/runtime';
+import { storedDeploymentActive } from '@/lib/server/model-config/stored-state';
 import type { SlotCapability } from '@/lib/config/model-slots';
 /**
  * Server-side Provider Configuration
@@ -599,7 +600,31 @@ function logConfig(config: ServerConfig, label: string): void {
   }
 }
 
+let retiredConfig: { from: ServerConfig; config: ServerConfig } | undefined;
+
+/** Once the database holds the shared configuration, legacy entries supply nothing. */
 function getConfig(): ServerConfig {
+  const config = loadConfig();
+  if (!storedDeploymentActive()) return config;
+  if (retiredConfig?.from !== config) {
+    retiredConfig = {
+      from: config,
+      config: {
+        ...config,
+        providers: {},
+        tts: {},
+        asr: {},
+        pdf: {},
+        image: {},
+        video: {},
+        webSearch: {},
+      },
+    };
+  }
+  return retiredConfig.config;
+}
+
+function loadConfig(): ServerConfig {
   const cached = _configs.get('');
   if (cached) return cached;
 
@@ -697,7 +722,7 @@ function resolveSectionBaseUrl(
  * configuration of RFC #1701. Read-only: callers must not mutate it.
  */
 export function getServerProviderConfig(): Readonly<ServerConfig> {
-  return getConfig();
+  return loadConfig();
 }
 
 /**

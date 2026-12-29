@@ -13,6 +13,7 @@
  * Body: { prompt, negativePrompt?, width?, height?, aspectRatio?, style? }
  * Response: { success: boolean, result?: ImageGenerationResult, error?: string }
  */
+import { generationRefusal } from '@/lib/server/identity/require-admin';
 import { modelAuthorizationResponse } from '@/lib/server/api-response';
 
 import { NextRequest } from 'next/server';
@@ -45,6 +46,8 @@ const REFUSAL_RESPONSES: Record<ImageRefusal, [ApiErrorCode, number]> = {
 };
 
 export async function POST(request: NextRequest) {
+  const refused = await generationRefusal(request);
+  if (refused) return refused;
   try {
     const body = (await request.json()) as ImageGenerationOptions;
 

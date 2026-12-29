@@ -19,6 +19,7 @@ import {
   WorkspaceConfigConflictError,
 } from '@/lib/persistence/workspace-model-config';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import { refreshDeploymentConfig } from '@/lib/server/model-config/runtime';
 import {
   importModelSettings,
   modelSettingsView,
@@ -55,6 +56,8 @@ export async function POST(req: NextRequest) {
   }
 
   return withRequestOwner(req, async ({ ownerId }, headers) => {
+    headers.set('Cache-Control', 'no-store');
+    await refreshDeploymentConfig();
     const queryable = (await getServerPersistenceProvider(process.env.DATABASE_URL ?? '')).pool;
     try {
       for (let attempt = 1; ; attempt++) {

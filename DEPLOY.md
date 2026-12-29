@@ -94,6 +94,33 @@ DEFAULT_MODEL=openai:gpt-4o
 
 See `.env.example` for other providers (Anthropic, Google, DeepSeek, etc.).
 
+#### Managing models in the app
+
+With Google OAuth on, admins manage every AI provider and its key on the
+**Models** admin page (`/admin/models`).
+
+1. Set `OPENMAIC_SECRET_KEY` to a random value of at least 32 characters
+   (`openssl rand -base64 32`), the same on every instance, and back it up
+   apart from the database. Stored keys cannot be read without it.
+2. Start the app with the current `openmaic.yml` and provider keys in place.
+3. As an admin, open **Models** and choose **Import current configuration**.
+4. Test each provider, then remove the provider keys, `openmaic.yml` and
+   `OPENMAIC_CONFIG` from the server. From the import on, the database is the only source of model
+   configuration, and changes apply without a restart.
+
+Local services, proxies and Amazon Bedrock stay operator-configured. The
+import keeps them, and **Connect speech service** adds the Kokoro service at
+`SPEECH_SERVICE_URL`.
+
+Personal LLMs are off by default. An admin can turn them on and approve the
+providers users may add a key for. Users then choose a personal model under
+**Settings → Chat model**. It is used only for their own chat; grading, course
+generation and voice keep the shared models.
+
+To rotate `OPENMAIC_SECRET_KEY`, move the old value to
+`OPENMAIC_SECRET_KEY_PREVIOUS` and set a new one. Keys are re-encrypted the
+next time their configuration is saved, so keep the previous value until then.
+
 ### 3. Run with Docker Compose
 
 ```bash
@@ -141,6 +168,7 @@ Ground School uses a two-layer access control:
 - [ ] Set a strong `PERSISTENCE_POSTGRES_PASSWORD`
 - [ ] Configure Google OAuth with production redirect URI
 - [ ] Set `AUTH_PUBLIC_ORIGIN` to your production URL
+- [ ] Set and back up `OPENMAIC_SECRET_KEY`
 - [ ] Configure at least one LLM provider
 - [ ] Set `ADMIN_EMAILS` with admin user addresses
 - [ ] Place behind a reverse proxy with TLS (nginx, Caddy, etc.)
@@ -298,7 +326,9 @@ Key variables for deployment:
 | `GOOGLE_OAUTH_CLIENT_SECRET` | For OAuth | Google OAuth client secret |
 | `AUTH_SESSION_SECRET` | For OAuth | Session signing secret |
 | `AUTH_PUBLIC_ORIGIN` | For OAuth | Public URL of deployment |
-| `DEFAULT_MODEL` | Yes | Default LLM model |
+| `OPENMAIC_SECRET_KEY` | For app-managed models | Encrypts stored provider keys |
+| `OPENMAIC_SECRET_KEY_PREVIOUS` | Optional | Previous key while rotating |
+| `DEFAULT_MODEL` | Before import | Default LLM model |
 | `OPENAI_API_KEY` | Provider-dependent | OpenAI API key |
 | `SMTP_USER` | For result emails | Gmail address that sends quiz result emails |
 | `SMTP_APP_PASSWORD` | For result emails | Google app password for `SMTP_USER` |
