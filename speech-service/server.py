@@ -1,8 +1,8 @@
 """Kokoro narration behind an OpenAI-style POST /v1/audio/speech.
 
 The process stays small until the voice model is needed. POST /start (the admin
-page's button) or the first speech request loads it, and it is dropped again
-after KOKORO_IDLE_MINUTES without a request. See README.md.
+page's button) or the first speech request loads it. It is dropped again by
+POST /stop or after KOKORO_IDLE_MINUTES without a request. See README.md.
 """
 
 import gc
@@ -92,6 +92,12 @@ class Engine:
             self._last_used = time.monotonic()
             return result
 
+    def stop(self):
+        """Drop the model once the current sentence is spoken. The next speech request loads it again."""
+        with self._lock:
+            self._model = None
+            gc.collect()
+
     def unload_if_idle(self):
         with self._lock:
             if self._model is not None and time.monotonic() - self._last_used >= self._idle_seconds:
@@ -121,6 +127,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/start":
             self.engine.start()
             return self.reply(202, self.health())
+        if self.path == "/stop":
+            self.engine.stop()
+            return self.reply(200, self.health())
         if self.path != "/v1/audio/speech":
             return self.reply(404, {"error": "not found"})
         try:

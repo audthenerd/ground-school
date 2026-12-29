@@ -1,5 +1,5 @@
 /**
- * Status and start control for the self-hosted narration service
+ * Status, start and stop control for the self-hosted narration service
  * (`speech-service/`), used by the admin page.
  *
  * Starting it means one of two things, and the caller never chooses which:
@@ -7,6 +7,9 @@
  *   This is the hosted case, where the service runs as its own container.
  * - Nothing answers and the operator set `SPEECH_SERVICE_START_SCRIPT`: run
  *   that script on this machine. This is the local case.
+ *
+ * Stopping it only unloads the model, so narration that is still being
+ * generated loads it again instead of failing.
  *
  * Both settings are operator configuration. Nothing from a request reaches
  * the address, the script path, its arguments or its environment.
@@ -27,6 +30,8 @@ const LAUNCH_TIMEOUT_MS = 90_000;
 /** How long an admin's request waits for the voice before it goes on without it. */
 const ENSURE_WAIT_MS = 30_000;
 const ENSURE_POLL_MS = 500;
+/** Stopping waits for the sentence being spoken. */
+const STOP_TIMEOUT_MS = 30_000;
 
 export type SpeechServiceState = 'unconfigured' | 'stopped' | 'starting' | 'running' | 'failed';
 
@@ -34,6 +39,8 @@ export interface SpeechServiceStatus {
   state: SpeechServiceState;
   /** Whether the start button can do anything. */
   canStart: boolean;
+  /** Set when the stop button can unload the voice. */
+  canStop?: boolean;
 }
 
 interface Launch {
@@ -92,8 +99,11 @@ async function inspect(url: string): Promise<SpeechServiceStatus & { answering: 
   if (health) {
     shared.__speechServiceLaunch = undefined;
     if (health.loading === true) return { state: 'starting', canStart: false, answering: true };
-    // A server that does not report `ready` keeps its model loaded.
-    if (health.ready !== false) return { state: 'running', canStart: false, answering: true };
+    // A server that does not report `ready` keeps its model loaded and cannot unload it.
+    if (health.ready !== false) {
+      const canStop = health.ready === true ? { canStop: true } : {};
+      return { state: 'running', canStart: false, ...canStop, answering: true };
+    }
     return { state: health.error ? 'failed' : 'stopped', canStart: true, answering: true };
   }
   const launch = launchState();
@@ -108,8 +118,8 @@ async function inspect(url: string): Promise<SpeechServiceStatus & { answering: 
 export async function getSpeechServiceStatus(): Promise<SpeechServiceStatus> {
   const url = serviceUrl();
   if (!url) return { state: 'unconfigured', canStart: false };
-  const { state, canStart } = await inspect(url);
-  return { state, canStart };
+  const { answering: _answering, ...status } = await inspect(url);
+  return status;
 }
 
 function launch(script: string): void {
@@ -166,6 +176,24 @@ export async function startSpeechService(): Promise<SpeechServiceStatus> {
   // Checked again without awaiting: another admin may have pressed it meanwhile.
   if (script && launchState() !== 'starting') launch(script);
   return { state: 'starting', canStart: false };
+}
+
+/** Unload the voice if it is loaded. Reports what is true afterwards, also when that failed. */
+export async function stopSpeechService(): Promise<SpeechServiceStatus> {
+  const url = serviceUrl();
+  if (!url) return { state: 'unconfigured', canStart: false };
+  const { answering: _answering, ...status } = await inspect(url);
+  if (!status.canStop) return status;
+  try {
+    const res = await proxyFetch(`${url}/stop`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(STOP_TIMEOUT_MS),
+    });
+    if (!res.ok) log.error(`The speech service refused to stop: HTTP ${res.status}`);
+  } catch (error) {
+    log.error('The speech service did not stop:', error);
+  }
+  return getSpeechServiceStatus();
 }
 
 /** Whether the owner's narration goes to this service rather than another provider. */

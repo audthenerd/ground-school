@@ -6,7 +6,9 @@ the app's `lemonade-tts` preset sends.
 
 The process is small until the voice is needed. The **Start voice** button on the admin curriculum
 page, or the first narration request, loads the model. It is dropped again after 30 minutes without
-a request (`KOKORO_IDLE_MINUTES`).
+a request (`KOKORO_IDLE_MINUTES`), or when an admin presses **Stop voice**. Stopping lets the current
+sentence finish and frees the memory; the small process stays up, and the next narration request
+loads the model again.
 
 An admin who generates, resumes or repairs a classroom also starts it, when the classroom's voice is
 this service. The app waits up to 30 seconds for the voice, then goes on without it. Learners never

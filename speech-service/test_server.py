@@ -39,6 +39,32 @@ class EngineTest(unittest.TestCase):
         engine.unload_if_idle()
         self.assertTrue(engine.ready)
 
+    def test_stopping_waits_for_the_current_sentence_and_speech_loads_it_again(self):
+        speaking, release = threading.Event(), threading.Event()
+
+        class SlowModel(FakeModel):
+            def create(self, *args, **kwargs):
+                speaking.set()
+                release.wait(5)
+                return [0.0], 24000
+
+        engine = Engine(load=SlowModel, idle_seconds=60)
+        spoken = []
+        speech = threading.Thread(target=lambda: spoken.append(engine.speak("Hello", "bf_emma", 1)))
+        speech.start()
+        self.assertTrue(speaking.wait(5))
+        stop = threading.Thread(target=engine.stop)
+        stop.start()
+        stop.join(0.05)
+        self.assertTrue(stop.is_alive())
+        release.set()
+        speech.join(5)
+        stop.join(5)
+        self.assertEqual(len(spoken), 1)
+        self.assertFalse(engine.ready)
+        engine.speak("Hello again", "bf_emma", 1)
+        self.assertTrue(engine.ready)
+
     def test_starting_twice_loads_once(self):
         loads, release = [], threading.Event()
 
@@ -90,6 +116,12 @@ class HttpTest(unittest.TestCase):
 
     def test_health_reports_that_the_model_is_not_loaded(self):
         self.assertEqual(self.call("/health"), (200, {"ready": False, "loading": False, "error": None}))
+
+    def test_stop_unloads_the_model_and_is_safe_to_repeat(self):
+        Handler.engine.speak("Hello", "bf_emma", 1)
+        stopped = (200, {"ready": False, "loading": False, "error": None})
+        self.assertEqual(self.call("/stop", {}), stopped)
+        self.assertEqual(self.call("/stop", {}), stopped)
 
     def test_refuses_empty_input_and_unknown_voices(self):
         self.assertEqual(self.call("/v1/audio/speech", {"input": " ", "voice": "bf_emma"})[0], 400)

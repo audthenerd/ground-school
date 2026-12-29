@@ -21,11 +21,12 @@ vi.mock('@/lib/server/identity/require-admin', () => ({
   adminForbiddenResponse: () => new Response(null, { status: 403 }),
 }));
 
-import { GET, POST } from '@/app/api/admin/speech-service/route';
+import { DELETE, GET, POST } from '@/app/api/admin/speech-service/route';
 import {
   ensureSpeechServiceForNarration,
   getSpeechServiceStatus,
   startSpeechService,
+  stopSpeechService,
 } from '@/lib/server/speech-service';
 
 const LOCAL = 'http://127.0.0.1:13305';
@@ -71,7 +72,7 @@ describe('speech service status', () => {
   });
 
   it.each([
-    [{ ready: true }, { state: 'running', canStart: false }],
+    [{ ready: true }, { state: 'running', canStart: false, canStop: true }],
     [{}, { state: 'running', canStart: false }],
     [
       { ready: false, loading: true },
@@ -144,6 +145,38 @@ describe('starting the speech service', () => {
   });
 });
 
+describe('stopping the speech service', () => {
+  const stopCalls = () => mocks.fetch.mock.calls.filter(([url]) => url === `${LOCAL}/stop`);
+
+  it('unloads the voice and reports it as stopped', async () => {
+    mocks.fetch.mockImplementation(async () =>
+      Response.json({ ready: stopCalls().length === 0, loading: false }),
+    );
+    expect(await stopSpeechService()).toEqual({ state: 'stopped', canStart: true });
+    expect(stopCalls()).toEqual([[`${LOCAL}/stop`, expect.objectContaining({ method: 'POST' })]]);
+  });
+
+  it.each([[{}], [{ ready: false }], [{ ready: false, loading: true }]])(
+    'does not ask a service that reports %j',
+    async (body) => {
+      health(body);
+      expect((await stopSpeechService()).canStop).toBeUndefined();
+      expect(stopCalls()).toHaveLength(0);
+    },
+  );
+
+  it('still reports the voice as on when the service refuses', async () => {
+    mocks.fetch.mockImplementation(async (url: string) =>
+      url.endsWith('/stop') ? new Response(null, { status: 404 }) : Response.json({ ready: true }),
+    );
+    expect(await stopSpeechService()).toEqual({
+      state: 'running',
+      canStart: false,
+      canStop: true,
+    });
+  });
+});
+
 describe('starting it for a lesson', () => {
   const started = () => mocks.fetch.mock.calls.some(([url]) => url === `${LOCAL}/start`);
 
@@ -182,6 +215,7 @@ describe('/api/admin/speech-service', () => {
     vi.stubEnv('SPEECH_SERVICE_START_SCRIPT', script());
     expect((await GET(request('GET'))).status).toBe(403);
     expect((await POST(request('POST'))).status).toBe(403);
+    expect((await DELETE(request('DELETE'))).status).toBe(403);
     expect(mocks.fetch).not.toHaveBeenCalled();
     expect(output()).toBe('');
   });

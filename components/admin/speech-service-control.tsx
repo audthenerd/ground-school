@@ -14,11 +14,14 @@ const COPY: Record<Exclude<SpeechServiceState, 'unconfigured'>, { label: string;
     help: 'It starts by itself when you generate a classroom. You can also start it now.',
   },
   starting: { label: 'Voice is starting', help: 'This usually takes less than a minute.' },
-  running: { label: 'Voice is on', help: 'New classrooms will be narrated.' },
+  running: {
+    label: 'Voice is on',
+    help: 'New classrooms will be narrated. If you stop it, it starts again when needed.',
+  },
   failed: { label: 'Voice did not start', help: 'Try again, or check the server log.' },
 };
 
-async function request(method: 'GET' | 'POST'): Promise<SpeechServiceStatus | null> {
+async function request(method: 'GET' | 'POST' | 'DELETE'): Promise<SpeechServiceStatus | null> {
   try {
     const res = await fetch(ENDPOINT, { method, credentials: 'same-origin' });
     return res.ok ? ((await res.json()) as SpeechServiceStatus) : null;
@@ -27,10 +30,11 @@ async function request(method: 'GET' | 'POST'): Promise<SpeechServiceStatus | nu
   }
 }
 
-/** Whether the self-hosted narration voice is running, with a button to start it. */
+/** Whether the self-hosted narration voice is running, with a button to start or stop it. */
 export function SpeechServiceControl() {
   const [status, setStatus] = useState<SpeechServiceStatus | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<'start' | 'stop' | null>(null);
+  const [stopFailed, setStopFailed] = useState(false);
 
   const refresh = useCallback(() => {
     void request('GET').then((next) => {
@@ -49,12 +53,22 @@ export function SpeechServiceControl() {
   if (!status || status.state === 'unconfigured') return null;
 
   const start = async () => {
-    setPending(true);
+    setPending('start');
+    setStopFailed(false);
     setStatus((await request('POST')) ?? { state: 'failed', canStart: true });
-    setPending(false);
+    setPending(null);
+  };
+  const stop = async () => {
+    setPending('stop');
+    setStopFailed(false);
+    const next = await request('DELETE');
+    if (next) setStatus(next);
+    setStopFailed(!next || next.state === 'running');
+    setPending(null);
   };
   const copy = COPY[status.state];
-  const starting = pending || status.state === 'starting';
+  const stopping = pending === 'stop';
+  const starting = pending === 'start' || status.state === 'starting';
 
   return (
     <section
@@ -79,7 +93,9 @@ export function SpeechServiceControl() {
           <p className="mt-1 text-sm text-muted-foreground">
             {status.state === 'stopped' && !status.canStart
               ? 'It can’t be started from here. Ask whoever runs the server to start it.'
-              : copy.help}
+              : stopFailed && status.state === 'running'
+                ? 'The voice is still on. A classroom may be using it. Try again in a moment.'
+                : copy.help}
           </p>
         </div>
       </div>
@@ -93,6 +109,17 @@ export function SpeechServiceControl() {
         >
           {starting ? <Loader2 className="size-4 animate-spin" /> : null}
           {starting ? 'Starting…' : 'Start voice'}
+        </button>
+      ) : status.canStop ? (
+        <button
+          type="button"
+          data-testid="admin-stop-speech-service"
+          onClick={() => void stop()}
+          disabled={stopping}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {stopping ? <Loader2 className="size-4 animate-spin" /> : null}
+          {stopping ? 'Stopping…' : 'Stop voice'}
         </button>
       ) : null}
     </section>
