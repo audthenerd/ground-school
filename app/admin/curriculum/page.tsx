@@ -27,6 +27,7 @@ import {
   CandidateIssues,
   useCandidateIssues,
 } from '@/components/admin/candidate-issues';
+import { SpeechServiceControl } from '@/components/admin/speech-service-control';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   candidateCurrentScene,
@@ -502,6 +503,8 @@ export default function AdminCurriculumPage() {
             {error}
           </div>
         ) : null}
+
+        <SpeechServiceControl />
 
         <section className="mb-6 overflow-hidden rounded-2xl border border-border bg-card">
           <div className="h-1 bg-primary" />

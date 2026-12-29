@@ -52,6 +52,7 @@ services:
     networks:
       - default # outbound internet (LLM/media provider APIs, etc.)
       - render # reach the render service over the isolated network
+      - speech # reach the speech service over the isolated network
     volumes:
       # Optional: the model configuration (copy openmaic.example.yml to
       # openmaic.yml first; a missing file would be mounted as a directory).
@@ -159,6 +160,24 @@ services:
       - render
     restart: unless-stopped
 
+  # Kokoro narration (speech-service/README.md). Opt-in:
+  #
+  #   docker compose --profile speech up --build
+  #
+  # Its voice model is baked into the image, so it needs no internet access. It
+  # has no login of its own: only the app shares its network. Set
+  # SPEECH_SERVICE_URL=http://speech-service:13305 in .env.local for the admin
+  # page's start button.
+  speech-service:
+    build: ./speech-service
+    profiles:
+      - speech
+    expose:
+      - '13305'
+    networks:
+      - speech
+    restart: unless-stopped
+
 networks:
   default: {}
   # Isolated network for app <-> render-service traffic. `internal: true` means
@@ -167,6 +186,9 @@ networks:
   # egress (iptables, see the service's entrypoint) so the untrusted Chromium
   # can't use this shared network to reach the app.
   render:
+    internal: true
+  # Isolated network for app <-> speech-service traffic.
+  speech:
     internal: true
 
 volumes:
