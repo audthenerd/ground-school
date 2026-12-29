@@ -39,3 +39,6 @@ docs
 # isolated MP4 render service — built as its own image (render-service/Dockerfile),
 # never part of the main app image.
 render-service
+
+# Kokoro narration service — its own image too (speech-service/Dockerfile).
+speech-service

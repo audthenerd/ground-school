@@ -13,6 +13,7 @@ import {
 import { createLogger } from '@/lib/logger';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import { ensureSpeechServiceForNarration } from '@/lib/server/speech-service';
 
 const log = createLogger('AdminCurriculumRegenerateSpeech');
 
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
     }
 
     try {
+      await ensureSpeechServiceForNarration(principal.ownerId, req.signal);
       const result = await regenerateStageSpeech({
         candidateId,
         signal: req.signal,

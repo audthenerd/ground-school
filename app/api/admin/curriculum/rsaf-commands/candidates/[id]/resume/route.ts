@@ -13,6 +13,7 @@ import {
 } from '@/lib/ground-school/curriculum-service';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import { ensureSpeechServiceForNarration } from '@/lib/server/speech-service';
 import { createLogger } from '@/lib/logger';
 
 import { readOptionalBody } from '../body';
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     try {
+      await ensureSpeechServiceForNarration(principal.ownerId, req.signal);
       const candidate = await resumeCurriculumCandidate({
         candidateId,
         ...(typeof model === 'string' ? { model } : {}),
