@@ -395,6 +395,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
 
         await runPiDirectorLoop({
           handOverUnanswered: true,
+          attachLessonSlides: true,
           body,
           elementReference,
           interactiveStateNote,

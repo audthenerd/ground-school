@@ -35,7 +35,9 @@ import {
   LECTURE_SLIDE_RULES,
   lectureSlideProblem,
   rebuildLectureSlide,
+  withoutQuizItems,
 } from '@/lib/ground-school/lecture-slides';
+import { withoutQuestionIdsInOutline } from '@/lib/ground-school/question-ids';
 import { buildSortieActivityPage } from '@/lib/ground-school/sortie-activity-page';
 import { appendDraftQuestions, DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
 import { sampleQuizQuestionsFromBank } from '@/lib/ground-school/question-bank-quiz';
@@ -457,15 +459,22 @@ export async function generateSceneContent(
         }
       : {}),
   };
-  let content = await generateContent(effectiveOutline, aiCall, options);
+  // The outline names the bank items a slide unlocks; its writer must not copy them.
+  const written =
+    lectureSlide && sortie ? withoutQuestionIdsInOutline(effectiveOutline) : effectiveOutline;
+  const write = async () => {
+    const made = await generateContent(written, aiCall, options);
+    return lectureSlide && sortie && made && 'elements' in made ? withoutQuizItems(made) : made;
+  };
+  let content = await write();
 
   if (lectureSlide && content && 'elements' in content) {
-    const { title, keyPoints = [] } = effectiveOutline;
+    const { title, keyPoints = [] } = written;
     let problem = lectureSlideProblem(title, content);
     if (problem) {
       log.warn(`Slide "${title}" is not a title with bullets, asking again: ${problem}`);
       layoutRules = `\n\n---\n\n${LECTURE_SLIDE_RULES}\n\nYour last answer was rejected. ${problem}`;
-      const second = await generateContent(effectiveOutline, aiCall, options);
+      const second = await write();
       if (second && 'elements' in second) {
         problem = lectureSlideProblem(title, second);
         // Outside a sortie a slide that missed the layout twice stays as first drawn.

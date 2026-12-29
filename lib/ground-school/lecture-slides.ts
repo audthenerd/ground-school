@@ -14,6 +14,7 @@ import {
   readBriefing,
   type Briefing,
 } from '@/lib/classroom/briefing';
+import { withoutQuestionIdsInHtml } from '@/lib/ground-school/question-ids';
 
 export const LECTURE_SLIDE_RULES = `# Lecture slide layout (overrides every layout rule and example above)
 
@@ -23,7 +24,7 @@ Return exactly two text elements on a solid background and nothing else:
 
 Each point is one complete statement of at most 20 words. Never break a point over
 several <p> elements. No shapes, lines, cards, columns, diagrams, images or tables.
-No sub-headings, question IDs, sources or notes to the author.`;
+No sub-headings, question IDs, quiz questions, quiz answers, sources or notes to the author.`;
 
 function briefingOf(title: string, content: GeneratedSlideContent): Briefing | undefined {
   return readBriefing({
@@ -33,6 +34,19 @@ function briefingOf(title: string, content: GeneratedSlideContent): Briefing | u
       canvas: { elements: content.elements, background: content.background as never },
     },
   });
+}
+
+/** A generated slide without question ids or quiz items on it. */
+export function withoutQuizItems(content: GeneratedSlideContent): GeneratedSlideContent {
+  let changed = false;
+  const elements = content.elements.map((el) => {
+    if (el.type !== 'text') return el;
+    const html = withoutQuestionIdsInHtml(el.content);
+    if (html === el.content) return el;
+    changed = true;
+    return { ...el, content: html };
+  });
+  return changed ? { ...content, elements } : content;
 }
 
 /** What keeps a generated slide from being a lecture slide, or null. */

@@ -21,6 +21,7 @@ import {
 import type { NativeWebSearchConfig } from './tools/web-search';
 import type { WhiteboardRuntimeService } from '@/lib/whiteboard/runtime/store';
 import type { ResolvedElementReference } from './element-reference';
+import { buildLessonSlidesEvidence } from './lesson-slides';
 
 function formatSceneEvidenceForDelegation(evidence: DirectorSceneEvidencePacket[]): string {
   return evidence.map((packet) => packet.content).join('\n\n');
@@ -51,6 +52,8 @@ export async function runPiDirectorLoop(opts: {
   requestStartManualVisibilityRevision?: number;
   /** Give the learner's message to an agent when the director calls none. Evaluations leave it off. */
   handOverUnanswered?: boolean;
+  /** Give every agent the text of the lesson's slides, read or not. Evaluations leave it off. */
+  attachLessonSlides?: boolean;
 }): Promise<void> {
   let totalAgents = 0;
   let totalActions = 0;
@@ -60,6 +63,7 @@ export async function runPiDirectorLoop(opts: {
   let endReason: string | undefined;
   let directorToolCalls = 0;
   const pendingSceneEvidence = new Map<string, DirectorSceneEvidencePacket>();
+  const lessonSlides = opts.attachLessonSlides ? buildLessonSlidesEvidence(opts.body) : undefined;
   // Request-scoped read-only evidence. `metadata` exists only when a component was
   // referenced; area state alone carries content without any element identity.
   const elementReferenceEvidence =
@@ -182,11 +186,13 @@ export async function runPiDirectorLoop(opts: {
     isUserCued: () => userCued,
     isSessionClosed: () => sessionClosed,
     takeSceneEvidence: () => {
-      if (pendingSceneEvidence.size === 0) return undefined;
+      if (pendingSceneEvidence.size === 0 && !lessonSlides) return undefined;
       const packets = [...pendingSceneEvidence.values()];
       pendingSceneEvidence.clear();
       return {
-        content: formatSceneEvidenceForDelegation(packets),
+        content: [formatSceneEvidenceForDelegation(packets), lessonSlides]
+          .filter(Boolean)
+          .join('\n\n'),
         metadata: packets.map(
           (packet): DirectorSceneEvidenceMetadata => ({
             sceneId: packet.details.sceneId,
