@@ -8,6 +8,10 @@ The process is small until the voice is needed. The **Start voice** button on th
 page, or the first narration request, loads the model. It is dropped again after 30 minutes without
 a request (`KOKORO_IDLE_MINUTES`).
 
+An admin who generates, resumes or repairs a classroom also starts it, when the classroom's voice is
+this service. The app waits up to 30 seconds for the voice, then goes on without it. Learners never
+start it.
+
 ## Connect the app
 
 In `openmaic.yml`, use the address the app reaches the service at:

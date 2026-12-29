@@ -11,7 +11,7 @@ const ENDPOINT = '/api/admin/speech-service';
 const COPY: Record<Exclude<SpeechServiceState, 'unconfigured'>, { label: string; help: string }> = {
   stopped: {
     label: 'Voice is off',
-    help: 'Start it before you generate a classroom, so the lesson has narration.',
+    help: 'It starts by itself when you generate a classroom. You can also start it now.',
   },
   starting: { label: 'Voice is starting', help: 'This usually takes less than a minute.' },
   running: { label: 'Voice is on', help: 'New classrooms will be narrated.' },

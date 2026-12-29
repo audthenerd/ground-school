@@ -9,6 +9,7 @@ import { isAssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { createCurriculumCandidates } from '@/lib/ground-school/curriculum-service';
 import { adminForbiddenResponse, isAdminPrincipal } from '@/lib/server/identity/require-admin';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import { ensureSpeechServiceForNarration } from '@/lib/server/speech-service';
 import { createLogger } from '@/lib/logger';
 
 const log = createLogger('AdminCurriculumCandidates');
@@ -60,6 +61,7 @@ export async function POST(req: NextRequest) {
     }
 
     try {
+      await ensureSpeechServiceForNarration(principal.ownerId, req.signal);
       const result = await createCurriculumCandidates({
         principal,
         request: req,

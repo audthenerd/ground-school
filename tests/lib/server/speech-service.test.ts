@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), isAdmin: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), isAdmin: vi.fn(), slot: vi.fn() }));
 
 vi.mock('@/lib/server/proxy-fetch', () => ({ proxyFetch: mocks.fetch }));
+vi.mock('@/lib/server/model-config/media', () => ({ resolveMediaSlot: mocks.slot }));
 vi.mock('@/lib/config/feature-flags', () => ({ isServerPersistenceConfigured: () => true }));
 vi.mock('@/lib/server/identity/with-owner', () => ({
   withRequestOwner: (
@@ -21,7 +22,11 @@ vi.mock('@/lib/server/identity/require-admin', () => ({
 }));
 
 import { GET, POST } from '@/app/api/admin/speech-service/route';
-import { getSpeechServiceStatus, startSpeechService } from '@/lib/server/speech-service';
+import {
+  ensureSpeechServiceForNarration,
+  getSpeechServiceStatus,
+  startSpeechService,
+} from '@/lib/server/speech-service';
 
 const LOCAL = 'http://127.0.0.1:13305';
 let folder: string;
@@ -136,6 +141,37 @@ describe('starting the speech service', () => {
     await vi.waitFor(async () =>
       expect(await getSpeechServiceStatus()).toEqual({ state: 'failed', canStart: true }),
     );
+  });
+});
+
+describe('starting it for a lesson', () => {
+  const started = () => mocks.fetch.mock.calls.some(([url]) => url === `${LOCAL}/start`);
+
+  it('starts the voice and waits until it can speak', async () => {
+    mocks.slot.mockResolvedValue({ baseUrl: 'http://localhost:13305/v1' });
+    let checks = 0;
+    mocks.fetch.mockImplementation(async (url: string) =>
+      Response.json(url.endsWith('/health') ? { ready: started() && ++checks > 1 } : {}),
+    );
+    await ensureSpeechServiceForNarration('google:admin');
+    expect(started()).toBe(true);
+    expect((await getSpeechServiceStatus()).state).toBe('running');
+  });
+
+  it('leaves it alone when lessons use another voice', async () => {
+    health({ ready: false });
+    mocks.slot.mockResolvedValue({ baseUrl: 'https://voice.example.com/v1' });
+    await ensureSpeechServiceForNarration('google:admin');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('never fails the lesson', async () => {
+    mocks.slot.mockRejectedValue(new Error('the tts slot is off'));
+    await expect(ensureSpeechServiceForNarration('google:admin')).resolves.toBeUndefined();
+    nothingAnswers();
+    mocks.slot.mockResolvedValue({ baseUrl: `${LOCAL}/v1` });
+    vi.stubEnv('SPEECH_SERVICE_START_SCRIPT', script('exit 1'));
+    await expect(ensureSpeechServiceForNarration('google:admin')).resolves.toBeUndefined();
   });
 });
 

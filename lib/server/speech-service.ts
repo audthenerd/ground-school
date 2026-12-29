@@ -17,12 +17,16 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 
 import { createLogger } from '@/lib/logger';
+import { resolveMediaSlot } from '@/lib/server/model-config/media';
 import { proxyFetch } from '@/lib/server/proxy-fetch';
 
 const log = createLogger('SpeechService');
 
 /** How long a launched script may take to answer before it counts as failed. */
 const LAUNCH_TIMEOUT_MS = 90_000;
+/** How long an admin's request waits for the voice before it goes on without it. */
+const ENSURE_WAIT_MS = 30_000;
+const ENSURE_POLL_MS = 500;
 
 export type SpeechServiceState = 'unconfigured' | 'stopped' | 'starting' | 'running' | 'failed';
 
@@ -45,13 +49,16 @@ function serviceUrl(): string | null {
   return process.env.SPEECH_SERVICE_URL?.trim().replace(/\/+$/, '') || null;
 }
 
+function isLoopback(url: URL): boolean {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+}
+
 /** The start script, only for a service on this machine. */
 function startScript(url: string): string | null {
   const script = process.env.SPEECH_SERVICE_START_SCRIPT?.trim();
   if (!script || !isAbsolute(script)) return null;
   try {
-    const host = new URL(url).hostname;
-    return ['localhost', '127.0.0.1', '[::1]'].includes(host) ? script : null;
+    return isLoopback(new URL(url)) ? script : null;
   } catch {
     return null;
   }
@@ -159,4 +166,39 @@ export async function startSpeechService(): Promise<SpeechServiceStatus> {
   // Checked again without awaiting: another admin may have pressed it meanwhile.
   if (script && launchState() !== 'starting') launch(script);
   return { state: 'starting', canStart: false };
+}
+
+/** Whether the owner's narration goes to this service rather than another provider. */
+async function narratesThroughService(ownerId: string, url: string): Promise<boolean> {
+  const { baseUrl } = await resolveMediaSlot('tts', { workspaceId: ownerId });
+  if (!baseUrl) return false;
+  const [service, voice] = [new URL(url), new URL(baseUrl)];
+  if (isLoopback(service) && isLoopback(voice)) return service.port === voice.port;
+  return service.host === voice.host;
+}
+
+/**
+ * Start the service for an admin action that is about to narrate, and wait
+ * until it can speak. Called from admin routes only, so a learner's request
+ * never starts it. Never throws: a lesson without narration can be repaired,
+ * so a voice that does not start must not stop the lesson.
+ */
+export async function ensureSpeechServiceForNarration(
+  ownerId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const url = serviceUrl();
+  if (!url) return;
+  try {
+    if (!(await narratesThroughService(ownerId, url))) return;
+    let { state } = await startSpeechService();
+    const deadline = Date.now() + ENSURE_WAIT_MS;
+    while (state === 'starting' && Date.now() < deadline && !signal?.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, ENSURE_POLL_MS));
+      ({ state } = await getSpeechServiceStatus());
+    }
+    if (state !== 'running') log.warn(`Narrating without the speech service ready: ${state}`);
+  } catch (error) {
+    log.warn('Could not start the speech service before narrating:', error);
+  }
 }
