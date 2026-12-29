@@ -1665,6 +1665,34 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     });
   });
 
+  it('stops retrying every line while the voice is down, and voices again once it is back', async () => {
+    const base = fakeServices({ research: async () => null });
+    const drives = async (failing: (clip: number) => boolean) => {
+      let clips = 0;
+      const { services } = fakeServices({
+        research: async () => null,
+        narrateClip: async (owner, input, ctx) => {
+          clips += 1;
+          if (failing(clips)) {
+            throw Object.assign(new Error('TTS backend request failed'), { httpStatus: 502 });
+          }
+          return base.services.narrateClip(owner, input, ctx);
+        },
+      });
+      const run = await start(runInput({ outlineReview: 'auto' }));
+      expect(await drive(run.id, services)).toBe('completed');
+      const { rows } = await pool.query(
+        'SELECT narration_unvoiced FROM generation_runs WHERE id = $1',
+        [run.id],
+      );
+      return { clips, unvoiced: rows[0].narration_unvoiced };
+    };
+    // Scene 1 retries twice, on both of its passes; the last two lines get one try a pass.
+    expect(await drives(() => true)).toEqual({ clips: 3 + 3 + 2 + 2, unvoiced: 3 });
+    // Back after the first scene: only that scene's line stays silent.
+    expect(await drives((clip) => clip <= 6)).toEqual({ clips: 6 + 2, unvoiced: 1 });
+  });
+
   it('caps the run streams one owner holds', async () => {
     process.env.OPENMAIC_GENERATION_RUN_STREAMS_PER_OWNER = '1';
     try {

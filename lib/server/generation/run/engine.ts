@@ -163,6 +163,13 @@ const log = createLogger('GenerationRun');
 /** Pause before each sequential retry of a clip the parallel pass left silent. */
 const SILENT_CLIP_RETRY_DELAY_MS = 1_500;
 
+/**
+ * Lines in a row that failed every retry before the voice counts as down. From
+ * then on a line gets one try, so an outage costs minutes and not hours; the
+ * first line voiced again restores the retries.
+ */
+const VOICE_DOWN_AFTER_LINES = 2;
+
 /** The avatars the agent-profiles step may pick from, as the generation preview offers them. */
 const AGENT_AVATARS = [
   {
@@ -622,6 +629,7 @@ async function executeClaimedRun(
 
   // Voice bindings this execution found unusable (a deleted clone).
   const unavailableBindings = new Set<string>();
+  let voiceFailuresInRow = 0;
 
   // ── One step ──
   /** What a step commits; `null` for a scene skipped in parallel mode. */
@@ -1094,11 +1102,13 @@ async function executeClaimedRun(
             ),
           {
             ...retryOptions(stepId, sceneIndex, 400),
+            ...(voiceFailuresInRow >= VOICE_DOWN_AFTER_LINES ? { maxRetries: 0 } : {}),
             // Billing/auth refusals will not recover on retry — skip the sleep.
             rethrow: (error) => isPermanentTtsFailure(error),
           },
         );
-        if (!clip) refused.add(action.id);
+        if (clip) voiceFailuresInRow = 0;
+        else refused.add(action.id);
         return clip;
       } catch (error) {
         if (isAbortError(error) || signal.aborted) throw error;
@@ -1122,6 +1132,7 @@ async function executeClaimedRun(
         // Keep generating: leave the line silent. Playback uses browser TTS
         // or reading-time pacing when there is no server clip.
         if (isPermanentTtsFailure(error)) refused.add(action.id);
+        else voiceFailuresInRow += 1;
         log.warn(
           `run ${run.id}: leaving speech ${action.id} unvoiced after TTS failure: ${
             error instanceof Error ? error.message : String(error)
