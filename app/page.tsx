@@ -28,9 +28,6 @@ import {
   X,
   Presentation,
   Loader2,
-  Plane,
-  Radio,
-  Navigation,
   Users,
 } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -45,6 +42,16 @@ import { cn } from '@/lib/utils';
 import { SettingsDialog } from '@/components/settings';
 import { AgentBar } from '@/components/agent/agent-bar';
 import { BriefingTypewriter } from '@/components/home/briefing-typewriter';
+import {
+  HOME_CLASS,
+  HOME_HERO_CLASS,
+  HOME_LIBRARY_CLASS,
+  HomeBackdrop,
+  HomeComposerHeader,
+  HomeLockup,
+  heroEntrance,
+  homeWasHeld,
+} from '@/components/home/home-frame';
 import { useTheme } from '@/lib/hooks/use-theme';
 import { discardGenerationRun } from '@/lib/generation-run-client/api';
 import { useOwnerRuns } from '@/lib/generation-run-client/use-owner-runs';
@@ -128,14 +135,9 @@ function HomePage() {
   const { theme, setTheme } = useTheme();
   const router = useRouter();
   // Do not replay the classic hero's entrance after the route handoff already
-  // carried the lockup and composer into place. The entrance is CSS, not a
-  // JS-driven animation, so the server-rendered hero is painted (and fades in)
-  // before the page's scripts have loaded instead of staying invisible.
-  const [swapped] = useState(arrivedByProSwap);
-  const heroEnter = (classes: string) =>
-    swapped
-      ? undefined
-      : `animate-in fill-mode-both ease-out motion-reduce:animate-none ${classes}`;
+  // carried the lockup and composer into place, or after `HomeHold` played it.
+  const [swapped] = useState(() => arrivedByProSwap() || homeWasHeld());
+  const heroEnter = (classes: string) => (swapped ? undefined : heroEntrance(classes));
   const showVocationalTestUi = shouldShowVocationalTestUi();
   const workbenchBuildEnabled = isProWorkbenchEnabled();
   const [workbenchRuntimeEnabled, setWorkbenchRuntimeEnabled] = useState(
@@ -548,7 +550,7 @@ function HomePage() {
   const canGenerate = briefingComplete;
 
   return (
-    <div className="ground-home min-h-[100dvh] w-full flex flex-col items-center px-4 pb-4 pt-20 md:px-8 md:pb-8 md:pt-20 overflow-x-hidden">
+    <div className={HOME_CLASS}>
       <input
         ref={fileInputRef}
         type="file"
@@ -683,74 +685,26 @@ function HomePage() {
       />
 
       {/* ═══ Airfield / plotting background ═══ */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-        <div className="ground-grid absolute inset-0" />
-        <div className="ground-radar absolute left-1/2 top-[34%] size-[42rem] -translate-x-1/2 -translate-y-1/2 rounded-full" />
-        <div className="ground-runway absolute left-1/2 top-0 h-[42rem] w-[11rem] -translate-x-1/2" />
-        <div className="absolute left-[5%] top-[18%] hidden items-center gap-2 text-[10px] font-semibold tracking-[0.24em] text-slate-400/70 xl:flex dark:text-slate-500/80">
-          <Navigation className="size-3.5" /> COURSE VECTOR 031°
-        </div>
-        <div className="absolute right-[6%] top-[44%] hidden items-center gap-2 text-[10px] font-semibold tracking-[0.24em] text-slate-400/70 xl:flex dark:text-slate-500/80">
-          <Radio className="size-3.5" /> COMMS ONLINE
-        </div>
-      </div>
+      <HomeBackdrop />
 
       {/* ═══ Hero section: title + input (centered, wider) ═══ */}
       <div
-        className={cn(
-          'relative z-20 w-full max-w-[860px] flex flex-col items-center mt-[5vh] md:mt-[7vh]',
-          heroEnter('fade-in slide-in-from-bottom-5 duration-600'),
-        )}
+        className={cn(HOME_HERO_CLASS, heroEnter('fade-in slide-in-from-bottom-5 duration-600'))}
       >
-        {/* ── Logo ── */}
-        <div className="relative flex flex-col items-center" data-pro-morph="lockup">
-          <div className="ground-kicker mb-4 inline-flex items-center gap-2 px-1 py-1 text-[10px] font-bold uppercase tracking-[0.28em]">
-            <Plane className="size-3.5" /> RSAF ops immersion training
-          </div>
-          <div
-            className={cn(
-              'mb-2 flex flex-col items-center',
-              heroEnter('fade-in zoom-in-90 duration-500 delay-100'),
-            )}
-          >
-            <div className="flex items-center gap-2 md:gap-3">
-              <img
-                src="/brand/ground-school-mark-minimal.svg"
-                alt="Ground School"
-                className="size-[56px] object-contain md:size-[70px]"
-              />
-              <span className="text-[2rem] font-black leading-[0.92] tracking-[-0.055em] text-[#252525] md:text-[2.9rem] dark:text-slate-100">
-                Ground School
-              </span>
-            </div>
-            <span className="mt-2 text-center font-mono text-[8px] font-bold uppercase tracking-[0.38em] text-[#3288c6] md:text-[9px]">
-              Brief · Learn · Fly
-            </span>
-          </div>
-          <div className="ground-brand-stripes mb-3 flex gap-1" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-          {workbenchEntryEnabled ? (
-            <div
-              className="absolute left-full top-0 ml-1.5 mt-[10px] md:ml-2 md:mt-[14px]"
-              data-pro-morph="badge"
-            >
-              <ProBadge active={false} onToggle={enterWorkbench} />
-            </div>
-          ) : null}
-        </div>
-
-        {/* ── Slogan ── */}
-        <p
-          className={cn(
-            'max-w-lg text-center text-sm font-medium tracking-wide text-slate-500 dark:text-slate-400 mb-8',
-            heroEnter('fade-in duration-300 delay-250'),
-          )}
-        >
-          {t('home.slogan')}
-        </p>
+        {/* ── Logo and slogan ── */}
+        <HomeLockup
+          entering={!swapped}
+          badge={
+            workbenchEntryEnabled ? (
+              <div
+                className="absolute left-full top-0 ml-1.5 mt-[10px] md:ml-2 md:mt-[14px]"
+                data-pro-morph="badge"
+              >
+                <ProBadge active={false} onToggle={enterWorkbench} />
+              </div>
+            ) : null
+          }
+        />
 
         {/* ── Unified input area ── */}
         <div className={cn('w-full', heroEnter('fade-in zoom-in-97 duration-300 delay-350'))}>
@@ -758,13 +712,7 @@ function HomePage() {
             data-pro-morph="composer"
             className="ground-composer w-full overflow-hidden rounded-[22px] transition-all focus-within:-translate-y-0.5"
           >
-            <div className="ground-composer-header flex h-9 items-center justify-between px-4 text-[9px] font-bold uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-2">
-                <span className="size-1.5 rounded-full bg-[#c9683f] shadow-[0_0_0_3px_rgba(201,104,63,0.14)]" />{' '}
-                Mission briefing
-              </span>
-              <span className="font-mono text-[9px] text-muted-foreground">GS / SORTIE 001</span>
-            </div>
+            <HomeComposerHeader />
             {/* ── Greeting + Profile + Agents ── */}
             <div className="relative z-20 flex items-start justify-between">
               <GreetingBar />
@@ -875,7 +823,7 @@ function HomePage() {
           action surface across root, folder, and empty. Until the library and
           folder reads resolve, the section shows a skeleton of its own layout
           (server-rendered, so it is on screen before the page's scripts run). */}
-      <div className="relative z-10 mt-12 w-full max-w-6xl flex flex-col items-center">
+      <div className={HOME_LIBRARY_CLASS}>
         {/* Trigger — divider-line with centered text. Fixed height keeps the
               bar geometrically stable when the New-folder action or the folder
               path appears/disappears (entering vs leaving a folder). */}

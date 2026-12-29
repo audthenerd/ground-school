@@ -15,6 +15,8 @@ const completionHooks = vi.hoisted(() => ({
   before: undefined as (() => Promise<void>) | undefined,
   /** Before each targeted scene write of a placement into a completed course. */
   beforeMutate: undefined as ((sceneId: string) => Promise<void>) | undefined,
+  /** Before the write that creates the course with its first narrated scene. */
+  beforeCreate: undefined as (() => Promise<void>) | undefined,
 }));
 vi.mock('@/lib/server/generation/run/document', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/server/generation/run/document')>();
@@ -23,6 +25,10 @@ vi.mock('@/lib/server/generation/run/document', async (importOriginal) => {
     completeRunCourse: async (input: Parameters<typeof actual.completeRunCourse>[0]) => {
       await completionHooks.before?.();
       return actual.completeRunCourse(input);
+    },
+    createRunCourse: async (input: Parameters<typeof actual.createRunCourse>[0]) => {
+      await completionHooks.beforeCreate?.();
+      return actual.createRunCourse(input);
     },
     mutateRunScene: async (input: Parameters<typeof actual.mutateRunScene>[0]) => {
       await completionHooks.beforeMutate?.(input.sceneId);
@@ -1588,8 +1594,9 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
   });
 
   it('releases the clips of a narration attempt that failed', async () => {
+    // A line that cannot be voiced is left silent, so the attempt fails on the
+    // scene's write, after its clips are stored.
     const base = fakeServices({ research: async () => null });
-    let clips = 0;
     const { services, calls } = fakeServices({
       research: async () => null,
       sceneActions: async (owner, input, ctx) => {
@@ -1600,15 +1607,17 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
         ] as never;
         return result;
       },
-      narrateClip: async (owner, input, ctx) => {
-        clips += 1;
-        if (clips === 2) throw Object.assign(new Error('voice refused'), { httpStatus: 400 });
-        return base.services.narrateClip(owner, input, ctx);
-      },
     });
     const run = await start(runInput({ outlineReview: 'auto' }));
-    expect(await drive(run.id, services)).toBe('paused');
-    expect(calls.releasedClips).toHaveLength(1);
+    completionHooks.beforeCreate = async () => {
+      throw new Error('scene write failed');
+    };
+    try {
+      expect(await drive(run.id, services)).toBe('paused');
+    } finally {
+      completionHooks.beforeCreate = undefined;
+    }
+    expect(calls.releasedClips).toHaveLength(2);
     const entries = await pool.query('SELECT 1 FROM asset_entries WHERE id = ANY($1)', [
       calls.releasedClips,
     ]);

@@ -168,6 +168,7 @@ describe('Roundtable suggested replies', () => {
     expect(onMessageSend).toHaveBeenCalledExactlyOnceWith(label, {
       sessionType: 'wingman_qa',
       wingmanAgentId: 'default-2',
+      suggestedReply: true,
     });
   });
 
