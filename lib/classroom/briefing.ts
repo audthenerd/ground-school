@@ -6,7 +6,7 @@
 import { Parser } from 'htmlparser2';
 import type { PPTElement } from '@openmaic/dsl';
 
-import { withoutQuestionId } from '@/lib/ground-school/question-ids';
+import { withoutQuizItem } from '@/lib/ground-school/question-ids';
 
 /** More points than this do not fit one briefing at a readable size. */
 export const MAX_BRIEFING_ITEMS = 8;
@@ -125,7 +125,7 @@ export function readBriefing(scene: SlideLike | null | undefined): Briefing | un
   const items = parts
     .map((p) => p.replace(/^(?:[•●▪]\s*|-\s+)/, ''))
     .filter((p) => p && !AUTHOR_NOTE.test(p))
-    .flatMap((p) => withoutQuestionId(p) ?? []);
+    .flatMap((p) => withoutQuizItem(p) ?? []);
   return { title, items };
 }
 

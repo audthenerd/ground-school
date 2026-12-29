@@ -5,6 +5,7 @@ import {
   withoutQuestionIdsInHtml,
   withoutQuestionIdsInOutline,
   withoutQuestionTalk,
+  withoutQuizItem,
 } from '@/lib/ground-school/question-ids';
 
 describe('lesson text without question-bank items', () => {
@@ -18,6 +19,12 @@ describe('lesson text without question-bank items', () => {
       'ADG defends homeland airspace',
     );
     expect(withoutQuestionId('• ADG sits under ADOC')).toBe('• ADG sits under ADOC');
+  });
+
+  it('leaves the references of a saved slide', () => {
+    expect(withoutQuizItem('One (Q041)')).toBe('One (Q041)');
+    expect(withoutQuizItem('Q009: UC oversees UAV systems')).toBe('UC oversees UAV systems');
+    expect(withoutQuizItem('Q191: X — True')).toBeUndefined();
   });
 
   it('cuts the sentences that quote an item out of narration', () => {
