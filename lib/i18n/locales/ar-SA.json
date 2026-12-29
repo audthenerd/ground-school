@@ -1652,6 +1652,7 @@
     "browserNativeNote": "التعرف على الكلام المُدمج في المتصفح لا يحتاج تكوينًا وهو مجاني تمامًا",
     "providerOpenAITTS": "OpenAI TTS (gpt-4o-mini-tts)",
     "providerAzureTTS": "Azure TTS",
+    "providerPollyTTS": "Amazon Polly",
     "providerGLMTTS": "GLM TTS",
     "providerQwenTTS": "Qwen TTS (سحابة علي بابا بايليان)",
     "providerVoxCPMTTS": "VoxCPM2",

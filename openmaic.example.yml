@@ -82,6 +82,43 @@ providers:
   #     - id: serena
   #       name: Serena
 
+  # Azure Speech with its two Singapore English voices. baseUrl names the
+  # region of the Speech resource (Southeast Asia here). The voices list keeps
+  # the cast to these two; the first is the narrator's.
+  # azure-speech:
+  #   preset: azure-tts
+  #   baseUrl: https://southeastasia.tts.speech.microsoft.com
+  #   apiKey: ${TTS_AZURE_API_KEY}
+  #   options:
+  #     # The free (F0) tier allows 20 requests a minute. Remove on S0.
+  #     requestsPerMinute: 20
+  #   voices:
+  #     - id: en-SG-LunaNeural
+  #       name: Luna
+  #       language: en-SG
+  #       gender: female
+  #     - id: en-SG-WayneNeural
+  #       name: Wayne
+  #       language: en-SG
+  #       gender: male
+
+  # Amazon Polly in the Singapore region. The key is an IAM access key pair,
+  # written accessKeyId:secretAccessKey. Jasmine is Polly's only Singapore
+  # English voice, so the second voice here is a British one. The first is the
+  # narrator's. For another region, set baseUrl to its Polly endpoint.
+  # polly:
+  #   preset: polly-tts
+  #   apiKey: ${TTS_POLLY_API_KEY}
+  #   voices:
+  #     - id: Jasmine
+  #       name: Jasmine
+  #       language: en-SG
+  #       gender: female
+  #     - id: Brian
+  #       name: Brian
+  #       language: en-GB
+  #       gender: male
+
   # Zhipu GLM CogView image generation:
   # glm-image:
   #   preset: glm-image
@@ -146,6 +183,8 @@ slots:
   # Requests to it are spaced to 5 a minute; with a higher allowance, set
   # requestsPerMinute among its provider options.
   # tts: meralion-tts
+  # tts: azure-speech
+  # tts: polly
   # tts: minimax:speech-2.8-turbo
 
   # null turns a capability off by default; users may still turn it on

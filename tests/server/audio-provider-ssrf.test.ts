@@ -140,6 +140,16 @@ const TTS_CASES: Array<{ name: string; config: (baseUrl: string) => TTSModelConf
     }),
   },
   {
+    name: 'polly-tts',
+    config: (baseUrl) => ({
+      providerId: 'polly-tts',
+      apiKey: 'id:secret',
+      baseUrl,
+      voice: 'Jasmine',
+      publicOnly: false,
+    }),
+  },
+  {
     name: 'glm-tts',
     config: (baseUrl) => ({
       providerId: 'glm-tts',

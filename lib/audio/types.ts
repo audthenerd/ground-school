@@ -91,6 +91,7 @@ export type BuiltInTTSProviderId =
   | 'minimax-tts'
   | 'google-tts'
   | 'meralion-tts'
+  | 'polly-tts'
   | 'lemonade-tts'
   | 'browser-native-tts';
 

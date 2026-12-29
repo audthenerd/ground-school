@@ -275,6 +275,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   'elevenlabs-tts': 'ElevenLabs',
   'openai-tts': 'OpenAI',
   'azure-tts': 'Azure',
+  'polly-tts': 'Amazon Polly',
   'browser-native-tts': 'the browser',
 };
 

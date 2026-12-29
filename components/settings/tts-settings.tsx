@@ -114,6 +114,8 @@ export function ttsEndpointPath(providerId: string): string {
       return '/unidirectional';
     case 'google-tts':
       return '/interactions';
+    case 'polly-tts':
+      return '/v1/speech';
     default:
       return '';
   }
