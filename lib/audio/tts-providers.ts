@@ -892,7 +892,7 @@ async function generateAzureTTS(
     headers: {
       'Ocp-Apim-Subscription-Key': config.apiKey!,
       'Content-Type': 'application/ssml+xml; charset=utf-8',
-      'X-Microsoft-OutputFormat': 'audio-16khz-128kbitrate-mono-mp3',
+      'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3',
     },
     body: ssml,
     signal,
@@ -900,7 +900,12 @@ async function generateAzureTTS(
 
   if (!response.ok) {
     throwIfTtsRateLimited('Azure', response.status, response.headers?.get('retry-after'));
-    throw new Error(`Azure TTS API error: ${response.statusText}`);
+    // Azure answers most refusals with an empty body, so the status is the
+    // reason; carrying it lets a bad key or a spent quota stop the retries.
+    throw Object.assign(
+      new Error(`Azure TTS API error (HTTP ${response.status}): ${response.statusText}`),
+      { statusCode: response.status },
+    );
   }
 
   return await validateTTSAudioResponse(response, 'Azure', 'mp3');
