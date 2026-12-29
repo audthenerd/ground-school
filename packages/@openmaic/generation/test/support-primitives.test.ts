@@ -14,6 +14,16 @@ describe('action parser', () => {
     ]);
   });
 
+  it('keeps speech from text items missing the content key or split by a stray bracket', () => {
+    const actions = parseActionsFromStructuredOutput(
+      '[{"type":"action","name":"spotlight","params":{"elementId":"a"}},' +
+        '{"type":"text":"First line."}], {"type":"text","content":"Second line."},' +
+        '{"type":"action","name":"text","params":{}}]',
+      'slide',
+    );
+    expect(actions.map((action) => action.type)).toEqual(['spotlight', 'speech', 'speech']);
+  });
+
   it('filters slide-only actions from non-slide scenes', () => {
     expect(
       parseActionsFromStructuredOutput(

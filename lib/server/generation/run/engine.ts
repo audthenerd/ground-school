@@ -160,6 +160,16 @@ import type {
 
 const log = createLogger('GenerationRun');
 
+/** Pause before each sequential retry of a clip the parallel pass left silent. */
+const SILENT_CLIP_RETRY_DELAY_MS = 1_500;
+
+/**
+ * Lines in a row that failed every retry before the voice counts as down. From
+ * then on a line gets one try, so an outage costs minutes and not hours; the
+ * first line voiced again restores the retries.
+ */
+const VOICE_DOWN_AFTER_LINES = 2;
+
 /** The avatars the agent-profiles step may pick from, as the generation preview offers them. */
 const AGENT_AVATARS = [
   {
@@ -619,6 +629,7 @@ async function executeClaimedRun(
 
   // Voice bindings this execution found unusable (a deleted clone).
   const unavailableBindings = new Set<string>();
+  let voiceFailuresInRow = 0;
 
   // ── One step ──
   /** What a step commits; `null` for a scene skipped in parallel mode. */
@@ -1042,6 +1053,8 @@ async function executeClaimedRun(
     let unvoiced = 0;
     // Clips voiced by a fallback provider because the slot's provider failed.
     let fallbackVoiced = 0;
+    // Lines a retry cannot voice: refused by the account, the store, or the voice choice.
+    const refused = new Set<string>();
     const fence = (tx: Queryable) => fenceGenerationRunWriteIn(tx, lease);
 
     const narrate = async (
@@ -1057,7 +1070,10 @@ async function executeClaimedRun(
         override,
       });
       // A voice of a provider the slot does not name stays unvoiced.
-      if (!chosen) return null;
+      if (!chosen) {
+        refused.add(action.id);
+        return null;
+      }
       const { voice, globalVoice } = chosen;
       const providerOptions = await resolveServerAgentVoiceOptions(teacher, {
         providerId: voice.providerId,
@@ -1066,7 +1082,7 @@ async function executeClaimedRun(
         language: languageDirective,
       });
       try {
-        return await withRouteRetry(
+        const clip = await withRouteRetry(
           () =>
             withDeadline(stepId, STEP_DEADLINES_MS.narrationClip, signal, (callSignal) =>
               services.narrateClip(
@@ -1086,10 +1102,14 @@ async function executeClaimedRun(
             ),
           {
             ...retryOptions(stepId, sceneIndex, 400),
+            ...(voiceFailuresInRow >= VOICE_DOWN_AFTER_LINES ? { maxRetries: 0 } : {}),
             // Billing/auth refusals will not recover on retry — skip the sleep.
             rethrow: (error) => isPermanentTtsFailure(error),
           },
         );
+        if (clip) voiceFailuresInRow = 0;
+        else refused.add(action.id);
+        return clip;
       } catch (error) {
         if (isAbortError(error) || signal.aborted) throw error;
         // The bound voice's clone is gone: one retry with a different voice.
@@ -1111,6 +1131,8 @@ async function executeClaimedRun(
         }
         // Keep generating: leave the line silent. Playback uses browser TTS
         // or reading-time pacing when there is no server clip.
+        if (isPermanentTtsFailure(error)) refused.add(action.id);
+        else voiceFailuresInRow += 1;
         log.warn(
           `run ${run.id}: leaving speech ${action.id} unvoiced after TTS failure: ${
             error instanceof Error ? error.message : String(error)
@@ -1119,15 +1141,32 @@ async function executeClaimedRun(
         return null;
       }
     };
+    // Lines the first pass left silent, voiced again one at a time after it,
+    // except those the account refused outright (billing, auth, voice).
+    const silent: SpeechAction[] = [];
+    const keepClip = (action: SpeechAction, clip: NarratedClip) => {
+      allocated.push(clip.assetId);
+      action.audioId = clip.assetId;
+      action.audioProvider = clip.providerId;
+      if (clip.providerId !== target.providerId) fallbackVoiced += 1;
+    };
     const narrateOne = async (action: SpeechAction) => {
       const clip = await narrate(action);
-      if (clip) {
-        allocated.push(clip.assetId);
-        action.audioId = clip.assetId;
-        action.audioProvider = clip.providerId;
-        if (clip.providerId !== target.providerId) fallbackVoiced += 1;
-      } else {
-        unvoiced += 1;
+      if (clip) keepClip(action, clip);
+      else silent.push(action);
+    };
+    // Clips wait for the provider's free slots (tts-pacing); this pass is for
+    // the lines an outage or another process on the same account left silent.
+    const retrySilent = async () => {
+      for (const action of silent.splice(0)) {
+        if (refused.has(action.id)) {
+          unvoiced += 1;
+          continue;
+        }
+        await services.sleep(SILENT_CLIP_RETRY_DELAY_MS, signal);
+        const clip = await narrate(action);
+        if (clip) keepClip(action, clip);
+        else unvoiced += 1;
       }
     };
     try {
@@ -1145,6 +1184,7 @@ async function executeClaimedRun(
       } else {
         for (const action of speechActions) await narrateOne(action);
       }
+      await retrySilent();
       if (unvoiced > 0) {
         log.warn(`run ${run.id}: ${stepId} left ${unvoiced} speech clip(s) unvoiced`);
       }

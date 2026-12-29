@@ -330,3 +330,16 @@ test('no-options cue keeps the main idle animation in normal and fullscreen view
   await expect(page.locator('[class~="group/bubble"]')).toHaveCount(0);
   expect(requests).toHaveLength(1);
 });
+
+test('a question typed in fullscreen opens the chat rail', async ({ page }) => {
+  test.setTimeout(90_000);
+  await mockChat(page, false);
+  await seedLesson(page);
+  await page.keyboard.press('F11');
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  const idle = await canvasGeometry(page);
+  await sendText(page, 'Where is the answer kept?');
+  // The bubble over the slide goes once the turn ends; the rail keeps the answer.
+  await expect(page.getByRole('tab', { name: 'Chat' })).toBeVisible();
+  await expect.poll(async () => (await canvasGeometry(page))!.width).toBeLessThan(idle!.width);
+});

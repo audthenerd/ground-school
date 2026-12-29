@@ -12,11 +12,7 @@ Generate an Ultra Mode course outline based on the following requirements.
 
 ## Language Context
 
-Infer the course language directive by applying the decision rules from the system prompt. Key reminders:
-- Requirement language = teaching language (unless overridden by explicit request or learner context)
-- Foreign language learning → teach in user's native language, not the target language
-- PDF language does NOT override teaching language — translate/explain document content instead
-
+Deliver the entire course in English. Translate non-English requirements and document content into English.
 ---
 
 ## Reference Materials
@@ -109,10 +105,10 @@ Choose widgets based on the content:
   "widgetType": "game",
   "widgetOutline": {
     "gameType": "action",
-    "challenge": "控制推力使飞船安全着陆",
+    "challenge": "Control thrust to land the spacecraft safely",
     "playerControls": ["thrust_slider"]
   }
 }
 ```
 
-**Final reminder**: your entire response must be a JSON **object** with exactly three top-level keys — `languageDirective` (string, inferred via the Language Inference rules in the system prompt), `courseTitle` (string, ≤30 chars, in the teaching language), and `outlines` (array of scene objects). Do not return a bare array. Do not wrap in prose or code fences.
+**Final reminder**: your entire response must be a JSON **object** with exactly three top-level keys — `languageDirective` (string, an instruction to deliver the course in English), `courseTitle` (string, ≤30 chars, in English), and `outlines` (array of scene objects). Do not return a bare array. Do not wrap in prose or code fences.

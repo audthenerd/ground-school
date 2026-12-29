@@ -27,6 +27,7 @@ import type { PBLContent } from '@/lib/types/stage';
 import { normalizeLegacyPBLContent } from '@/lib/pbl/legacy/read';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
 import { DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
+import { withoutQuestionIdsInOutline, withoutQuestionTalk } from '@/lib/ground-school/question-ids';
 
 import { StepRefusal, type StepContext, type StepLanguageModel } from './context';
 
@@ -162,11 +163,22 @@ export async function generateSceneActions(
     | GeneratedInteractiveContent
     | GeneratedPBLContent;
 
-  const actions = await generateActions(outline, generationContent, aiCall, {
-    ctx: generationCtx,
-    agents,
-    userProfile,
-    languageDirective,
+  const written = await generateActions(
+    withoutQuestionIdsInOutline(outline),
+    generationContent,
+    aiCall,
+    {
+      ctx: generationCtx,
+      agents,
+      userProfile,
+      languageDirective,
+    },
+  );
+  // A line that was only about a question-bank item goes with it.
+  const actions = written.flatMap((action): typeof written => {
+    if (action.type !== 'speech') return [action];
+    const text = withoutQuestionTalk(action.text);
+    return text ? [{ ...action, text }] : [];
   });
 
   log.info(`Generated ${actions.length} actions for: "${outline.title}"`);

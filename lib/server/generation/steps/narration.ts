@@ -21,7 +21,9 @@ import {
   DEFAULT_TTS_VOICES,
   isQwenCloneVoice,
 } from '@/lib/audio/constants';
-import type { TTSModelConfig, TTSProviderId } from '@/lib/audio/types';
+import type { ConfiguredTTSVoice, TTSModelConfig, TTSProviderId } from '@/lib/audio/types';
+import { isPermanentTtsFailure } from '@/lib/audio/tts-failure';
+import { deploymentConfig } from '@/lib/server/model-config/runtime';
 import { VOXCPM_AUTO_VOICE_ID, VOXCPM_TTS_PROVIDER_ID } from '@/lib/audio/voxcpm';
 import { recordGenerationUsage } from '@/lib/server/usage-storage';
 import {
@@ -49,6 +51,8 @@ export interface NarrationInput {
   /** The model a deprecated request names; it applies only to a requested provider. */
   requestedModelId?: string;
   speed?: number;
+  /** How to wait for a provider that limits requests a minute. */
+  pacing?: TTSModelConfig['pacing'];
   /** The voice's provider options (a VoxCPM voice prompt or registered voice, say). */
   providerOptions?: Record<string, unknown>;
   /** Filled in as the provider and voice resolve, for the caller's failure log. */
@@ -164,6 +168,7 @@ export async function synthesizeNarration(
     // The provider's own options (a VoxCPM backend, say) with the voice's.
     // A run cancels the request when it loses its lease or its course.
     signal: ctx.signal,
+    pacing: input.pacing,
     providerOptions: {
       ...adapterOptions(connection, ttsProviderOptions),
       ...(qwenCloneVoice ? { qwenVoiceClone: true } : {}),
@@ -189,28 +194,45 @@ export async function synthesizeNarration(
     return { audio, format, providerId: ttsProviderId, modelId: config.modelId };
   } catch (error) {
     if (ctx.signal?.aborted || !isTtsFailoverError(error)) throw error;
-    const fallback = serverFailoverConfig(ttsProviderId, requestedSpeed, ctx.signal);
-    if (!fallback) throw error;
+    const fallbacks = serverFailoverConfigs(ttsProviderId, requestedSpeed, ctx.signal);
+    if (!fallbacks.length) throw error;
 
     ctx.log.warn(
-      `${providerName(ttsProviderId)} failed; falling back to ${providerName(fallback.providerId)}: ${
+      `${providerName(ttsProviderId)} failed; falling back to ${providerName(fallbacks[0].providerId)}: ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
-    const { audio, format } = await generateTTS(fallback, text);
-    void recordGenerationUsage({
-      kind: 'tts',
-      unit: 'character',
-      providerId: fallback.providerId,
-      modelId: fallback.modelId,
-      quantity: text.length,
-    });
-    return {
-      audio,
-      format,
-      providerId: fallback.providerId,
-      modelId: fallback.modelId,
-    };
+    let lastError: unknown = error;
+    for (const [index, fallback] of fallbacks.entries()) {
+      try {
+        const { audio, format } = await generateTTS(fallback, text);
+        void recordGenerationUsage({
+          kind: 'tts',
+          unit: 'character',
+          providerId: fallback.providerId,
+          modelId: fallback.modelId,
+          quantity: text.length,
+        });
+        return {
+          audio,
+          format,
+          providerId: fallback.providerId,
+          modelId: fallback.modelId,
+        };
+      } catch (fallbackError) {
+        lastError = fallbackError;
+        // Only a voice or model the account refuses moves on to the catalogue
+        // default; anything else (a rate limit, an outage) would fail again.
+        const next = fallbacks[index + 1];
+        if (ctx.signal?.aborted || !next || !isPermanentTtsFailure(fallbackError)) break;
+        ctx.log.warn(
+          `${providerName(fallback.providerId)} refused voice ${fallback.voice}; retrying with ${next.voice}`,
+        );
+      }
+    }
+    // A fallback account that refuses (no credits, no key) must not make a line
+    // the primary only rate-limited look unrecoverable: a later try may voice it.
+    throw isPermanentTtsFailure(lastError) && !isPermanentTtsFailure(error) ? error : lastError;
   }
 }
 
@@ -225,33 +247,57 @@ function providerName(providerId: string): string {
   return TTS_PROVIDERS[providerId as keyof typeof TTS_PROVIDERS]?.name ?? providerId;
 }
 
+/** The deployment's declaration of a TTS provider, found by preset. */
+function deploymentTtsProvider(presetId: string) {
+  const providers = deploymentConfig().layer?.config.providers ?? {};
+  return Object.values(providers).find((provider) => provider.preset === presetId);
+}
+
 /**
- * The config for the primary provider's declared server failover
- * (`serverFailoverProviderId` in the TTS catalog), with its default voice, or
- * null when the primary declares none or the failover is disabled or unkeyed.
+ * The configs for the primary provider's declared server failover
+ * (`serverFailoverProviderId` in the TTS catalog): first with the voice and
+ * model the deployment configures for that provider, then with the catalogue
+ * default voice in case the account refuses the configured one. Empty when
+ * the primary declares none or the failover is disabled or unkeyed.
  */
-function serverFailoverConfig(
+function serverFailoverConfigs(
   primaryProviderId: string,
   speed: number,
   signal?: AbortSignal,
-): TTSModelConfig | null {
+): TTSModelConfig[] {
   const failoverId =
     TTS_PROVIDERS[primaryProviderId as keyof typeof TTS_PROVIDERS]?.serverFailoverProviderId;
-  if (!failoverId) return null;
-  if (isServerTTSProviderDisabled(failoverId)) return null;
-  if (!isServerConfiguredProvider('tts', failoverId)) return null;
+  if (!failoverId) return [];
+  if (isServerTTSProviderDisabled(failoverId)) return [];
+  if (!isServerConfiguredProvider('tts', failoverId)) return [];
   const apiKey = resolveTTSApiKey(failoverId);
-  if (!apiKey) return null;
+  if (!apiKey) return [];
 
-  return {
+  const catalogueModel = DEFAULT_TTS_MODELS[failoverId as keyof typeof DEFAULT_TTS_MODELS];
+  const catalogueVoice = DEFAULT_TTS_VOICES[failoverId as keyof typeof DEFAULT_TTS_VOICES];
+  const declared = deploymentTtsProvider(failoverId);
+  const declaredModels = declared?.models ?? [];
+  const modelId =
+    !declaredModels.length || declaredModels.includes(catalogueModel)
+      ? catalogueModel
+      : declaredModels[0];
+  const voices = declared?.voices as ConfiguredTTSVoice[] | undefined;
+  const configuredVoice = configuredDefaultVoice(declared?.options, voices);
+
+  const base = {
     providerId: failoverId,
-    modelId: DEFAULT_TTS_MODELS[failoverId as keyof typeof DEFAULT_TTS_MODELS],
-    voice: DEFAULT_TTS_VOICES[failoverId as keyof typeof DEFAULT_TTS_VOICES],
+    modelId,
     speed: Math.min(1.2, Math.max(0.7, speed)),
     apiKey,
     baseUrl: resolveTTSBaseUrl(failoverId),
     publicOnly: false,
     managed: true,
     signal,
-  };
+  } satisfies Omit<TTSModelConfig, 'voice'>;
+  const configs: TTSModelConfig[] = [];
+  if (configuredVoice)
+    configs.push({ ...base, voice: configuredVoice, ...(voices ? { voices } : {}) });
+  if (catalogueVoice && catalogueVoice !== configuredVoice)
+    configs.push({ ...base, voice: catalogueVoice });
+  return configs;
 }

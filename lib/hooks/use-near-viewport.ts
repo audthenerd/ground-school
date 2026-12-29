@@ -4,6 +4,18 @@ import { useEffect, useState, type RefObject } from 'react';
 const NEAR_VIEWPORT_MARGIN_PX = 200;
 
 /**
+ * The scroller the element lives in, or null for the page itself. The margin
+ * below grows only the observer's root: inside a nested scroller a page-rooted
+ * observer clips at the scroller's edge, so nothing is ever "near".
+ */
+function scrollRoot(el: Element): Element | null {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (/auto|scroll|overlay/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return null;
+}
+
+/**
  * Cheap "near viewport" IntersectionObserver so off-screen thumbnails skip the
  * live slide-canvas render (which mounts a downscaled slide-renderer scene).
  * Items within 200px of the viewport render eagerly so scrolling feels instant.
@@ -31,7 +43,7 @@ export function useNearViewport(ref: RefObject<Element | null>): boolean {
       (entries) => {
         for (const e of entries) setVisible(e.isIntersecting);
       },
-      { root: null, rootMargin: `${NEAR_VIEWPORT_MARGIN_PX}px 0px`, threshold: 0 },
+      { root: scrollRoot(el), rootMargin: `${NEAR_VIEWPORT_MARGIN_PX}px 0px`, threshold: 0 },
     );
     io.observe(el);
     return () => io.disconnect();

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_LANGUAGE_DIRECTIVE } from '@openmaic/generation';
 
 import { StepAbortedError } from '@/lib/server/generation/steps/context';
 import {
@@ -31,7 +32,7 @@ const body: Omit<OutlineInput, 'model'> = {
 };
 
 const OUTLINE_TEXT = JSON.stringify({
-  languageDirective: 'Teach in English.',
+  languageDirective: 'Teach in Chinese.',
   courseTitle: 'Fractions',
   outlines: [
     { id: 'o1', type: 'slide', title: 'Halves', description: 'd', keyPoints: ['a'] },
@@ -80,7 +81,7 @@ describe('outline step', () => {
     });
   });
 
-  it('reports the directive, the title and each outline as the model writes them', async () => {
+  it('reports the English directive, the title and each outline as the model writes them', async () => {
     streams(OUTLINE_TEXT);
     const events: OutlineEvent[] = [];
     const result = await generateOutlines({ ...body, model }, stepContext(events));
@@ -92,7 +93,8 @@ describe('outline step', () => {
       'outline',
     ]);
     expect(result).toMatchObject({
-      languageDirective: 'Teach in English.',
+      // English-only: the model's own directive is ignored.
+      languageDirective: DEFAULT_LANGUAGE_DIRECTIVE,
       courseTitle: 'Fractions',
       taskEngineMode: false,
       outlines: [

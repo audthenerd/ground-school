@@ -143,6 +143,8 @@ slots:
   # image: openai-image:gpt-image-2
   # Primary classroom TTS: MERaLiON Singapore English. Keep ElevenLabs keyed
   # for automatic failover when MERaLiON is down or rate-limited.
+  # Requests to it are spaced to 5 a minute; with a higher allowance, set
+  # requestsPerMinute among its provider options.
   # tts: meralion-tts
   # tts: minimax:speech-2.8-turbo
 

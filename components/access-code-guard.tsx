@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState, ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { AccessCodeModal } from '@/components/access-code-modal';
+import { HomeHold } from '@/components/home/home-frame';
 import { importLegacyModelSettings } from '@/components/model-settings-init';
 import { modelSettingsClient } from '@/lib/model-settings/client';
 import { reloadAgentRegistry } from '@/lib/orchestration/registry/store';
 
 export function AccessCodeGuard({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [status, setStatus] = useState<{
     enabled: boolean;
     authenticated: boolean;
@@ -39,7 +42,8 @@ export function AccessCodeGuard({ children }: { children: ReactNode }) {
 
   const needsAuth = !status.loading && status.enabled && !status.authenticated;
   // Hold page mount until the access cookie exists. Classroom and library
-  // loads run on mount and the gate answers those APIs with 401.
+  // loads run on mount and the gate answers those APIs with 401. The home page
+  // has a stand-in that sends nothing, so its first paint is not blank.
   const canRenderChildren = !status.loading && (!status.enabled || status.authenticated);
 
   return (
@@ -70,7 +74,7 @@ export function AccessCodeGuard({ children }: { children: ReactNode }) {
           }}
         />
       )}
-      {canRenderChildren ? children : null}
+      {canRenderChildren ? children : pathname === '/' ? <HomeHold /> : null}
     </>
   );
 }

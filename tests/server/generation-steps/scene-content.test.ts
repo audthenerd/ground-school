@@ -1,3 +1,5 @@
+import { readBriefing } from '@/lib/classroom/briefing';
+import { buildSortieRequirement } from '@/lib/ground-school/sortie-briefing';
 import sharp from 'sharp';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -100,6 +102,45 @@ describe('scene content step', () => {
     expect(options.targetLanguage).toBeUndefined();
   });
 
+  it('retries a lecture slide laid out as cards with a title-and-bullets correction', async () => {
+    const text = (id: string, left: number, top: number, html: string) => ({
+      id,
+      type: 'text',
+      left,
+      top,
+      width: 400,
+      height: 120,
+      rotate: 0,
+      content: html,
+    });
+    const cards = {
+      elements: [
+        text('title', 60, 40, '<p>Commands</p>'),
+        text('left', 60, 200, '<p>ACC</p>'),
+        text('right', 520, 200, '<p>APGC</p>'),
+      ],
+    };
+    const briefing = {
+      elements: [
+        text('title', 60, 40, '<p>Commands</p>'),
+        text('body', 60, 200, '<ul><li>ACC</li><li>APGC</li></ul>'),
+      ],
+    };
+    mocks.generateSceneContent.mockResolvedValueOnce(cards).mockResolvedValueOnce(briefing);
+    mocks.callLLM.mockResolvedValue({ text: '{}' });
+
+    const result = await generateSceneContent(
+      { ...input(), outline: { ...outline, suggestedImageIds: [] }, pdfImages: [] },
+      { log: testLogger(), resolveVisionImages: mocks.resolveVisionImagesStub },
+    );
+
+    expect(result.content).toBe(briefing);
+    expect(mocks.generateSceneContent).toHaveBeenCalledTimes(2);
+    const retryCall = mocks.generateSceneContent.mock.calls[1]![1];
+    await retryCall('stage prompt', 'user prompt');
+    expect(mocks.callLLM.mock.calls.at(-1)![0].system).toContain('Your last answer was rejected');
+  });
+
   it('refuses when the generator produces nothing', async () => {
     mocks.generateSceneContent.mockResolvedValue(null);
     const failure = await generateSceneContent(input(), {
@@ -110,6 +151,71 @@ describe('scene content step', () => {
     expect(failure).toMatchObject({
       reason: 'generation-failed',
       message: 'Failed to generate content: Leaves',
+    });
+  });
+
+  describe('of an RSAF Commands sortie', () => {
+    const text = (left: number, top: number, html: string) => ({
+      type: 'text',
+      left,
+      top,
+      width: 400,
+      height: 200,
+      content: html,
+    });
+    const good = {
+      elements: [text(60, 50, '<p>ADOC</p>'), text(60, 300, '<p>• One point.</p><p>• Two.</p>')],
+    };
+    const columns = {
+      elements: [
+        text(60, 50, '<p>ADOC</p>'),
+        text(60, 300, '<p>Role</p><p>Protects the airspace of Singapore</p>'),
+        text(520, 300, '<p>Groups</p><p>AOCG runs the operations centre</p>'),
+      ],
+    };
+    const generate = (over: Partial<SceneOutline> = {}) =>
+      generateSceneContent(
+        {
+          outline: { ...outline, title: 'ADOC', suggestedImageIds: undefined, ...over },
+          requirements: { requirement: buildSortieRequirement('L2') } as never,
+          model: visionModel,
+        },
+        { log: testLogger(), resolveVisionImages: mocks.resolveVisionImagesStub },
+      );
+
+    it('keeps a slide that is a title with bullets', async () => {
+      mocks.generateSceneContent.mockResolvedValue(good);
+      expect((await generate()).content).toBe(good);
+      expect(mocks.generateSceneContent).toHaveBeenCalledOnce();
+    });
+
+    it('asks again for a column layout, then rebuilds it with its own statements', async () => {
+      mocks.generateSceneContent.mockResolvedValueOnce(columns).mockResolvedValueOnce(good);
+      expect((await generate()).content).toBe(good);
+
+      mocks.generateSceneContent.mockReset();
+      mocks.generateSceneContent.mockResolvedValue(columns);
+      const { content: rebuilt } = await generate();
+      expect(mocks.generateSceneContent).toHaveBeenCalledTimes(2);
+      expect(
+        readBriefing({ content: { type: 'slide', canvas: rebuilt as never }, title: 'ADOC' }),
+      ).toEqual({
+        title: 'ADOC',
+        items: ['Protects the airspace of Singapore', 'AOCG runs the operations centre'],
+      });
+    });
+
+    it.each([
+      ['game', { gameType: 'puzzle' }],
+      ['diagram', { diagramType: 'hierarchy' }],
+    ] as const)('builds a %s activity without the model', async (widgetType, widgetOutline) => {
+      const { content: activity } = await generate({
+        type: 'interactive',
+        widgetType,
+        widgetOutline,
+      });
+      expect(activity).toMatchObject({ widgetType, html: expect.stringContaining('(ACC)') });
+      expect(mocks.generateSceneContent).not.toHaveBeenCalled();
     });
   });
 });

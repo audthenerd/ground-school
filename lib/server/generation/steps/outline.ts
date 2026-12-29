@@ -68,30 +68,9 @@ const MAX_STREAM_RETRIES = 2;
 const MAX_OUTLINE_STREAM_BYTES = 512 * 1024;
 
 /**
- * Extract the languageDirective from the streamed wrapper JSON.
- * Matches `"languageDirective":"<value>"` in partial JSON like:
- *   {"languageDirective":"Teach in English...","outlines":[...
- */
-function extractLanguageDirective(buffer: string): string | null {
-  // The directive is the first key of the wrapper object, so it can only ever
-  // appear in the head of the buffer. Bound the scan to keep this O(1) per
-  // streamed chunk — it is called on the full, growing buffer on every chunk,
-  // which is otherwise O(n²) over the stream.
-  const head = buffer.length > 8192 ? buffer.slice(0, 8192) : buffer;
-  const match = head.match(/"languageDirective"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-  if (!match) return null;
-  try {
-    return JSON.parse(`"${match[1]}"`);
-  } catch {
-    return match[1];
-  }
-}
-
-/**
  * Extract the courseTitle from the streamed wrapper JSON.
- * Same head-bound scan as `extractLanguageDirective` — the title is a
- * top-level key near the start of the wrapper object, so it only appears in
- * the buffer head. Returns the decoded title, or null if not yet streamed.
+ * The title is a top-level key near the start of the wrapper object, so only
+ * the buffer head is scanned: this runs on the full, growing buffer per chunk. Returns the decoded title, or null if not yet streamed.
  */
 const COURSE_TITLE_RE = /"courseTitle"\s*:\s*"((?:[^"\\]|\\.)*)"/;
 
@@ -618,7 +597,7 @@ async function streamOutlines(
   };
 
   let parsedOutlines: SceneOutline[] = [];
-  let languageDirective: string | null = null;
+  let languageDirectiveSent = false;
   let courseTitle: string | null = null;
   let lastError: string | undefined;
   let lastCause: unknown;
@@ -635,7 +614,7 @@ async function streamOutlines(
       let fullTextBytes = 0;
       let scanFrom = 0;
       parsedOutlines = [];
-      languageDirective = null;
+      languageDirectiveSent = false;
       courseTitle = null;
       const usedOutlineIds = new Set<string>();
       // Consume the FULL stream, not just textStream: errors that
@@ -677,13 +656,13 @@ async function streamOutlines(
           break;
         }
 
-        // Try to extract language directive early
-        if (!languageDirective) {
-          languageDirective = extractLanguageDirective(fullText);
-          if (languageDirective) emit({ type: 'languageDirective', data: languageDirective });
+        // Courses are English-only, so the model's own directive is not used.
+        if (!languageDirectiveSent) {
+          languageDirectiveSent = true;
+          emit({ type: 'languageDirective', data: DEFAULT_LANGUAGE_DIRECTIVE });
         }
 
-        // Try to extract course title early (same pattern as languageDirective)
+        // Try to extract course title early
         if (!courseTitle) {
           courseTitle = extractCourseTitle(fullText);
           if (courseTitle) emit({ type: 'courseTitle', data: courseTitle });
@@ -753,7 +732,7 @@ async function streamOutlines(
           ? 'LLM response could not be parsed into outlines'
           : 'LLM returned empty response';
         log.warn(
-          `Outlines attempt ${attempt} diagnostics: textLen=${fullText.length}, outlines=${parsedOutlines.length}, languageDirective=${languageDirective ? 'yes' : 'no'}, preview=${JSON.stringify(fullText.slice(0, 240))}`,
+          `Outlines attempt ${attempt} diagnostics: textLen=${fullText.length}, outlines=${parsedOutlines.length}, preview=${JSON.stringify(fullText.slice(0, 240))}`,
         );
 
         // The fallback round is the last attempt: it is not retried.
@@ -818,7 +797,7 @@ async function streamOutlines(
   return {
     // Replace sequential gen_img_N/gen_vid_N with globally unique IDs
     outlines,
-    languageDirective: languageDirective || DEFAULT_LANGUAGE_DIRECTIVE,
+    languageDirective: DEFAULT_LANGUAGE_DIRECTIVE,
     courseTitle: courseTitle || undefined,
     taskEngineMode,
   };

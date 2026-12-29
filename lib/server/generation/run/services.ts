@@ -87,6 +87,7 @@ import { storeGeneratedAsset } from '@/lib/server/store-generated-asset';
 import { DEFAULT_WEB_SEARCH_PROVIDER_ID } from '@/lib/web-search/constants';
 import { resolveWebSearchConnection } from '@/lib/server/web-search-config';
 
+import { NARRATION_QUEUE_MS } from './deadline';
 import { ownerAssetExists } from './media';
 import type { RunNarrationTarget } from './narration-voice';
 
@@ -260,9 +261,10 @@ function narrationMimeType(format: string): string | undefined {
 /** The model of `stage` for the owner the run works for now (a claim may have moved it). */
 async function stageModel(ownerId: string, stage: LlmStage): Promise<ResolvedModel> {
   const { resolveGenerationLlmOverride } = await import('./llm-override');
-  const override = await resolveGenerationLlmOverride();
+  const workspaceId = await backgroundWorkspaceId(ownerId);
+  const override = await resolveGenerationLlmOverride(stage, workspaceId);
   if (override) return override;
-  return resolveModel({ stage, workspaceId: await backgroundWorkspaceId(ownerId) });
+  return resolveModel({ stage, workspaceId });
 }
 
 /**
@@ -532,6 +534,7 @@ export const defaultRunStepServices: RunStepServices = {
         connection: input.target.connection,
         requestedVoice: input.voice,
         speed: input.speed,
+        pacing: { maxWaitMs: NARRATION_QUEUE_MS },
         ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
       },
       ctx,

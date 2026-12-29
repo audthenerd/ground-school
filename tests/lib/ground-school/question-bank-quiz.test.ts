@@ -34,9 +34,32 @@ describe('bankItemToQuizQuestion', () => {
     const q = bankItemToQuizQuestion(item);
     expect(q.type).toBe('single');
     expect(q.options?.map((o) => o.value)).toEqual(['A', 'B', 'C', 'D']);
-    expect(q.answer).toEqual(['A']);
+    expect(q.options?.map((o) => o.label).sort()).toEqual(['ACC', 'ADOC', 'AFTC', 'APGC']);
+    expect(q.options?.find((o) => o.value === q.answer?.[0])?.label).toBe('ACC');
     expect(q.analysis).toBe('ACC flies combat');
     expect(q.bloomsLevel).toBe('remember');
+  });
+
+  it('does not let one letter pass the quiz, and gives every call the same order', () => {
+    const singles = filterQuestionBank(DEFAULT_SORTIE_TOPICS)
+      .map(bankItemToQuizQuestion)
+      .filter((q) => q.type === 'single' && (q.options?.length ?? 0) > 2);
+    for (const letter of ['A', 'B', 'C', 'D']) {
+      const share = singles.filter((q) => q.answer?.[0] === letter).length / singles.length;
+      expect(share).toBeLessThan(0.45);
+    }
+    expect(filterQuestionBank(DEFAULT_SORTIE_TOPICS).map(bankItemToQuizQuestion)).toEqual(
+      filterQuestionBank(DEFAULT_SORTIE_TOPICS).map(bankItemToQuizQuestion),
+    );
+  });
+
+  it('keeps letters in an explanation on the option they were written for', () => {
+    const item = loadQuestionBank().find(({ id }) => id === 'Q260')!;
+    const q = bankItemToQuizQuestion(item);
+    const letter = (start: string) =>
+      q.options!.find((o) => o.label.startsWith(start))!.value.toLowerCase();
+    expect(q.analysis).toContain(`(${letter('PC Helicopter Group')}) DAG protects`);
+    expect(q.analysis).toContain(`(${letter('Air Power Generation')}) Force Protection`);
   });
 
   it('maps Yes/No numeric answers', () => {

@@ -716,6 +716,20 @@ describe('OpenAI provider defaults', () => {
     expect(body).not.toHaveProperty('enable_thinking');
   });
 
+  it.each([
+    [undefined, false],
+    [{ mode: 'disabled' }, false],
+    [{ mode: 'enabled' }, true],
+  ] as const)('states the thinking mode for Nemotron 3 (%j)', async (thinking, enabled) => {
+    const body = await captureInjectedRequestBody(
+      'openai',
+      'nvidia/nemotron-3.5-lightning-30b-a3b',
+      thinking as never,
+      'https://integrate.api.nvidia.com/v1',
+    );
+    expect(body).toMatchObject({ chat_template_kwargs: { enable_thinking: enabled } });
+  });
+
   it('recovers reasoning_content from a custom OpenAI gateway stream', async () => {
     const originalFetch = globalThis.fetch;
     const fetchMock = vi.fn(async () => {

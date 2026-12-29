@@ -128,3 +128,34 @@ describe('KaTeX injection', () => {
     );
   });
 });
+
+describe('state publication', () => {
+  const helper = 'data-openmaic-publish-state';
+  const page = (script: string, body = '<body>') =>
+    `<!DOCTYPE html><html><head></head>${body}<p>x</p><script>${script}</script></body></html>`;
+
+  it('defines a missing helper and scope, once', () => {
+    const repaired = postProcessInteractiveHtml(page('publishState({ summary: "a" });'));
+    expect(repaired).toContain(helper);
+    expect(repaired).toContain('<body id="experiment">');
+    expect(postProcessInteractiveHtml(repaired)).toBe(repaired);
+  });
+
+  it('leaves a complete page, and one that never publishes, as written', () => {
+    const complete = page(
+      'function publishState(o) {} publishState({});',
+      '<body><div id="experiment"></div>',
+    );
+    expect(postProcessInteractiveHtml(complete)).toBe(complete);
+    const plain = page('console.log(1)');
+    expect(postProcessInteractiveHtml(plain)).toBe(plain);
+  });
+
+  it('gives a page that defines the helper the scope it needs', () => {
+    const repaired = postProcessInteractiveHtml(
+      page('function publishState(o) {} publishState({});', '<body class="game">'),
+    );
+    expect(repaired).toContain('<body id="experiment" class="game">');
+    expect(repaired).not.toContain(helper);
+  });
+});

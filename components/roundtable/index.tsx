@@ -74,7 +74,12 @@ interface RoundtableProps {
   readonly canSendMessage?: () => boolean;
   readonly onMessageSend?: (
     message: string,
-    options?: { sessionType?: 'qa' | 'wingman_qa'; wingmanAgentId?: string },
+    options?: {
+      sessionType?: 'qa' | 'wingman_qa';
+      wingmanAgentId?: string;
+      /** The message is a suggested reply, picked over the slide. */
+      suggestedReply?: boolean;
+    },
   ) => void;
   readonly onDiscussionStart?: (request: DiscussionAction) => void;
   readonly onDiscussionSkip?: () => void;
@@ -541,7 +546,11 @@ export function Roundtable({
     setIsSendCooldown(true);
     showLocalUserMessage(label);
     if (sessionType === 'wingman_qa') {
-      onMessageSend?.(label, { sessionType: 'wingman_qa', wingmanAgentId: wingman?.id });
+      onMessageSend?.(label, {
+        sessionType: 'wingman_qa',
+        wingmanAgentId: wingman?.id,
+        suggestedReply: true,
+      });
     } else {
       onMessageSend?.(label);
     }

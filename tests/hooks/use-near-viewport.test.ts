@@ -74,6 +74,22 @@ describe('useNearViewport', () => {
     expect(disconnectMock).toHaveBeenCalledOnce();
   });
 
+  it('observes within the nearest scroller', () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    document.body.append(scroller);
+    const host = document.createElement('div');
+    scroller.append(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(Probe, { targetRef: createRef<HTMLDivElement>() })));
+    expect(observedOptions?.root).toBe(scroller);
+    act(() => root.unmount());
+
+    mount();
+    expect(observedOptions?.root).toBeNull();
+  });
+
   it('falls back to always-visible when IntersectionObserver is unavailable', async () => {
     mount();
     expect(document.querySelector('[data-testid="state"]')?.textContent).toBe('hidden');

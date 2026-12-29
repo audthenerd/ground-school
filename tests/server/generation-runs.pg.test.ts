@@ -15,6 +15,8 @@ const completionHooks = vi.hoisted(() => ({
   before: undefined as (() => Promise<void>) | undefined,
   /** Before each targeted scene write of a placement into a completed course. */
   beforeMutate: undefined as ((sceneId: string) => Promise<void>) | undefined,
+  /** Before the write that creates the course with its first narrated scene. */
+  beforeCreate: undefined as (() => Promise<void>) | undefined,
 }));
 vi.mock('@/lib/server/generation/run/document', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/server/generation/run/document')>();
@@ -23,6 +25,10 @@ vi.mock('@/lib/server/generation/run/document', async (importOriginal) => {
     completeRunCourse: async (input: Parameters<typeof actual.completeRunCourse>[0]) => {
       await completionHooks.before?.();
       return actual.completeRunCourse(input);
+    },
+    createRunCourse: async (input: Parameters<typeof actual.createRunCourse>[0]) => {
+      await completionHooks.beforeCreate?.();
+      return actual.createRunCourse(input);
     },
     mutateRunScene: async (input: Parameters<typeof actual.mutateRunScene>[0]) => {
       await completionHooks.beforeMutate?.(input.sceneId);
@@ -1588,8 +1594,9 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
   });
 
   it('releases the clips of a narration attempt that failed', async () => {
+    // A line that cannot be voiced is left silent, so the attempt fails on the
+    // scene's write, after its clips are stored.
     const base = fakeServices({ research: async () => null });
-    let clips = 0;
     const { services, calls } = fakeServices({
       research: async () => null,
       sceneActions: async (owner, input, ctx) => {
@@ -1600,15 +1607,17 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
         ] as never;
         return result;
       },
-      narrateClip: async (owner, input, ctx) => {
-        clips += 1;
-        if (clips === 2) throw Object.assign(new Error('voice refused'), { httpStatus: 400 });
-        return base.services.narrateClip(owner, input, ctx);
-      },
     });
     const run = await start(runInput({ outlineReview: 'auto' }));
-    expect(await drive(run.id, services)).toBe('paused');
-    expect(calls.releasedClips).toHaveLength(1);
+    completionHooks.beforeCreate = async () => {
+      throw new Error('scene write failed');
+    };
+    try {
+      expect(await drive(run.id, services)).toBe('paused');
+    } finally {
+      completionHooks.beforeCreate = undefined;
+    }
+    expect(calls.releasedClips).toHaveLength(2);
     const entries = await pool.query('SELECT 1 FROM asset_entries WHERE id = ANY($1)', [
       calls.releasedClips,
     ]);
@@ -1663,6 +1672,34 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
       providers: { 'openai-tts': 1, 'elevenlabs-tts': 1 },
       otherVoiceSlides: [2],
     });
+  });
+
+  it('stops retrying every line while the voice is down, and voices again once it is back', async () => {
+    const base = fakeServices({ research: async () => null });
+    const drives = async (failing: (clip: number) => boolean) => {
+      let clips = 0;
+      const { services } = fakeServices({
+        research: async () => null,
+        narrateClip: async (owner, input, ctx) => {
+          clips += 1;
+          if (failing(clips)) {
+            throw Object.assign(new Error('TTS backend request failed'), { httpStatus: 502 });
+          }
+          return base.services.narrateClip(owner, input, ctx);
+        },
+      });
+      const run = await start(runInput({ outlineReview: 'auto' }));
+      expect(await drive(run.id, services)).toBe('completed');
+      const { rows } = await pool.query(
+        'SELECT narration_unvoiced FROM generation_runs WHERE id = $1',
+        [run.id],
+      );
+      return { clips, unvoiced: rows[0].narration_unvoiced };
+    };
+    // Scene 1 retries twice, on both of its passes; the last two lines get one try a pass.
+    expect(await drives(() => true)).toEqual({ clips: 3 + 3 + 2 + 2, unvoiced: 3 });
+    // Back after the first scene: only that scene's line stays silent.
+    expect(await drives((clip) => clip <= 6)).toEqual({ clips: 6 + 2, unvoiced: 1 });
   });
 
   it('caps the run streams one owner holds', async () => {

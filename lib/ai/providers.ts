@@ -1803,6 +1803,15 @@ function getCompatThinkingBodyParams(
         : undefined;
     }
 
+    case 'chat-template': {
+      const enabled =
+        mode === undefined ? capability.defaultMode === 'enabled' : mode !== 'disabled';
+      return {
+        params: { chat_template_kwargs: { enable_thinking: enabled } },
+        disablesThinking: !enabled,
+      };
+    }
+
     case 'lemonade': {
       const chatTemplateKwargs: Record<string, unknown> = {};
       const thinkingEnabled = mode === 'enabled';
@@ -2297,9 +2306,14 @@ export function getModel(config: ModelConfig): ModelWithInfo {
         config.providerId !== 'openai' ||
         (usesCustomOpenAIBaseUrl(config.baseUrl) && !usesOpenAIResponses);
       const roundTripProvider = preservesReasoning(config.providerId, config.modelId);
-      const deepseekAdapter =
-        getCatalogThinkingCapability(config.providerId, config.modelId)?.requestAdapter ===
-        'deepseek';
+      const requestAdapter = getCatalogThinkingCapability(
+        config.providerId,
+        config.modelId,
+      )?.requestAdapter;
+      const deepseekAdapter = requestAdapter === 'deepseek';
+      // The endpoint's own default is to think, so the catalogue's is always stated.
+      const statesDefaultThinking =
+        config.providerId === 'lemonade' || roundTripProvider || requestAdapter === 'chat-template';
       if (usesCompatTransport) {
         const providerId = config.providerId;
         const compatFetch = async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -2314,7 +2328,7 @@ export function getModel(config: ModelConfig): ModelWithInfo {
           // (which decides whether reasoning_content must round-trip at all).
           const thinking =
             thinkingFromContext ??
-            (providerId === 'lemonade' || roundTripProvider
+            (statesDefaultThinking
               ? getDefaultThinkingConfig(getCatalogThinkingCapability(providerId, config.modelId))
               : undefined);
 
