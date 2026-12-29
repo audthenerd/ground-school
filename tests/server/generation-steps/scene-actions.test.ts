@@ -70,6 +70,56 @@ describe('scene actions step', () => {
     expect(result.previousSpeeches).toEqual(['Now the second part.', 'Let us look closer.']);
   });
 
+  describe('a slide without narration', () => {
+    const silent = [{ id: 'l1', type: 'spotlight', elementId: 'e1' }];
+    const call = async (answer: () => unknown[], aiCall: AICallFn) => {
+      await aiCall('System', 'User');
+      return answer();
+    };
+    beforeEach(() => mocks.callLLM.mockResolvedValue({ text: '[]' }));
+
+    it('retries once with a narration instruction', async () => {
+      mocks.generateSceneActions
+        .mockImplementationOnce((_o, _c, ai) => call(() => silent, ai))
+        .mockImplementationOnce((_o, _c, ai) =>
+          call(() => [{ id: 's1', type: 'speech', text: 'Now explained.' }], ai),
+        );
+      const result = await generateSceneActions(
+        { ...body, model, requireNarration: true },
+        { log: testLogger() },
+      );
+      expect(result.previousSpeeches).toEqual(['Now explained.']);
+      expect(mocks.callLLM.mock.calls[0]![0].system).not.toContain('Narration required');
+      expect(mocks.callLLM.mock.calls[1]![0].system).toContain('Narration required');
+    });
+
+    it('keeps the first answer when the retry is silent or fails', async () => {
+      mocks.generateSceneActions.mockResolvedValue(silent);
+      const twice = await generateSceneActions(
+        { ...body, model, requireNarration: true },
+        { log: testLogger() },
+      );
+      expect(twice.scene.actions).toEqual(silent);
+      expect(mocks.generateSceneActions).toHaveBeenCalledTimes(2);
+
+      mocks.generateSceneActions.mockReset();
+      mocks.generateSceneActions
+        .mockResolvedValueOnce(silent)
+        .mockRejectedValueOnce(new Error('provider down'));
+      const failed = await generateSceneActions(
+        { ...body, model, requireNarration: true },
+        { log: testLogger() },
+      );
+      expect(failed.scene.actions).toEqual(silent);
+    });
+
+    it('does not retry outside sortie classrooms', async () => {
+      mocks.generateSceneActions.mockResolvedValue(silent);
+      await generateSceneActions({ ...body, model }, { log: testLogger() });
+      expect(mocks.generateSceneActions).toHaveBeenCalledOnce();
+    });
+  });
+
   it('assembles an assessor probe pack that can be saved without generating actions', async () => {
     const result = await generateSceneActions(
       {

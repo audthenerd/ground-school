@@ -27,8 +27,9 @@ type AiCard = z.infer<typeof aiCard>;
 
 /** One malformed card drops only that card; the rest of the deck still counts. */
 function parseAiCards(value: unknown): AiCard[] {
+  // Some models return the array of cards without its wrapper object.
   return aiResponse
-    .parse(value)
+    .parse(Array.isArray(value) ? { cards: value } : value)
     .cards.slice(0, 18)
     .flatMap((card) => {
       const parsed = aiCard.safeParse(card);
@@ -137,10 +138,20 @@ export async function buildClassroomFlashcardDeck(
   scenes: readonly AppScene[],
   signal: AbortSignal,
   ownerId?: string,
+  options: {
+    /** Ask once more when the model returns invalid JSON or too few grounded cards. */
+    retryInvalid?: boolean;
+    /** Told why the deck fell back to slide text. */
+    onFallback?: (reason: string) => void;
+  } = {},
 ): Promise<FlashcardDeck> {
   const slides = collectFlashcardSlides(scenes);
   const fallback = slideTextDeck(slides);
-  if (!slides.length) return fallback;
+  const fallbackWith = (reason: string) => {
+    options.onFallback?.(reason);
+    return fallback;
+  };
+  if (!slides.length) return fallbackWith('This classroom has no slide text for flashcards.');
 
   const sources = slides
     .map(({ id, title, text }) => ({
@@ -154,36 +165,55 @@ export async function buildClassroomFlashcardDeck(
     .filter(({ text }) => text)
     .slice(0, 18)
     .map(({ id, title, text }) => ({ id, title, text: text.slice(0, 900) }));
-  if (!sources.length) return fallback;
+  if (!sources.length) return fallbackWith('This classroom has no slide text for flashcards.');
 
   try {
-    const callSignal = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
     const model = await resolveFlashcardModel(ownerId);
-    const result = await callLLM(
-      {
-        model: model.model,
-        system: FLASHCARD_SYSTEM_PROMPT,
-        prompt: JSON.stringify(
-          sources.map(({ id, title, text }) => ({ sourceId: id, title, text })),
-        ),
-        maxOutputTokens: 8000,
-        abortSignal: callSignal,
-      },
-      'scene-content',
-      undefined,
-      model.thinkingConfig,
-      { serverManaged: model.serverManaged },
-    );
-    const cards = verifiedAiDeck(
-      { cards: parseAiCards(parseModelJson(result.text)) },
-      sources,
-      new Map(slides.map((source) => [source.id, source.title])),
-    );
-    if (cards.length >= 2) return { cards, method: 'ai' };
-    log.warn('classroom model returned too few grounded flashcards; using slide-text fallback');
-    return fallback;
+    const titles = new Map(slides.map((source) => [source.id, source.title]));
+    const attempts = options.retryInvalid ? 2 : 1;
+    let problem = '';
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      // Provider failures (quota, auth, timeout) leave the loop: no retry helps.
+      const callSignal = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
+      const result = await callLLM(
+        {
+          model: model.model,
+          system: problem
+            ? `${FLASHCARD_SYSTEM_PROMPT} Your previous answer was unusable (${problem}). ` +
+              'Return valid JSON and copy each excerpt exactly from its slide.'
+            : FLASHCARD_SYSTEM_PROMPT,
+          prompt: JSON.stringify(
+            sources.map(({ id, title, text }) => ({ sourceId: id, title, text })),
+          ),
+          maxOutputTokens: 8000,
+          abortSignal: callSignal,
+        },
+        'scene-content',
+        undefined,
+        model.thinkingConfig,
+        { serverManaged: model.serverManaged },
+      );
+      try {
+        const cards = verifiedAiDeck(
+          { cards: parseAiCards(parseModelJson(result.text)) },
+          sources,
+          titles,
+        );
+        if (cards.length >= 2) return { cards, method: 'ai' };
+        problem = 'too few grounded flashcards';
+      } catch (error) {
+        problem = 'invalid flashcard JSON (expected {"cards": [...]})';
+        log.warn('classroom flashcard model returned invalid JSON', error);
+      }
+      if (attempt < attempts) {
+        signal.throwIfAborted();
+        log.warn(`classroom model returned ${problem}; retrying once`);
+      }
+    }
+    log.warn(`classroom model returned ${problem}; using slide-text fallback`);
+    return fallbackWith(`The model returned ${problem}.`);
   } catch (error) {
     log.warn('classroom flashcard model failed; using slide-text fallback', error);
-    return fallback;
+    return fallbackWith(error instanceof Error ? error.message : String(error));
   }
 }

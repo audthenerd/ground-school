@@ -106,6 +106,19 @@ export interface GenerationRunInput {
   voice?: { providerId: string; voiceId: string; speed?: number };
   /** Accepted for older clients; successful uploads are retained regardless. */
   releaseMaterials?: boolean;
+  /** Scenes an admin skipped while resuming a paused run. Server-set only. */
+  skippedScenes?: GenerationRunSkippedScene[];
+  /** Why the voice provider stopped recording clips during the run. Server-set only. */
+  voiceRefusal?: string;
+}
+
+/** A failed scene an admin chose to leave out of the course. */
+export interface GenerationRunSkippedScene {
+  /** The scene's index in the run's outline. */
+  index: number;
+  outlineId: string;
+  title: string;
+  type: string;
 }
 
 /** The outline a run generated, as last confirmed or edited. */
@@ -161,6 +174,8 @@ export interface GenerationRunFailure {
   statusCode?: number;
   /** In a run's own snapshot: the seq of the `step_failed` event that reported it. */
   failureSeq?: number;
+  /** How many times the step was tried before the run paused. */
+  attempts?: number;
   /** Where `retry` resumes a run that stopped without a step. */
   resumeState?: ExecutableRunState;
 }

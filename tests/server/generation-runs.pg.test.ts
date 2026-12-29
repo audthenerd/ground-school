@@ -75,6 +75,9 @@ import type { SceneOutline } from '@/lib/types/generation';
 import type { Scene } from '@/lib/types/stage';
 import type { SpeechAction } from '@openmaic/dsl';
 import { auditNarration } from '@/lib/ground-school/narration-audit';
+import { SORTIE_REQUIREMENT } from '@/lib/ground-school/sortie-briefing';
+import { generationLlmOverride } from '@/lib/server/generation/run/llm-override';
+import { SceneContentRejection } from '@/lib/server/generation/steps/scene-content-rejection';
 
 const contractUrl = process.env.PG_CONTRACT_URL;
 const TEST_SCHEMA = 'openmaic_generation_runs_test';
@@ -1054,6 +1057,112 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     ).toEqual(['o2', 'o3']);
     stored = (await readGenerationRun(run.id, OWNER))!;
     expect(stored).toMatchObject({ state: 'completed', error: null });
+  });
+
+  it('resumes without a skipped scene and leaves it out of the course', async () => {
+    const outlines: SceneOutline[] = [
+      OUTLINES[0]!,
+      {
+        ...OUTLINES[1]!,
+        mediaGenerations: [
+          { type: 'image', prompt: 'A leaf', elementId: 'gen_img_skip', aspectRatio: '16:9' },
+        ],
+      },
+      OUTLINES[2]!,
+    ];
+    const base = fakeServices();
+    const failing = fakeServices({
+      outline: async () => ({
+        outlines,
+        languageDirective: 'Use English.',
+        courseTitle: 'Plants',
+        taskEngineMode: false,
+      }),
+      sceneContent: async (owner, input, ctx) => {
+        if (input.outline.id === 'o2') throw new Error('provider exploded');
+        return base.services.sceneContent(owner, input, ctx);
+      },
+    });
+    const run = await start(runInput({ outlineReview: 'auto' }));
+    expect(await drive(run.id, failing.services)).toBe('paused');
+    expect((await readGenerationRun(run.id, OWNER))!.error).toMatchObject({
+      step: 'scene:1:content',
+      attempts: 6,
+    });
+
+    await expect(
+      retryGenerationRun(run.id, OWNER, { commandId: 'skip-other', skipScene: 2 }),
+    ).rejects.toBeInstanceOf(RunCommandConflictError);
+    await retryGenerationRun(run.id, OWNER, { commandId: 'skip', skipScene: 1 });
+    expect(await drive(run.id, failing.services)).toBe('completed');
+
+    const stored = (await readGenerationRun(run.id, OWNER))!;
+    expect(stored.input.skippedScenes).toEqual([
+      { index: 1, outlineId: 'o2', title: 'Body', type: 'slide' },
+    ]);
+    expect(stored.progress.scenesCompleted).toBe(2);
+    const doc = (await documentStore(OWNER).loadDocument(stored.stageId!))!;
+    expect(doc.scenes.map((scene) => scene.id)).toEqual(['scene-o1', 'scene-o3']);
+    expect(
+      (doc.outline as { outlines: SceneOutline[] }).outlines.map((outline) => outline.id),
+    ).toEqual(['o1', 'o3']);
+    const last = failing.calls.sceneActions.at(-1)!;
+    expect(last.previousSpeeches).toEqual(['Say Intro']);
+    expect((last.allOutlines as SceneOutline[]).map((outline) => outline.id)).toEqual(['o1', 'o3']);
+  });
+
+  it('switches to the chosen model for the rest of a resumed run', async () => {
+    const base = fakeServices();
+    const seen: Array<string | undefined> = [];
+    const { services } = fakeServices({
+      sceneActions: async (owner, input, ctx) => {
+        const model = generationLlmOverride();
+        seen.push(model);
+        if (input.outline.id === 'o2' && model !== 'other:model') {
+          throw new StepRefusal('assembly-failed', 'no actions');
+        }
+        return base.services.sceneActions(owner, input, ctx);
+      },
+    });
+    const run = await start(runInput({ outlineReview: 'auto', llmModel: 'first:model' }));
+    const driveRun = async () =>
+      runClaimedGenerationRun((await claim(run.id))!, services, new AbortController(), 10_000);
+    expect(await driveRun()).toBe('paused');
+    expect(new Set(seen)).toEqual(new Set(['first:model']));
+
+    seen.length = 0;
+    await retryGenerationRun(run.id, OWNER, { commandId: 'switch', llmModel: 'other:model' });
+    expect((await readGenerationRun(run.id, OWNER))!.input.llmModel).toBe('other:model');
+    expect(await driveRun()).toBe('completed');
+    expect(seen).toEqual(['other:model', 'other:model']);
+  });
+
+  it('repairs sortie runs within bounds and stops after a voice refusal', async () => {
+    const base = fakeServices();
+    const contentInputs: Array<string | undefined> = [];
+    let clips = 0;
+    const { services } = fakeServices({
+      sceneContent: async (owner, input, ctx) => {
+        if (input.outline.type === 'interactive') {
+          contentInputs.push(input.previousRejection);
+          if (!input.previousRejection) {
+            throw new SceneContentRejection(input.outline.title, 'invalid markup');
+          }
+        }
+        return base.services.sceneContent(owner, input, ctx);
+      },
+      narrateClip: async () => {
+        clips += 1;
+        throw Object.assign(new Error('paid_plan_required'), { statusCode: 402 });
+      },
+      sceneActions: base.services.sceneActions,
+    });
+    const run = await start(runInput({ outlineReview: 'auto', requirement: SORTIE_REQUIREMENT }));
+    expect(await drive(run.id, services)).toBe('completed');
+    expect(contentInputs).toEqual([undefined, 'invalid markup']);
+    expect(base.calls.sceneActions.every((call) => call.requireNarration === true)).toBe(true);
+    expect(clips).toBe(1);
+    expect((await readGenerationRun(run.id, OWNER))!.input.voiceRefusal).toBe('paid_plan_required');
   });
 
   it('a worker that died is taken over from its last checkpoint, and the stale worker is fenced', async () => {

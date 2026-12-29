@@ -19,9 +19,14 @@ import {
   Sparkles,
   Trash2,
   UserRound,
-  Volume2,
 } from 'lucide-react';
 
+import { CandidateFailure, type ResumeOptions } from '@/components/admin/candidate-failure';
+import {
+  ApproveWithIssuesDialog,
+  CandidateIssues,
+  useCandidateIssues,
+} from '@/components/admin/candidate-issues';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   candidateCurrentScene,
@@ -30,6 +35,11 @@ import {
   estimateGenerationRemainingMs,
   formatRemainingDuration,
 } from '@/lib/ground-school/candidate-progress';
+import {
+  issuesNeedingFix,
+  type CandidateIssue,
+  type FailedScene,
+} from '@/lib/ground-school/candidate-issues';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
@@ -60,6 +70,10 @@ interface CandidateView {
   outlineTitle: string | null;
   errorMessage?: string | null;
   errorStep?: string | null;
+  errorCode?: string | null;
+  failedScene?: FailedScene | null;
+  attempts?: number | null;
+  model?: string | null;
   createdAt: string;
   runUpdatedAt?: string | null;
   activity?: CandidateActivityLine[];
@@ -110,20 +124,6 @@ interface PromptRow {
   createdAt: string;
 }
 
-/** A candidate's narration audit, as the card shows it. */
-interface NarrationSummary {
-  voicedLines: number;
-  narrationLines: number;
-  /** The admin-facing sentence, or null when every narration line has audio. */
-  warning: string | null;
-  /** A few words for the card; null with the warning. */
-  summary: string | null;
-  /** The admin-facing sentence when more than one provider voiced it, or null. */
-  voicesWarning: string | null;
-  /** A few words for the card; null with `voicesWarning`. */
-  voicesSummary: string | null;
-}
-
 export default function AdminCurriculumPage() {
   const { t } = useI18n();
   const router = useRouter();
@@ -141,11 +141,21 @@ export default function AdminCurriculumPage() {
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [selectedLevel, setSelectedLevel] = useState<AssessmentLevel>('L1');
   const [nowMs, setNowMs] = useState(() => Date.now());
-  /** Explicit open/closed; failed candidates default open until the admin toggles. */
   const [activityExpandedById, setActivityExpandedById] = useState<Record<string, boolean>>({});
-  /** Narration audits of finished candidates, by candidate id. */
-  const [narrationById, setNarrationById] = useState<Record<string, NarrationSummary>>({});
-  const narrationRequestedRef = useRef(new Set<string>());
+  const [approvalReview, setApprovalReview] = useState<{
+    candidateId: string;
+    issues: CandidateIssue[];
+  } | null>(null);
+  const candidateIssues = useCandidateIssues(
+    (overview?.candidates ?? [])
+      .filter(
+        (candidate) =>
+          candidate.stageId && (candidate.status === 'ready' || candidate.status === 'superseded'),
+      )
+      .map((candidate) => candidate.id),
+  );
+  const models = overview?.models ?? [];
+  const modelOf = (candidate: CandidateView) => candidate.model ?? overview?.currentModel ?? null;
 
   const hasGenerating =
     overview?.candidates.some((candidate) => candidate.status === 'generating') ?? false;
@@ -197,45 +207,6 @@ export default function AdminCurriculumPage() {
     [router],
   );
 
-  // Audit each finished candidate's narration once per page load, so a
-  // classroom with lines left without audio is flagged before it is approved.
-  useEffect(() => {
-    for (const candidate of overview?.candidates ?? []) {
-      if (!candidate.stageId) continue;
-      if (candidate.status !== 'ready' && candidate.status !== 'superseded') continue;
-      if (narrationRequestedRef.current.has(candidate.id)) continue;
-      narrationRequestedRef.current.add(candidate.id);
-      void fetch(
-        `/api/admin/curriculum/rsaf-commands/candidates/${encodeURIComponent(candidate.id)}/narration`,
-        { credentials: 'same-origin' },
-      )
-        .then(async (res) => {
-          if (!res.ok) return;
-          const body = (await res.json()) as {
-            audit: { voicedLines: number; narrationLines: number };
-            warning: string | null;
-            summary: string | null;
-            voicesWarning?: string | null;
-            voicesSummary?: string | null;
-          };
-          setNarrationById((prev) => ({
-            ...prev,
-            [candidate.id]: {
-              voicedLines: body.audit.voicedLines,
-              narrationLines: body.audit.narrationLines,
-              warning: body.warning,
-              summary: body.summary,
-              voicesWarning: body.voicesWarning ?? null,
-              voicesSummary: body.voicesSummary ?? null,
-            },
-          }));
-        })
-        .catch(() => {
-          // The card simply shows no audit; approving is unaffected.
-        });
-    }
-  }, [overview]);
-
   // Keep a stable ref so the poll interval does not restart on every overview update.
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -276,7 +247,7 @@ export default function AdminCurriculumPage() {
   }, [hasGenerating]);
 
   const isActivityExpanded = (candidate: CandidateView) =>
-    activityExpandedById[candidate.id] ?? candidate.status === 'failed';
+    activityExpandedById[candidate.id] ?? false;
 
   const toggleActivity = (candidate: CandidateView) => {
     const next = !isActivityExpanded(candidate);
@@ -342,15 +313,27 @@ export default function AdminCurriculumPage() {
   };
 
   const approve = async (candidateId: string) => {
-    const narration = narrationById[candidateId];
-    const narrationWarnings = [narration?.warning, narration?.voicesWarning].filter(Boolean);
+    let report: (typeof candidateIssues.reports)[string] | null =
+      candidateIssues.reports[candidateId] ?? null;
+    if (!report) {
+      setApprovingId(candidateId);
+      report = await candidateIssues.reportFor(candidateId);
+      setApprovingId(null);
+    }
+    if (report?.issues.length) {
+      setApprovalReview({ candidateId, issues: report.issues });
+      return;
+    }
     if (
       !window.confirm(
-        `Approve this ${selectedLevel} classroom as the shared version for all students at this level?` +
-          narrationWarnings.map((warning) => `\n\nWarning: ${warning}`).join(''),
+        `Approve this ${selectedLevel} classroom as the shared version for all students at this level?`,
       )
     )
       return;
+    await confirmApproval(candidateId);
+  };
+
+  const confirmApproval = async (candidateId: string) => {
     setApprovingId(candidateId);
     setError(null);
     try {
@@ -376,13 +359,22 @@ export default function AdminCurriculumPage() {
     }
   };
 
-  const resumeCandidate = async (candidateId: string) => {
+  const resumeCandidate = async (candidateId: string, options?: ResumeOptions) => {
     setResumingId(candidateId);
     setError(null);
     try {
       const res = await fetch(
         `/api/admin/curriculum/rsaf-commands/candidates/${encodeURIComponent(candidateId)}/resume`,
-        { method: 'POST', credentials: 'same-origin' },
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          ...(options
+            ? {
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(options),
+              }
+            : {}),
+        },
       );
       if (res.status === 403) {
         router.replace('/');
@@ -693,7 +685,10 @@ export default function AdminCurriculumPage() {
                         type="button"
                         data-testid="admin-delete-live"
                         onClick={() => void removeCandidate(liveRelease.candidateId, true)}
-                        disabled={deletingId === liveRelease.candidateId}
+                        disabled={
+                          deletingId === liveRelease.candidateId ||
+                          candidateIssues.isRepairing(liveRelease.candidateId)
+                        }
                         className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-card text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                         aria-label={t('admin.delete')}
                       >
@@ -735,6 +730,11 @@ export default function AdminCurriculumPage() {
                 {selectedCandidates.map((candidate, index) => {
                   const isLive = liveRelease?.candidateId === candidate.id;
                   const isGenerating = candidate.status === 'generating';
+                  const repairing = candidateIssues.isRepairing(candidate.id);
+                  const needsAttention =
+                    candidate.status === 'ready' &&
+                    issuesNeedingFix(candidateIssues.reports[candidate.id]?.issues ?? []).length >
+                      0;
                   const progress = isGenerating
                     ? candidateProgressPercent({
                         scenesCompleted: candidate.scenesCompleted,
@@ -778,8 +778,8 @@ export default function AdminCurriculumPage() {
                       data-testid={`admin-candidate-${candidate.id}`}
                       className={cn('p-5 md:p-6', isLive && 'bg-primary/5')}
                     >
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0 flex-1">
+                      <div className="flex flex-col">
+                        <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs font-semibold text-muted-foreground/80">
                               CANDIDATE {String(index + 1).padStart(2, '0')}
@@ -808,14 +808,17 @@ export default function AdminCurriculumPage() {
                               <span
                                 className={cn(
                                   'rounded-md px-2 py-1 text-[11px] font-semibold',
-                                  candidate.status === 'ready' && 'bg-emerald-50 text-emerald-700',
+                                  needsAttention && 'bg-amber-50 text-amber-700',
+                                  candidate.status === 'ready' &&
+                                    !needsAttention &&
+                                    'bg-emerald-50 text-emerald-700',
                                   candidate.status === 'generating' && 'bg-amber-50 text-amber-700',
                                   candidate.status === 'failed' && 'bg-red-50 text-red-700',
                                   candidate.status === 'superseded' &&
                                     'bg-muted text-muted-foreground',
                                 )}
                               >
-                                {statusLabel(candidate.status)}
+                                {needsAttention ? 'Needs attention' : statusLabel(candidate.status)}
                               </span>
                             )}
                             {isLive ? (
@@ -830,38 +833,6 @@ export default function AdminCurriculumPage() {
                           {candidate.outlineTitle ? (
                             <p className="mt-1 text-sm text-muted-foreground">
                               {candidate.outlineTitle}
-                            </p>
-                          ) : null}
-                          {narrationById[candidate.id] ? (
-                            <p
-                              data-testid={`admin-candidate-narration-${candidate.id}`}
-                              title={narrationById[candidate.id].warning ?? undefined}
-                              className={cn(
-                                'mt-2 flex items-start gap-1.5 text-xs',
-                                narrationById[candidate.id].warning
-                                  ? 'font-medium text-amber-700'
-                                  : 'text-muted-foreground',
-                              )}
-                            >
-                              {narrationById[candidate.id].warning ? (
-                                <CircleAlert className="mt-px size-3.5 shrink-0" />
-                              ) : (
-                                <Volume2 className="mt-px size-3.5 shrink-0" />
-                              )}
-                              <span>
-                                {narrationById[candidate.id].summary ??
-                                  `All ${narrationById[candidate.id].narrationLines} narration lines have audio`}
-                              </span>
-                            </p>
-                          ) : null}
-                          {narrationById[candidate.id]?.voicesSummary ? (
-                            <p
-                              data-testid={`admin-candidate-voices-${candidate.id}`}
-                              title={narrationById[candidate.id].voicesWarning ?? undefined}
-                              className="mt-1 flex items-start gap-1.5 text-xs font-medium text-amber-700"
-                            >
-                              <CircleAlert className="mt-px size-3.5 shrink-0" />
-                              <span>{narrationById[candidate.id].voicesSummary}</span>
                             </p>
                           ) : null}
                           {isGenerating ? (
@@ -915,6 +886,31 @@ export default function AdminCurriculumPage() {
                               ) : null}
                             </div>
                           ) : null}
+                        </div>
+
+                        <div className="min-w-0">
+                          {candidate.status === 'ready' || candidate.status === 'superseded' ? (
+                            <CandidateIssues
+                              candidateId={candidate.id}
+                              state={candidateIssues}
+                              models={models}
+                              model={modelOf(candidate)}
+                              live={isLive}
+                              disabled={approvingId === candidate.id || deletingId === candidate.id}
+                            />
+                          ) : null}
+                          {candidate.status === 'failed' ? (
+                            <CandidateFailure
+                              candidateId={candidate.id}
+                              failure={candidate}
+                              models={models}
+                              model={modelOf(candidate)}
+                              resuming={resumingId === candidate.id}
+                              disabled={deletingId === candidate.id || approvingId === candidate.id}
+                              resumable={candidate.runState !== 'ended'}
+                              onResume={(options) => void resumeCandidate(candidate.id, options)}
+                            />
+                          ) : null}
                           {showDiagnostics ? (
                             <div className="mt-3 max-w-lg">
                               <button
@@ -929,7 +925,9 @@ export default function AdminCurriculumPage() {
                                     activityExpanded && 'rotate-90',
                                   )}
                                 />
-                                {t('admin.progressActivity')}
+                                {candidate.status === 'failed'
+                                  ? 'Technical details'
+                                  : t('admin.progressActivity')}
                                 {activity.length > 0 ? ` (${activity.length})` : ''}
                               </button>
                               {activityExpanded ? (
@@ -971,11 +969,15 @@ export default function AdminCurriculumPage() {
                           ) : null}
                         </div>
 
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <div className="mt-4 flex flex-wrap items-center gap-2">
                           {candidate.stageId ? (
                             <Link
                               href={classroomPreviewHref(candidate.stageId)}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted"
+                              inert={repairing}
+                              className={cn(
+                                'inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted',
+                                repairing && 'opacity-50',
+                              )}
                             >
                               {t('admin.preview')}
                               <ExternalLink className="size-3.5" />
@@ -989,7 +991,15 @@ export default function AdminCurriculumPage() {
                                   href={`/admin/characters?candidateId=${encodeURIComponent(candidate.id)}`}
                                   data-testid={`admin-regenerate-characters-${candidate.id}`}
                                   title={t('admin.manageCharactersHint')}
-                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted"
+                                  aria-disabled={repairing || undefined}
+                                  tabIndex={repairing ? -1 : undefined}
+                                  onClick={(event) => {
+                                    if (repairing) event.preventDefault();
+                                  }}
+                                  className={cn(
+                                    'inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground/80 transition hover:border-muted-foreground/40 hover:bg-muted',
+                                    repairing && 'pointer-events-none opacity-50',
+                                  )}
                                 >
                                   <UserRound className="size-3.5" />
                                   {t('admin.manageCharacters')}
@@ -1004,28 +1014,6 @@ export default function AdminCurriculumPage() {
                               </TooltipContent>
                             </Tooltip>
                           ) : null}
-                          {candidate.status === 'failed' ? (
-                            <button
-                              type="button"
-                              data-testid={`admin-resume-candidate-${candidate.id}`}
-                              onClick={() => void resumeCandidate(candidate.id)}
-                              disabled={
-                                resumingId === candidate.id ||
-                                deletingId === candidate.id ||
-                                approvingId === candidate.id
-                              }
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
-                            >
-                              {resumingId === candidate.id ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <RefreshCw className="size-3.5" />
-                              )}
-                              {resumingId === candidate.id
-                                ? t('admin.resuming')
-                                : t('admin.resume')}
-                            </button>
-                          ) : null}
                           {candidate.status === 'ready' && !isLive ? (
                             <button
                               type="button"
@@ -1034,7 +1022,8 @@ export default function AdminCurriculumPage() {
                               disabled={
                                 approvingId === candidate.id ||
                                 deletingId === candidate.id ||
-                                resumingId === candidate.id
+                                resumingId === candidate.id ||
+                                repairing
                               }
                               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                             >
@@ -1055,7 +1044,8 @@ export default function AdminCurriculumPage() {
                             disabled={
                               deletingId === candidate.id ||
                               approvingId === candidate.id ||
-                              resumingId === candidate.id
+                              resumingId === candidate.id ||
+                              repairing
                             }
                             className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                             aria-label={t('admin.delete')}
@@ -1202,6 +1192,23 @@ export default function AdminCurriculumPage() {
           </aside>
         </div>
       </main>
+      <ApproveWithIssuesDialog
+        issues={approvalReview?.issues ?? null}
+        level={selectedLevel}
+        onClose={() => setApprovalReview(null)}
+        onFixFirst={() => {
+          const id = approvalReview?.candidateId;
+          if (id) {
+            document
+              .querySelector(`[data-testid="admin-candidate-issues-${CSS.escape(id)}"]`)
+              ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        }}
+        onApprove={() => {
+          const id = approvalReview?.candidateId;
+          if (id) void confirmApproval(id);
+        }}
+      />
     </div>
   );
 }

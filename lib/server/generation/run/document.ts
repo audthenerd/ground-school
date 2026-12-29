@@ -165,6 +165,8 @@ export async function completeRunCourse(input: {
   lease: RunLease;
   stageId: string;
   flashcardDeck: FlashcardDeck;
+  /** Outlines of skipped scenes, removed from the stored outline. */
+  removedOutlineIds?: readonly string[];
   commit: (queryable: Queryable) => Promise<void>;
 }): Promise<void> {
   const { withTransaction } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
@@ -182,6 +184,17 @@ export async function completeRunCourse(input: {
         WHERE stage_id = $1`,
       [input.stageId, now],
     );
+    if (input.removedOutlineIds?.length) {
+      await tx.query(
+        `UPDATE document_outlines
+            SET data = jsonb_set(data, '{outlines}', COALESCE((
+                  SELECT jsonb_agg(item ORDER BY position)
+                    FROM jsonb_array_elements(data->'outlines') WITH ORDINALITY AS o(item, position)
+                   WHERE COALESCE(item->>'id', '') <> ALL($2::text[])), '[]'::jsonb))
+          WHERE stage_id = $1 AND jsonb_typeof(data->'outlines') = 'array'`,
+        [input.stageId, [...input.removedOutlineIds]],
+      );
+    }
     // An open workbench reads the completion.
     await touchRunCourseIn(tx, input.stageId, now);
     await markStageGenerationComplete(tx, input.stageId);
