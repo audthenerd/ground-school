@@ -74,17 +74,20 @@ describe('useNearViewport', () => {
     expect(disconnectMock).toHaveBeenCalledOnce();
   });
 
-  it('observes against the nearest scrolling ancestor so its fold gets the margin', () => {
+  it('observes within the nearest scroller', () => {
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
     const scroller = document.createElement('div');
     scroller.style.overflowY = 'auto';
     document.body.append(scroller);
-    const targetRef = createRef<HTMLDivElement>();
-    const root = createRoot(scroller);
-    act(() => root.render(createElement(Probe, { targetRef })));
-
+    const host = document.createElement('div');
+    scroller.append(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(Probe, { targetRef: createRef<HTMLDivElement>() })));
     expect(observedOptions?.root).toBe(scroller);
     act(() => root.unmount());
+
+    mount();
+    expect(observedOptions?.root).toBeNull();
   });
 
   it('falls back to always-visible when IntersectionObserver is unavailable', async () => {

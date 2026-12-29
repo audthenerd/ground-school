@@ -3,9 +3,14 @@ import { useEffect, useState, type RefObject } from 'react';
 /** Extra vertical slack around the viewport that still counts as "near". */
 const NEAR_VIEWPORT_MARGIN_PX = 200;
 
-function scrollAncestor(el: Element): Element | null {
-  for (let node = el.parentElement; node; node = node.parentElement) {
-    if (/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY)) return node;
+/**
+ * The scroller the element lives in, or null for the page itself. The margin
+ * below grows only the observer's root: inside a nested scroller a page-rooted
+ * observer clips at the scroller's edge, so nothing is ever "near".
+ */
+function scrollRoot(el: Element): Element | null {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (/auto|scroll|overlay/.test(getComputedStyle(node).overflowY)) return node;
   }
   return null;
 }
@@ -34,17 +39,11 @@ export function useNearViewport(ref: RefObject<Element | null>): boolean {
       queueMicrotask(() => setVisible(true));
       return;
     }
-    // The margin only widens the root. Against the viewport, a nested scroller
-    // still clips items below its fold, so they never count as near.
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) setVisible(e.isIntersecting);
       },
-      {
-        root: scrollAncestor(el),
-        rootMargin: `${NEAR_VIEWPORT_MARGIN_PX}px 0px`,
-        threshold: 0,
-      },
+      { root: scrollRoot(el), rootMargin: `${NEAR_VIEWPORT_MARGIN_PX}px 0px`, threshold: 0 },
     );
     io.observe(el);
     return () => io.disconnect();

@@ -21,12 +21,6 @@ import { interactiveLibraryUrl } from './interactive-libraries.js';
 /** Marks the KaTeX markup this module owns; a later pass replaces it instead of adding more. */
 const KATEX_INJECTION_MARKER = 'data-openmaic-katex';
 
-/** Marks the observation helper this module adds to a page that calls it without defining it. */
-const PUBLISH_STATE_MARKER = 'data-openmaic-publish-state';
-const PUBLISH_STATE_CALL = /\bpublishState\s*\(/;
-const PUBLISH_STATE_DEFINITION =
-  /\bfunction\s+publishState\s*\(|\b(?:var|let|const)\s+publishState\b|\bpublishState\s*=(?!=)/;
-
 /**
  * Re-process stored HTML as well as newly generated pages. Platform-owned
  * KaTeX markup (marked with {@link KATEX_INJECTION_MARKER}, including the
@@ -34,7 +28,7 @@ const PUBLISH_STATE_DEFINITION =
  * base, so a page re-processed with the same base comes out byte-identical.
  */
 export function postProcessInteractiveHtml(html: string): string {
-  let processed = rewriteInteractiveLibraries(stripPlatformInjections(html)).html;
+  let processed = rewriteInteractiveLibraries(stripKatexInjection(html)).html;
   const patches: HtmlPatch[] = [];
   let hasMath = false;
   for (const node of htmlNodes(processed)) {
@@ -78,52 +72,78 @@ export function postProcessInteractiveHtml(html: string): string {
     if (converted !== source)
       patches.push({ start: range.startOffset, end: range.endOffset, text: converted });
   }
-  processed = patchHtml(processed, patches);
-  return ensurePublishStateHelper(hasMath ? injectKatex(processed) : processed);
+  processed = repairStatePublication(patchHtml(processed, patches));
+  return hasMath ? injectKatex(processed) : processed;
 }
+
+const CALLS_PUBLISH_STATE = /(?<!function\s+)(?<![.\w$])publishState\s*\(/;
+const DEFINES_PUBLISH_STATE = /function\s+publishState\b|\bpublishState\s*=(?!=)/;
 
 /**
- * The observation contract has the page define `publishState`; a page that
- * only calls it throws a ReferenceError on its first render. Supply the
- * contract's helper as a window property (not a declaration), so a page
- * script that declares its own still parses and wins.
+ * Make `publishState` work in a page that calls it but leaves part of the
+ * contract out (snippets/interactive-observation.md). Without the helper, or
+ * without the `#experiment` element it writes to, the first call throws and
+ * the activity stops there. A repaired page is left alone by a later pass.
  */
-function ensurePublishStateHelper(html: string): string {
-  if (!PUBLISH_STATE_CALL.test(html) || PUBLISH_STATE_DEFINITION.test(html)) return html;
-  return insertAtHeadStart(
-    html,
-    `
-<script ${PUBLISH_STATE_MARKER}="1">
-window.publishState = function (observation) {
-    var root = document.getElementById('experiment') || document.body;
-    if (!root || observation === undefined) return;
-    try {
-        var raw = JSON.stringify(observation);
-        if (typeof raw !== 'string' || new TextEncoder().encode(raw).length > 32768) throw new Error('Invalid state publication');
-        var node = root.querySelector('script[data-maic-observation]');
-        if (!node) {
-            node = document.createElement('script');
-            node.type = 'application/json';
-            node.setAttribute('data-maic-observation', '');
-            root.appendChild(node);
-        }
-        node.textContent = raw;
-    } catch (error) {
-        root.querySelectorAll('script[data-maic-observation]').forEach(function (n) { n.remove(); });
-    }
-};
-</script>
-`,
+function repairStatePublication(html: string): string {
+  const nodes = htmlNodes(html);
+  const scripts = nodes
+    .flatMap((node) =>
+      node.nodeName === 'script' && 'childNodes' in node
+        ? node.childNodes.map((child) => ('value' in child ? child.value : ''))
+        : [],
+    )
+    .join('\n');
+  if (!CALLS_PUBLISH_STATE.test(scripts)) return html;
+
+  let repaired = html;
+  const body = nodes.find((node) => node.nodeName === 'body');
+  const scoped = nodes.some(
+    (node) =>
+      'attrs' in node &&
+      node.attrs.some(({ name, value }) => name === 'id' && value === 'experiment'),
   );
+  const bodyTag = body && 'attrs' in body ? body.sourceCodeLocation?.startTag : undefined;
+  if (!scoped && bodyTag && body && 'attrs' in body && !body.attrs.some((a) => a.name === 'id')) {
+    const at = bodyTag.startOffset + '<body'.length;
+    repaired = `${html.slice(0, at)} id="experiment"${html.slice(at)}`;
+  }
+  return DEFINES_PUBLISH_STATE.test(scripts)
+    ? repaired
+    : insertAtHeadStart(repaired, PUBLISH_STATE_HELPER);
 }
 
+const PUBLISH_STATE_HELPER = `
+<script data-openmaic-publish-state>
+window.publishState = function (observation) {
+  const root = document.getElementById('experiment') || document.body;
+  if (!root) return;
+  let node = root.querySelector('script[data-maic-observation]');
+  try {
+    const raw = JSON.stringify(observation);
+    if (typeof raw !== 'string' || new TextEncoder().encode(raw).length > 32768) {
+      if (node) node.remove();
+      return;
+    }
+    if (!node) {
+      node = document.createElement('script');
+      node.type = 'application/json';
+      node.setAttribute('data-maic-observation', '');
+      root.appendChild(node);
+    }
+    node.textContent = raw;
+  } catch (error) {
+    if (node) node.remove();
+  }
+};
+</script>
+`;
+
 /** Remove marked nodes together with the newline the injection puts before each, and after the last. */
-function stripPlatformInjections(html: string): string {
+function stripKatexInjection(html: string): string {
   const ranges = htmlNodes(html).flatMap((node) =>
     'attrs' in node &&
-    node.attrs.some(
-      (attr) => attr.name === KATEX_INJECTION_MARKER || attr.name === PUBLISH_STATE_MARKER,
-    ) &&
+    node.attrs.some((attr) => attr.name === KATEX_INJECTION_MARKER) &&
     node.sourceCodeLocation
       ? [node.sourceCodeLocation]
       : [],

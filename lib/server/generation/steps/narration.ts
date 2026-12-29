@@ -51,6 +51,8 @@ export interface NarrationInput {
   /** The model a deprecated request names; it applies only to a requested provider. */
   requestedModelId?: string;
   speed?: number;
+  /** How to wait for a provider that limits requests a minute. */
+  pacing?: TTSModelConfig['pacing'];
   /** The voice's provider options (a VoxCPM voice prompt or registered voice, say). */
   providerOptions?: Record<string, unknown>;
   /** Filled in as the provider and voice resolve, for the caller's failure log. */
@@ -168,6 +170,7 @@ export async function synthesizeNarration(
     // The provider's own options (a VoxCPM backend, say) with the voice's.
     // A run cancels the request when it loses its lease or its course.
     signal: ctx.signal,
+    pacing: input.pacing,
     providerOptions: {
       ...adapterOptions(connection, ttsProviderOptions),
       ...(qwenCloneVoice ? { qwenVoiceClone: true } : {}),

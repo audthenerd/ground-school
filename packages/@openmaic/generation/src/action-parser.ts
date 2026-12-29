@@ -25,17 +25,33 @@ function stripCodeFences(text: string): string {
 }
 
 /**
- * Mend item shapes small models emit without thinking, which jsonrepair
- * either mangles or drops the rest of the array on.
+ * Give a speech item back the key some models leave out:
+ * `{"type": "text": "Hello"}` → `{"type": "text", "content": "Hello"}`. It is
+ * not JSON, and no repair library recovers it: the parse stopped there and
+ * every line after it was lost.
  */
-function mendActionItems(json: string): string {
-  return (
-    json
-      // {"type":"text":"..."} -> {"type":"text","content":"..."}
-      .replace(/("type"\s*:\s*"text")\s*:\s*"/g, '$1,"content":"')
-      // stray } or ] between two items: {...}],{"type"
-      .replace(/\}\s*[}\]]+\s*,\s*(\{\s*"type")/g, '},$1')
+function restoreContentKeys(json: string): string {
+  return json.replace(/("type"\s*:\s*"text")\s*:\s*(?=")/g, '$1, "content": ');
+}
+
+/** Drop a stray `}` or `]` between two items (`{…}], {"type"`), which ends the list early. */
+function dropStrayClosers(json: string): string {
+  return json.replace(/\}\s*[}\]]+\s*,\s*(\{\s*"type")/g, '},$1');
+}
+
+/** Whether an item is narration, whichever way the model labelled it. */
+function isSpeech(item: Record<string, unknown>): boolean {
+  const kind = item.type === 'action' ? item.name || item.tool_name : item.type;
+  return kind === 'text' || kind === 'speech';
+}
+
+/** The words of a narration item, wherever the model put them. */
+function speechText(item: Record<string, unknown>): string {
+  const params = (item.params ?? item.parameters ?? {}) as Record<string, unknown>;
+  const text = [item.content, item.text, params.content, params.text].find(
+    (value): value is string => typeof value === 'string' && value.trim() !== '',
   );
+  return text?.trim() ?? '';
 }
 
 /**
@@ -71,14 +87,16 @@ export function parseActionsFromStructuredOutput(
     return [];
   }
 
-  const jsonStr = endIdx > startIdx ? cleaned.slice(startIdx, endIdx + 1) : cleaned.slice(startIdx); // unclosed array — let partial-json handle it
+  const jsonStr = restoreContentKeys(
+    endIdx > startIdx ? cleaned.slice(startIdx, endIdx + 1) : cleaned.slice(startIdx), // unclosed array — let partial-json handle it
+  );
 
   // Step 3: Parse — try JSON.parse first, then jsonrepair, fallback to partial-json
   let items: unknown[];
   try {
     items = JSON.parse(jsonStr);
   } catch {
-    const mended = mendActionItems(jsonStr);
+    const mended = dropStrayClosers(jsonStr);
     // Try jsonrepair to fix malformed JSON (e.g. unescaped quotes in Chinese text)
     try {
       items = JSON.parse(jsonrepair(mended));
@@ -108,16 +126,9 @@ export function parseActionsFromStructuredOutput(
     if (!item || typeof item !== 'object' || !('type' in item)) continue;
     const typedItem = item as Record<string, unknown>;
 
-    if (typedItem.type === 'text') {
-      const content = typedItem.content ?? typedItem.text;
-      const text = typeof content === 'string' ? content.trim() : '';
-      if (text) {
-        actions.push({
-          id: `action_${nanoid(8)}`,
-          type: 'speech',
-          text,
-        });
-      }
+    if (isSpeech(typedItem)) {
+      const text = speechText(typedItem);
+      if (text) actions.push({ id: `action_${nanoid(8)}`, type: 'speech', text });
     } else if (typedItem.type === 'action') {
       try {
         // Support both new format (name/params) and legacy format (tool_name/parameters)
@@ -126,14 +137,6 @@ export function parseActionsFromStructuredOutput(
           string,
           unknown
         >;
-        if (actionName === 'text' || actionName === 'speech') {
-          const spoken =
-            actionParams.content ?? actionParams.text ?? typedItem.content ?? typedItem.text;
-          if (typeof spoken === 'string' && spoken.trim()) {
-            actions.push({ id: `action_${nanoid(8)}`, type: 'speech', text: spoken.trim() });
-          }
-          continue;
-        }
         const action = {
           id: (typedItem.action_id || typedItem.tool_id || `action_${nanoid(8)}`) as string,
           type: actionName as Action['type'],

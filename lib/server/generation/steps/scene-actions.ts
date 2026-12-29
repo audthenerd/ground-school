@@ -30,6 +30,7 @@ import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-syste
 import { DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
 import { narratedLines } from '@/lib/ground-school/narration-audit';
 import { validateAppScene } from '@/lib/document-store/validators';
+import { withoutQuestionIdsInOutline, withoutQuestionTalk } from '@/lib/ground-school/question-ids';
 
 import { StepRefusal, type StepContext, type StepLanguageModel } from './context';
 
@@ -183,9 +184,23 @@ export async function generateSceneActions(
     | GeneratedInteractiveContent
     | GeneratedPBLContent;
 
-  const actionOptions = { ctx: generationCtx, agents, userProfile, languageDirective };
+  const spokenOutline = withoutQuestionIdsInOutline(outline);
+  const writeActions = async () => {
+    const written = await generateActions(spokenOutline, generationContent, aiCall, {
+      ctx: generationCtx,
+      agents,
+      userProfile,
+      languageDirective,
+    });
+    // A line that was only about a question-bank item goes with it.
+    return written.flatMap((action): typeof written => {
+      if (action.type !== 'speech') return [action];
+      const text = withoutQuestionTalk(action.text);
+      return text ? [{ ...action, text }] : [];
+    });
+  };
   const startedAt = Date.now();
-  const actions = await generateActions(outline, generationContent, aiCall, actionOptions);
+  const actions = await writeActions();
 
   log.info(`Generated ${actions.length} actions for: "${outline.title}"`);
 
@@ -210,7 +225,7 @@ export async function generateSceneActions(
       signal: ctx.signal ? AbortSignal.any([ctx.signal, budget]) : budget,
     };
     try {
-      const retried = await generateActions(outline, generationContent, aiCall, actionOptions);
+      const retried = await writeActions();
       const repaired = buildCompleteScene(outline, generationContent, retried, stageId, {
         sceneId: scene.id,
       });

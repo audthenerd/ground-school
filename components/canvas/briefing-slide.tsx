@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Play } from 'lucide-react';
-import { readBriefing } from '@/lib/ground-school/briefing-layout';
+import { briefingSize, readBriefing } from '@/lib/classroom/briefing';
 import styles from './briefing-slide.module.css';
 
 export { readBriefing };
@@ -74,20 +74,39 @@ export function BriefingSlide({
   number,
   ...controls
 }: BriefingProps & { data: NonNullable<ReturnType<typeof readBriefing>> }) {
-  const dense = data.items.length > 3 || data.items.some((item) => item.length > 115);
+  const size = briefingSize(data.items);
+  const compact = size.title < 30;
   return (
-    <section className={styles.slide} data-cover={!data.items.length}>
+    <section
+      className={styles.slide}
+      data-cover={!data.items.length}
+      data-compact={compact || undefined}
+      style={
+        {
+          '--briefing-title-row': `${size.title}%`,
+          '--briefing-font': `${size.font}cqw`,
+          '--briefing-badge': `${size.badge}cqw`,
+          '--briefing-gap': `${size.gap}cqw`,
+        } as CSSProperties
+      }
+    >
       <Banner number={number}>
         <h2
           style={{
             fontSize:
-              data.title.length > 75 ? '2.65cqw' : data.title.length > 48 ? '3.25cqw' : undefined,
+              data.title.length > 75
+                ? '2.65cqw'
+                : compact
+                  ? '2.9cqw'
+                  : data.title.length > 48
+                    ? '3.25cqw'
+                    : undefined,
           }}
         >
           {data.title}
         </h2>
       </Banner>
-      <ol key={data.title} style={{ fontSize: dense ? '1.8cqw' : undefined }}>
+      <ol key={data.title}>
         {data.items.map((item, i) => {
           const ref = item.match(/\((Q\d+)\)$/);
           return (

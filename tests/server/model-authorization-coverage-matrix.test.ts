@@ -692,6 +692,14 @@ describe('server model authorization coverage matrix', () => {
     expect(deploymentAuthorizedModels(config, 'openai')).toEqual(['backup']);
     expect(config.slots?.llm).toBeUndefined();
   });
+
+  it('does not offer a speech provider as a chat provider', () => {
+    const config = {
+      providers: { voice: { preset: 'elevenlabs-tts', models: ['eleven_multilingual_v2'] } },
+    } as never;
+    expect(deploymentAuthorizedModels(config, 'voice', 'chat')).toEqual([]);
+    expect(deploymentAuthorizedModels(config, 'voice', 'tts')).toEqual(['eleven_multilingual_v2']);
+  });
   it('requires every API resolver call site to be represented in the matrix', () => {
     const pattern =
       /\b(?:getModel|resolveModel(?:FromRequest|FromHeaders)?|resolve(?:Image|Video|TTS|ASR|WebSearch)Model|resolve(?:Classroom)?WebSearch(?:Connection|Config)|webSearchConfigFromConnection|resolveMediaSlot|savedLanguageModel|savedMediaConnection|assertWorkspaceModelsAuthorized|startGenerationRun|requiredModelRefusal|applyModelSettingsChange)\(/;

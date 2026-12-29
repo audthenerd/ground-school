@@ -137,15 +137,14 @@ ${scenesSection(level)}
 
 ${quizSection(level)}
 
-LANGUAGE
-Teach in English. Slides, narration, quiz feedback and classroom replies are all
-in English.
-
 VOCABULARY
 Use the bank/source terms exactly. Expand every acronym on first use. Do not
 introduce an acronym the source does not contain. Follow Singapore government
 spellings — "Defence" not "Defense", "Air Defence and Operations Command" not
 "Air Defence Operations Centre".
+
+LANGUAGE
+Teach in English: every slide, narration line, activity, question and reply.
 
 TONE
 Plain and specific. No "exciting world of" openings. This is a professional being

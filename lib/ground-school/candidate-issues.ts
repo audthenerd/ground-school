@@ -54,13 +54,13 @@ function affected(audit: CandidateAudit, slides: readonly number[]): CandidateIs
 export function candidateIssues(audit: CandidateAudit): CandidateIssue[] {
   const issues: CandidateIssue[] = [];
 
-  if (audit.unscriptedSlides.length) {
-    const count = audit.unscriptedSlides.length;
+  if (audit.unnarratedSlides.length) {
+    const count = audit.unnarratedSlides.length;
     issues.push({
       kind: 'narration-script',
       title: `No narration script on ${plural(count, 'slide')}`,
-      slides: affected(audit, audit.unscriptedSlides),
-      where: slideWhere(audit.unscriptedSlides),
+      slides: affected(audit, audit.unnarratedSlides),
+      where: slideWhere(audit.unnarratedSlides),
       effect: 'Learners see the slide without any spoken explanation.',
       count,
       fix: { action: 'narration-script', label: 'Write narration' },

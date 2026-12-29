@@ -123,12 +123,9 @@ test.describe('Classroom Interaction', () => {
         });
     };
 
-    await page.getByRole('button', { name: 'EN', exact: true }).click();
-    await expect(page.getByRole('menuitem', { name: 'English' })).toBeVisible();
-    await expectBodyScrollState(false);
-
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('menuitem', { name: 'English' })).toBeHidden();
+    // English is the only enabled locale, so the header has no language menu.
+    await expect(page.getByRole('button', { name: 'Theme' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'EN', exact: true })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Theme' }).click();
     await expect(page.getByRole('menuitem', { name: 'Light' })).toBeVisible();

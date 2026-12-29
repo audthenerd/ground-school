@@ -418,7 +418,6 @@ async function repairFlashcards(deps: RepairDeps, progress: Progress, signal: Ab
   progress.total = 1;
   let reason = 'The model did not return a usable deck.';
   const deck = await deps.buildDeck(orderedScenes(deps.document), signal, deps.ownerId, {
-    retryInvalid: true,
     onFallback: (why) => {
       reason = why;
     },

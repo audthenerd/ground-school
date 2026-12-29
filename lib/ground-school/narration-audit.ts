@@ -47,6 +47,8 @@ export interface NarrationAudit {
   silentLines: number;
   /** Slides with at least one silent line, 1-based. */
   silentSlides: number[];
+  /** Lecture slides with no narration line at all, 1-based: they play in silence. */
+  unnarratedSlides: number[];
   /** Whether clips were checked against storage, not only the document. */
   clipsChecked: boolean;
   /** Lines with audio, by the provider that voiced them (when it was recorded). */
@@ -59,8 +61,8 @@ export interface NarrationAudit {
 
 interface SceneLike {
   id?: unknown;
-  title?: unknown;
   type?: unknown;
+  title?: unknown;
   order?: unknown;
   actions?: unknown;
 }
@@ -76,8 +78,6 @@ export interface SkippedSceneAudit {
 export interface CandidateAudit extends NarrationAudit {
   /** Clips that were named but are gone from storage. */
   missingClips: number;
-  /** Slide scenes with no narration script, 1-based. Quizzes and probe packs are left out. */
-  unscriptedSlides: number[];
   /** How the stored flashcard deck was built, or null when none is stored. */
   flashcardMethod: 'ai' | 'slide-text' | null;
   /** Scenes the admin skipped during generation. */
@@ -182,6 +182,9 @@ export async function auditNarration(
     voicedLines: narrationLines - silentLines,
     silentLines,
     silentSlides: slides.filter((s) => s.silentLines > 0).map((s) => s.slide),
+    unnarratedSlides: slides
+      .filter((s, index) => ordered[index].type === 'slide' && s.narrationLines === 0)
+      .map((s) => s.slide),
     clipsChecked: !!checkClip,
     providers,
     mainProvider,
@@ -203,13 +206,9 @@ export async function auditCandidate(
   extras: CandidateAuditExtras = {},
 ): Promise<CandidateAudit> {
   const narration = await auditNarration(stageId, scenes, checkClip);
-  const ordered = [...scenes].sort((a, b) => sceneOrder(a) - sceneOrder(b));
   return {
     ...narration,
     missingClips: narration.slides.reduce((sum, slide) => sum + slide.missingClips, 0),
-    unscriptedSlides: ordered.flatMap((scene, index) =>
-      lacksNarrationScript(scene) ? [index + 1] : [],
-    ),
     flashcardMethod: extras.flashcardMethod ?? null,
     skippedScenes: (extras.runInput?.skippedScenes ?? []).map(({ index, title, type }) => ({
       position: index + 1,
@@ -233,27 +232,42 @@ export function formatSlideRanges(slides: readonly number[]): string {
   return parts.join(', ');
 }
 
-/** A few words for a candidate card, or null when every narration line has audio. */
-export function summarizeNarrationGaps(audit: NarrationAudit): string | null {
-  if (audit.silentLines === 0) return null;
-  const where =
-    audit.silentSlides.length === 1
-      ? `slide ${audit.silentSlides[0]}`
-      : `slides ${formatSlideRanges(audit.silentSlides)}`;
-  return `No audio on ${where} (${audit.silentLines} of ${audit.narrationLines} lines)`;
+function slidesPhrase(slides: readonly number[]): string {
+  return slides.length === 1 ? `slide ${slides[0]}` : `slides ${formatSlideRanges(slides)}`;
 }
 
-/** One sentence for an admin, or null when every narration line has audio. */
+/** A few words for a candidate card, or null when every slide is narrated with audio. */
+export function summarizeNarrationGaps(audit: NarrationAudit): string | null {
+  const gaps: string[] = [];
+  if (audit.unnarratedSlides.length > 0) {
+    gaps.push(`No narration written on ${slidesPhrase(audit.unnarratedSlides)}`);
+  }
+  if (audit.silentLines > 0) {
+    gaps.push(
+      `No audio on ${slidesPhrase(audit.silentSlides)} (${audit.silentLines} of ${audit.narrationLines} lines)`,
+    );
+  }
+  return gaps.join(' · ') || null;
+}
+
+/** Advice for an admin, or null when every slide is narrated with audio. */
 export function describeNarrationGaps(audit: NarrationAudit): string | null {
-  if (audit.silentLines === 0) return null;
-  const where =
-    audit.silentSlides.length === 1
-      ? `Slide ${audit.silentSlides[0]}`
-      : `Slides ${formatSlideRanges(audit.silentSlides)}`;
-  return (
-    `${where}: ${audit.silentLines} of ${audit.narrationLines} narration lines have no audio, ` +
-    `so learners hear the browser's voice there. Use Manage characters & voices → Regenerate lesson audio before approving.`
-  );
+  const gaps: string[] = [];
+  if (audit.unnarratedSlides.length > 0) {
+    const where = slidesPhrase(audit.unnarratedSlides);
+    gaps.push(
+      `${where[0].toUpperCase()}${where.slice(1)} ${audit.unnarratedSlides.length === 1 ? 'has' : 'have'} no narration written, ` +
+        `so learners hear nothing there. Add narration in the classroom editor, or generate a new candidate.`,
+    );
+  }
+  if (audit.silentLines > 0) {
+    const where = slidesPhrase(audit.silentSlides);
+    gaps.push(
+      `${where[0].toUpperCase()}${where.slice(1)}: ${audit.silentLines} of ${audit.narrationLines} narration lines have no audio, ` +
+        `so learners hear the browser's voice there. Use Manage characters & voices → Regenerate lesson audio before approving.`,
+    );
+  }
+  return gaps.join(' ') || null;
 }
 
 const PROVIDER_NAMES: Record<string, string> = {

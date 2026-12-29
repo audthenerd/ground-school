@@ -29,9 +29,16 @@ import {
   hasProbePack,
   quizDistributionForLevel,
 } from '@/lib/ground-school/assessment-level';
-import { readBriefingCanvas } from '@/lib/ground-school/briefing-layout';
 import { SORTIE_QUIZ_QUESTION_COUNT } from '@/lib/ground-school/classroom-format';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
+import {
+  LECTURE_SLIDE_RULES,
+  lectureSlideProblem,
+  rebuildLectureSlide,
+  withoutQuizItems,
+} from '@/lib/ground-school/lecture-slides';
+import { withoutQuestionIdsInOutline } from '@/lib/ground-school/question-ids';
+import { buildSortieActivityPage } from '@/lib/ground-school/sortie-activity-page';
 import { appendDraftQuestions, DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
 import { sampleQuizQuestionsFromBank } from '@/lib/ground-school/question-bank-quiz';
 import {
@@ -65,22 +72,6 @@ const VISION_RESOLUTION_BUDGET_MS = 15_000;
  * names the fuse). A resolved candidate resets the streak.
  */
 const MAX_CONSECUTIVE_UNRESOLVABLE_VISION_IMAGES = 3;
-
-const BRIEFING_LAYOUT_CORRECTION = `# Layout correction (overrides the layout guidance above)
-
-Your previous answer for this slide used cards, columns, shapes or a diagram.
-Return the slide as exactly two text elements on a solid background: the title at
-the top, and below it one full-width text element holding a <ul> of bullet points.
-No shape, line, chart, image or table elements. No side-by-side elements.`;
-
-/** A lecture slide with no images to place: it should read as title plus bullets. */
-function expectsBriefingLayout(outline: SceneOutline): boolean {
-  return (
-    outline.type === 'slide' &&
-    !outline.suggestedImageIds?.length &&
-    !outline.mediaGenerations?.length
-  );
-}
 
 export interface SceneContentInput {
   outline: SceneOutline;
@@ -125,8 +116,11 @@ export async function generateSceneContent(
 
   // Detect vision capability
   const hasVision = !!modelInfo?.capabilities?.vision;
-  const sortieRequirement = requirements?.requirement?.trim() ?? '';
-  const informedRetry = outline.type === 'interactive' && isSortieRequirement(sortieRequirement);
+
+  /** Appended to the prompt of a sortie's lecture slides; a retry adds what was wrong. */
+  let layoutRules = '';
+  const informedRetry =
+    outline.type === 'interactive' && isSortieRequirement(requirements?.requirement?.trim() ?? '');
   const correction =
     informedRetry && input.previousRejection
       ? `\n\n# Previous attempt was rejected\n\nYour previous answer for this activity was rejected: ${input.previousRejection}\nFix that problem in this answer.`
@@ -145,7 +139,9 @@ export async function generateSceneContent(
     const system =
       withGenerationSystemPrompt(systemPrompt, {
         questionBankTopics: DEFAULT_SORTIE_TOPICS,
-      }) + correction;
+      }) +
+      layoutRules +
+      correction;
     if (images?.length && hasVision) {
       const resolvedImages = await ctx.resolveVisionImages(images);
       const result = await callLLM(
@@ -431,59 +427,83 @@ export async function generateSceneContent(
     };
   }
 
+  const sortie = isSortieRequirement(requirementText);
+  if (sortie) {
+    const activity = buildSortieActivityPage(effectiveOutline);
+    if (activity) {
+      log.info(`Built the activity page for "${effectiveOutline.title}" from the question bank`);
+      return { content: activity, effectiveOutline };
+    }
+  }
+
+  // A slide that shows an image keeps the layout the image needs.
+  const lectureSlide =
+    effectiveOutline.type === 'slide' &&
+    !assignedImages?.length &&
+    (sortie ||
+      (!effectiveOutline.suggestedImageIds?.length && !effectiveOutline.mediaGenerations?.length));
+  if (lectureSlide && sortie) layoutRules = `\n\n---\n\n${LECTURE_SLIDE_RULES}`;
+
   // The generator logs why it rejected an answer, the most specific last.
   let rejection: string | undefined;
-  const generate = (call: typeof aiCall) =>
-    generateContent(effectiveOutline, call, {
-      logger: {
-        ...noopGenerationLogger,
-        warn: log.warn,
-        error: (message: string, ...meta: unknown[]) => {
-          if (message !== 'Response preview:') rejection = message;
-          log.error(message, ...meta);
-        },
+  const options: Parameters<typeof generateContent>[2] = {
+    // Why a scene's content was rejected belongs in the server log.
+    logger: {
+      ...noopGenerationLogger,
+      warn: log.warn,
+      error: (message: string, ...meta: unknown[]) => {
+        if (message !== 'Response preview:') rejection = message;
+        log.error(message, ...meta);
       },
-      assignedImages,
-      imageMapping: visionImageMapping,
-      visionEnabled: hasVision,
-      generatedMediaMapping,
-      resolvedVisionImages,
-      agents,
-      languageDirective,
-      targetLanguage: input.targetLanguage || undefined,
-      userRequirements: requirements,
-      allowProceduralSkill: vocationalActive,
-      ...(effectiveOutline.type === 'pbl'
-        ? {
-            pblLoopFallback: (plannerInput) =>
-              generatePBLV2Project(
-                plannerInput,
-                languageModel,
-                callLLM,
-                { logger: log },
-                thinkingConfig,
-              ),
-          }
-        : {}),
-    });
-  let content = await generate(aiCall);
+    },
+    assignedImages,
+    imageMapping: visionImageMapping,
+    visionEnabled: hasVision,
+    generatedMediaMapping,
+    resolvedVisionImages,
+    agents,
+    languageDirective,
+    targetLanguage: input.targetLanguage || undefined,
+    userRequirements: requirements,
+    allowProceduralSkill: vocationalActive,
+    ...(effectiveOutline.type === 'pbl'
+      ? {
+          pblLoopFallback: (plannerInput) =>
+            generatePBLV2Project(
+              plannerInput,
+              languageModel,
+              callLLM,
+              { logger: log },
+              thinkingConfig,
+            ),
+        }
+      : {}),
+  };
+  // The outline names the bank items a slide unlocks; its writer must not copy them.
+  const written =
+    lectureSlide && sortie ? withoutQuestionIdsInOutline(effectiveOutline) : effectiveOutline;
+  const write = async () => {
+    const made = await generateContent(written, aiCall, options);
+    return lectureSlide && sortie && made && 'elements' in made ? withoutQuizItems(made) : made;
+  };
+  let content = await write();
 
-  // The generic slide template teaches cards and columns; the classroom player
-  // only renders a title-and-bullets slide as a briefing. One corrected retry.
-  if (
-    content &&
-    'elements' in content &&
-    expectsBriefingLayout(effectiveOutline) &&
-    !readBriefingCanvas(content, effectiveOutline.title)
-  ) {
-    log.warn(`Slide "${effectiveOutline.title}" used a card or column layout; retrying once`);
-    const retried = await generate((systemPrompt, userPrompt, images) =>
-      aiCall(`${systemPrompt}\n\n${BRIEFING_LAYOUT_CORRECTION}`, userPrompt, images),
-    );
-    if (retried && 'elements' in retried && readBriefingCanvas(retried, effectiveOutline.title)) {
-      content = retried;
-    } else {
-      log.warn(`Slide "${effectiveOutline.title}" kept a non-briefing layout after the retry`);
+  if (lectureSlide && content && 'elements' in content) {
+    const { title, keyPoints = [] } = written;
+    let problem = lectureSlideProblem(title, content);
+    if (problem) {
+      log.warn(`Slide "${title}" is not a title with bullets, asking again: ${problem}`);
+      layoutRules = `\n\n---\n\n${LECTURE_SLIDE_RULES}\n\nYour last answer was rejected. ${problem}`;
+      const second = await write();
+      if (second && 'elements' in second) {
+        problem = lectureSlideProblem(title, second);
+        // Outside a sortie a slide that missed the layout twice stays as first drawn.
+        if (sortie || !problem) content = second;
+      }
+      if (sortie && problem && 'elements' in content) {
+        log.warn(`Slide "${title}" rebuilt as a title with bullets: ${problem}`);
+        content = rebuildLectureSlide(title, content, keyPoints);
+      }
     }
   }
 

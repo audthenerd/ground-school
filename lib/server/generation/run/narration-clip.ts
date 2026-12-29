@@ -31,6 +31,13 @@ import type {
   GenerationRunInput,
 } from './types';
 
+/**
+ * Lines in a row that failed every retry before the voice counts as down. From
+ * then on a line gets one try, so an outage costs minutes and not hours; the
+ * first line voiced again restores the retries.
+ */
+const VOICE_DOWN_AFTER_LINES = 2;
+
 /** The longest a rate-limited clip waits for the provider. */
 export const MAX_CLIP_RETRY_AFTER_MS = 30_000;
 
@@ -78,12 +85,14 @@ export interface ClipSession {
   unavailable: Set<string>;
   /** Why the provider refused for good; no clip is sent after that. */
   refusal: string | null;
+  /** Lines in a row that failed every retry. */
+  failuresInRow: number;
   /** The rate-limit wait the last failed clip asked for. */
   retryAfterMs: number;
 }
 
 export function newClipSession(): ClipSession {
-  return { unavailable: new Set(), refusal: null, retryAfterMs: 0 };
+  return { unavailable: new Set(), refusal: null, failuresInRow: 0, retryAfterMs: 0 };
 }
 
 export type ClipFailure = {
@@ -187,6 +196,7 @@ export function clipNarrator(options: ClipNarratorOptions) {
         },
         {
           ...options.retry,
+          ...(session.failuresInRow >= VOICE_DOWN_AFTER_LINES ? { maxRetries: 0 } : {}),
           ...(guarded
             ? {
                 sleep: (ms: number, sleepSignal?: AbortSignal) =>
@@ -200,6 +210,7 @@ export function clipNarrator(options: ClipNarratorOptions) {
       );
       session.retryAfterMs = 0;
       if (!clip) return { failure: { refused: true, reason: 'Asset storage is full' } };
+      session.failuresInRow = 0;
       return { clip };
     } catch (error) {
       if (isAbortError(error) || signal.aborted) throw error;
@@ -222,6 +233,7 @@ export function clipNarrator(options: ClipNarratorOptions) {
       }
       const reason = error instanceof Error ? error.message : String(error);
       const permanent = isPermanentTtsFailure(error);
+      if (!permanent) session.failuresInRow += 1;
       if (guarded) {
         session.retryAfterMs = clipRetryAfterMs(error);
         if (permanent) session.refusal ??= reason;
