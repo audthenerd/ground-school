@@ -74,6 +74,10 @@ export function deploymentAuthorizedModels(
   const providers = config?.providers;
   if (!providers || !Object.hasOwn(providers, providerId)) return [];
   const provider = providers[providerId];
+  // `models` lists one provider's models across its capabilities; a TTS
+  // provider's ids are not chat models.
+  const preset = getProviderPreset(provider.preset ?? providerId);
+  if (preset && !preset.capabilities[capability]) return [];
   const models = new Set(provider.models ?? []);
   const prefix = `${providerId}:`;
   const addReference = (reference: string | undefined) => {

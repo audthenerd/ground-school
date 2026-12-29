@@ -57,6 +57,24 @@ describe('normalizeStoredSessionsForRestore', () => {
       ['completed', 'completed', undefined],
     ]);
   });
+
+  it('drops an agent bubble that was cut off before it showed anything', () => {
+    const message = (id: string, role: 'user' | 'assistant', parts: unknown[]) =>
+      ({ id, role, parts }) as UIMessage<ChatMessageMetadata>;
+    const [restored] = normalizeStoredSessionsForRestore([
+      makeSession({
+        status: 'completed',
+        messages: [
+          message('question', 'user', [{ type: 'text', text: 'What does ADOC do?' }]),
+          message('empty', 'assistant', []),
+          message('blank', 'assistant', [{ type: 'text', text: '  ' }]),
+          message('answer', 'assistant', [{ type: 'text', text: 'It runs air defence.' }]),
+        ],
+      }),
+    ]);
+
+    expect(restored.messages.map((m) => m.id)).toEqual(['question', 'answer']);
+  });
 });
 
 describe('Pi live-session context lifecycle', () => {

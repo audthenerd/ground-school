@@ -137,6 +137,10 @@ ${scenesSection(level)}
 
 ${quizSection(level)}
 
+LANGUAGE
+Teach in English. Slides, narration, quiz feedback and classroom replies are all
+in English.
+
 VOCABULARY
 Use the bank/source terms exactly. Expand every acronym on first use. Do not
 introduce an acronym the source does not contain. Follow Singapore government

@@ -146,7 +146,7 @@ export function buildDirectorPrompt(
 
   const closingAgentHint = isWingmanQa
     ? 'Before you call `close_session`, the current turn MUST already contain a short, visible closing line spoken by the Wingman. If this turn has not produced any visible agent response yet, first `call_agent` the Wingman for ONE short, natural closing sentence, and only then call `close_session`. Never make `close_session` the first tool of a turn with no preceding visible agent response.'
-    : 'Before you call `close_session`, the current turn MUST already contain a short, visible closing line spoken by a classroom agent (normally the teacher / Instructor). If this turn has not produced any visible agent response yet, first `call_agent` the teacher for ONE short, natural closing sentence such as "好的，这次问答先到这里，有问题的话你还可以继续问", and only then call `close_session`. Never make `close_session` the first tool of a turn with no preceding visible agent response.';
+    : 'Before you call `close_session`, the current turn MUST already contain a short, visible closing line spoken by a classroom agent (normally the teacher / Instructor). If this turn has not produced any visible agent response yet, first `call_agent` the teacher for ONE short, natural closing sentence such as "OK, we will pause the questions here. Ask again any time.", and only then call `close_session`. Never make `close_session` the first tool of a turn with no preceding visible agent response.';
 
   return withGenerationSystemPrompt(
     [
@@ -163,6 +163,9 @@ export function buildDirectorPrompt(
       'Do not write the classroom response yourself. The selected agent should produce the visible response.',
       'After the useful tool results come back, call exactly one terminal tool, then finish with a short internal summary only.',
       'Never invent operational detail in routing instructions. Keep call_agent instructions brief and grounded in the lesson / supplied scene evidence.',
+      'Write call_agent instructions, cue prompts and options in the language the classroom agents must speak (see Language below).',
+      '',
+      buildLanguageConstraint(body.storeState.stage?.languageDirective),
       '',
       '# Terminal Tool Policy',
       'Use exactly one terminal tool per loop.',
@@ -174,9 +177,9 @@ export function buildDirectorPrompt(
       '`close_session` closes only the current Q&A/discussion/Ask Wingman side session. It does NOT mean the whole class is over unless the user explicitly says the lesson/class is over.',
       'When ending a Q&A/discussion/Ask Wingman turn, keep the visible agent response brief and avoid saying "class dismissed", "下课", "再见", or equivalent whole-class farewell language unless the user explicitly asks to end the entire class.',
       closingAgentHint,
-      'Treat low-intent finishers as closure, not continuation: a satisfied acknowledgment after an answer (e.g. 我知道了 / 明白了 / 懂了 / 清楚了 / 没问题了 / 没有其他问题了) and any request to return to or resume the lesson (e.g. 可以继续下课 / 继续课程 / 回到课程 / 继续上课). For these call `close_session`, not `cue_user`.',
+      'Treat low-intent finishers as closure, not continuation: a satisfied acknowledgment after an answer (e.g. got it / makes sense / that\'s all, thanks / 我知道了 / 明白了 / 懂了 / 没有其他问题了) and any request to return to or resume the lesson (e.g. back to the lesson / continue the class / 继续课程 / 回到课程). For these call `close_session`, not `cue_user`.',
       'Use endReason `user_done` for a satisfied/no-more-questions acknowledgment and `back_to_lesson` for a resume-the-lesson request.',
-      'Only route an acknowledgment to `cue_user` when it clearly invites more classroom talk (e.g. 明白了，那再讲讲X). A bare acknowledgment with no new request is closure.',
+      'Only route an acknowledgment to `cue_user` when it clearly invites more classroom talk (e.g. got it, now explain X / 明白了，那再讲讲X). A bare acknowledgment with no new request is closure.',
       '`cue_user` and `close_session` are mutually exclusive. Never call both in the same loop.',
       'If you call `close_session`, do not call `cue_user` afterward.',
       'For `close_session.endReason`, use a short machine-readable phrase such as `user_goodbye`, `user_done`, `back_to_lesson`, or `lesson_complete`.',
@@ -247,7 +250,7 @@ export function buildChildPrompt(
       buildSmartWhiteboardGuidelines(agent.role, availableActions),
       buildLiveSessionContext(body.piSessionBoundary),
       'Example:',
-      '[{"type":"action","name":"spotlight","params":{"elementId":"text_1"}},{"type":"text","content":"看这里，这一步是后面机制成立的关键。"}]',
+      '[{"type":"action","name":"spotlight","params":{"elementId":"text_1"}},{"type":"text","content":"Look here: this step is what the rest of the mechanism depends on."}]',
       '',
       '# Current State',
       buildThinChildContext(body),
@@ -381,7 +384,7 @@ function buildRoleGuideline(role: string, sessionType?: string): string {
 function buildLengthGuidelines(role: string): string {
   if (role === 'teacher') {
     return [
-      '- Keep your TOTAL visible speech around 70 Chinese characters or 1-2 short sentences.',
+      '- Keep your TOTAL visible speech to 1-2 short sentences (about 35 English words or 70 Chinese characters).',
       '- This is a hard cap, not a suggestion.',
       '- Give the key insight in one crisp sentence, then optionally ask one short question.',
       '- Avoid exhaustive explanations unless the user explicitly asks for depth.',
@@ -389,21 +392,27 @@ function buildLengthGuidelines(role: string): string {
   }
   if (role === 'assistant') {
     return [
-      '- Keep your TOTAL visible speech around 60 Chinese characters or 1-2 short sentences.',
+      '- Keep your TOTAL visible speech to 1-2 short sentences (about 30 English words or 60 Chinese characters).',
       '- This is a hard cap, not a suggestion.',
       '- One key point per response. Do not repeat the teacher fully.',
     ].join('\n');
   }
   return [
-    '- Keep your TOTAL visible speech around 40 Chinese characters. Prefer 1 short sentence.',
+    '- Keep your TOTAL visible speech to 1 short sentence (about 20 English words or 40 Chinese characters).',
     '- This is a hard cap, not a suggestion.',
     '- Quick natural reaction only: one misconception, one follow-up question, or one concrete example.',
     '- If your response is as long as the teacher response, it is wrong.',
   ].join('\n');
 }
 
+/** Ground School teaches in English; a lesson without its own directive gets this one. */
+const DEFAULT_CHAT_LANGUAGE = 'Speak English.';
+const LATEST_MESSAGE_LANGUAGE =
+  "Reply in the language of the Trainee's latest message; when it is unclear, reply in English.";
+
 function buildLanguageConstraint(langDirective?: string): string {
-  return langDirective ? `# Language (CRITICAL)\n${langDirective}` : '';
+  const directive = langDirective?.trim() || DEFAULT_CHAT_LANGUAGE;
+  return `# Language (CRITICAL)\n${directive}\n${LATEST_MESSAGE_LANGUAGE}`;
 }
 
 const WHITEBOARD_DRAW_ACTIONS = [
@@ -599,12 +608,12 @@ export function buildNativeChildTurnPrompt(
 
 function getChildHardCap(role: string): string {
   if (role === 'teacher') {
-    return 'Your visible speech MUST be no more than 70 Chinese characters or 1-2 short sentences.';
+    return 'Your visible speech MUST be no more than 1-2 short sentences (about 35 English words or 70 Chinese characters).';
   }
   if (role === 'assistant') {
-    return 'Your visible speech MUST be no more than 60 Chinese characters or 1-2 short sentences.';
+    return 'Your visible speech MUST be no more than 1-2 short sentences (about 30 English words or 60 Chinese characters).';
   }
-  return 'Your visible speech MUST be no more than 40 Chinese characters or 1 short sentence.';
+  return 'Your visible speech MUST be no more than 1 short sentence (about 20 English words or 40 Chinese characters).';
 }
 
 export function buildUserPrompt(

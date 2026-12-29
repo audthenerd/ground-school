@@ -1,26 +1,40 @@
+import { jsonrepair } from 'jsonrepair';
 import { z } from 'zod';
 import { callLLM } from '@/lib/ai/llm';
 import type { Flashcard, FlashcardDeck } from '@/lib/classroom/flashcards';
 import { createLogger } from '@/lib/logger';
-import { collectFlashcardSlides, slideTextDeck } from '@/lib/server/flashcard-slide-sources';
+import {
+  collectFlashcardSlides,
+  looksTruncated,
+  slideTextDeck,
+} from '@/lib/server/flashcard-slide-sources';
 import { backgroundWorkspaceId } from '@/lib/server/model-config/runtime';
 import { resolveModel } from '@/lib/server/resolve-model';
 import type { AppScene } from '@/lib/types/stage';
 
 const log = createLogger('ClassroomFlashcards');
 
-const aiResponse = z.object({
-  cards: z
-    .array(
-      z.object({
-        sourceId: z.string().max(128),
-        question: z.string().trim().min(8).max(220).endsWith('?'),
-        answer: z.string().trim().min(2).max(240),
-        excerpt: z.string().trim().min(8).max(480),
-      }),
-    )
-    .max(18),
+const aiCard = z.object({
+  sourceId: z.string().max(128),
+  question: z.string().trim().min(8).max(220).endsWith('?'),
+  answer: z.string().trim().min(2).max(240),
+  excerpt: z.string().trim().min(8).max(480),
 });
+
+const aiResponse = z.object({ cards: z.array(z.unknown()) });
+
+type AiCard = z.infer<typeof aiCard>;
+
+/** One malformed card drops only that card; the rest of the deck still counts. */
+function parseAiCards(value: unknown): AiCard[] {
+  return aiResponse
+    .parse(value)
+    .cards.slice(0, 18)
+    .flatMap((card) => {
+      const parsed = aiCard.safeParse(card);
+      return parsed.success ? [parsed.data] : [];
+    });
+}
 
 const FLASHCARD_SYSTEM_PROMPT =
   'Write up to 12 short study questions from the supplied slide facts. ' +
@@ -31,15 +45,25 @@ const FLASHCARD_SYSTEM_PROMPT =
   'The answer should be the short name or fact that answers the question, not the whole sentence. ' +
   'Do not put the answer in the question. Return only JSON with a cards array.';
 
-function parseModelJson(text: string): unknown {
-  const trimmed = text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
+export function parseModelJson(text: string): unknown {
+  // Reasoning models put their thinking ahead of the JSON, sometimes with braces in it.
+  const trimmed = text
+    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/giu, '')
+    .replace(/^[\s\S]*?<\/think(?:ing)?>/iu, '')
+    .trim()
+    .replace(/^```(?:json)?\s*|\s*```$/gi, '');
   try {
     return JSON.parse(trimmed);
   } catch {
     const start = trimmed.indexOf('{');
     const end = trimmed.lastIndexOf('}');
     if (start < 0 || end <= start) throw new Error('Flashcard model did not return JSON');
-    return JSON.parse(trimmed.slice(start, end + 1));
+    const body = trimmed.slice(start, end + 1);
+    try {
+      return JSON.parse(body);
+    } catch {
+      return JSON.parse(jsonrepair(body));
+    }
   }
 }
 
@@ -74,7 +98,7 @@ function tightenAnswer(question: string, answer: string, excerpt: string): strin
 }
 
 function verifiedAiDeck(
-  generated: z.infer<typeof aiResponse>,
+  generated: { cards: readonly AiCard[] },
   sources: readonly { id: string; text: string }[],
   titles: ReadonlyMap<string, string>,
 ): Flashcard[] {
@@ -89,7 +113,8 @@ function verifiedAiDeck(
       questions.has(key) ||
       /\bslide\b/iu.test(card.question) ||
       !byId.get(card.sourceId)?.includes(excerpt) ||
-      !excerpt.includes(answer)
+      !excerpt.includes(answer) ||
+      looksTruncated(answer)
     ) {
       continue;
     }
@@ -149,9 +174,8 @@ export async function buildClassroomFlashcardDeck(
       model.thinkingConfig,
       { serverManaged: model.serverManaged },
     );
-    const generated = aiResponse.parse(parseModelJson(result.text));
     const cards = verifiedAiDeck(
-      generated,
+      { cards: parseAiCards(parseModelJson(result.text)) },
       sources,
       new Map(slides.map((source) => [source.id, source.title])),
     );

@@ -12,6 +12,7 @@ import {
   generateSceneContent as generateContent,
   buildVisionUserContent,
   partitionImagesForVision,
+  noopGenerationLogger,
 } from '@openmaic/generation';
 import type { AgentInfo, GeneratedSceneContent } from '@openmaic/generation';
 import type {
@@ -28,6 +29,7 @@ import {
   hasProbePack,
   quizDistributionForLevel,
 } from '@/lib/ground-school/assessment-level';
+import { readBriefingCanvas } from '@/lib/ground-school/briefing-layout';
 import { SORTIE_QUIZ_QUESTION_COUNT } from '@/lib/ground-school/classroom-format';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
 import { appendDraftQuestions, DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
@@ -62,6 +64,22 @@ const VISION_RESOLUTION_BUDGET_MS = 15_000;
  * names the fuse). A resolved candidate resets the streak.
  */
 const MAX_CONSECUTIVE_UNRESOLVABLE_VISION_IMAGES = 3;
+
+const BRIEFING_LAYOUT_CORRECTION = `# Layout correction (overrides the layout guidance above)
+
+Your previous answer for this slide used cards, columns, shapes or a diagram.
+Return the slide as exactly two text elements on a solid background: the title at
+the top, and below it one full-width text element holding a <ul> of bullet points.
+No shape, line, chart, image or table elements. No side-by-side elements.`;
+
+/** A lecture slide with no images to place: it should read as title plus bullets. */
+function expectsBriefingLayout(outline: SceneOutline): boolean {
+  return (
+    outline.type === 'slide' &&
+    !outline.suggestedImageIds?.length &&
+    !outline.mediaGenerations?.length
+  );
+}
 
 export interface SceneContentInput {
   outline: SceneOutline;
@@ -403,30 +421,52 @@ export async function generateSceneContent(
     };
   }
 
-  const content = await generateContent(effectiveOutline, aiCall, {
-    assignedImages,
-    imageMapping: visionImageMapping,
-    visionEnabled: hasVision,
-    generatedMediaMapping,
-    resolvedVisionImages,
-    agents,
-    languageDirective,
-    targetLanguage: input.targetLanguage || undefined,
-    userRequirements: requirements,
-    allowProceduralSkill: vocationalActive,
-    ...(effectiveOutline.type === 'pbl'
-      ? {
-          pblLoopFallback: (plannerInput) =>
-            generatePBLV2Project(
-              plannerInput,
-              languageModel,
-              callLLM,
-              { logger: log },
-              thinkingConfig,
-            ),
-        }
-      : {}),
-  });
+  const generate = (call: typeof aiCall) =>
+    generateContent(effectiveOutline, call, {
+      logger: { ...noopGenerationLogger, warn: log.warn, error: log.error },
+      assignedImages,
+      imageMapping: visionImageMapping,
+      visionEnabled: hasVision,
+      generatedMediaMapping,
+      resolvedVisionImages,
+      agents,
+      languageDirective,
+      targetLanguage: input.targetLanguage || undefined,
+      userRequirements: requirements,
+      allowProceduralSkill: vocationalActive,
+      ...(effectiveOutline.type === 'pbl'
+        ? {
+            pblLoopFallback: (plannerInput) =>
+              generatePBLV2Project(
+                plannerInput,
+                languageModel,
+                callLLM,
+                { logger: log },
+                thinkingConfig,
+              ),
+          }
+        : {}),
+    });
+  let content = await generate(aiCall);
+
+  // The generic slide template teaches cards and columns; the classroom player
+  // only renders a title-and-bullets slide as a briefing. One corrected retry.
+  if (
+    content &&
+    'elements' in content &&
+    expectsBriefingLayout(effectiveOutline) &&
+    !readBriefingCanvas(content, effectiveOutline.title)
+  ) {
+    log.warn(`Slide "${effectiveOutline.title}" used a card or column layout; retrying once`);
+    const retried = await generate((systemPrompt, userPrompt, images) =>
+      aiCall(`${systemPrompt}\n\n${BRIEFING_LAYOUT_CORRECTION}`, userPrompt, images),
+    );
+    if (retried && 'elements' in retried && readBriefingCanvas(retried, effectiveOutline.title)) {
+      content = retried;
+    } else {
+      log.warn(`Slide "${effectiveOutline.title}" kept a non-briefing layout after the retry`);
+    }
+  }
 
   if (!content) {
     log.error(`Failed to generate content for: "${effectiveOutline.title}"`);

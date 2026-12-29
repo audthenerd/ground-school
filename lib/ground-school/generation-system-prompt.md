@@ -161,6 +161,9 @@ The human user viewing the lesson and taking the quiz. Not a character.
   Do not use card shapes, multi-column layouts, diagrams, or decorative rules.
   The classroom player renders that title-and-bullets layout as the numbered
   briefing body.
+- For a slide, this overrides the slide stage's card, symmetry and multi-column
+  layout examples: emit one title text element at the top and one full-width
+  text element below it holding a `<ul>` of bullets. Nothing side by side.
 - **Never** put domain-brief / prompt-policy text on slides (no "do not invent",
   "Bloom weights", "Instructor/Wingman rules", or "Ground Rules for the AI").
   Those are for you; the Trainee sees domain content only.

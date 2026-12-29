@@ -6,6 +6,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   nextChatUpdatedAt,
   withChatSegmentReveal,
+  withChatSegmentSealed,
   withChatSessionStatus,
   type ChatSession,
   type SessionType,
@@ -264,8 +265,21 @@ type StatelessStreamConsumerFactory = (
   } | null>;
 };
 
+/** An agent bubble with nothing to show: started, then cut off before any text or action. */
+function isEmptyAssistantMessage(message: ChatSession['messages'][number]): boolean {
+  return (
+    message.role === 'assistant' &&
+    message.parts.every((part) => part.type === 'text' && !part.text.trim())
+  );
+}
+
+function withoutEmptyAssistantMessages(session: ChatSession): ChatSession {
+  const messages = session.messages.filter((message) => !isEmptyAssistantMessage(message));
+  return messages.length === session.messages.length ? session : { ...session, messages };
+}
+
 export function normalizeStoredSessionsForRestore(sessions: ChatSession[]): ChatSession[] {
-  return sessions.map((session) => {
+  return sessions.map(withoutEmptyAssistantMessages).map((session) => {
     if (session.status === 'active') {
       return {
         ...withChatSessionStatus(session, 'interrupted'),
@@ -979,17 +993,12 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
           },
 
           onAgentEnd() {
-            // Remove empty assistant messages (agent started but produced no content)
+            // Drop an agent bubble that produced nothing, and advance the clock
+            // either way: reveal ticks do not, so the finished text is saved here.
             setSessions((prev) =>
-              prev.map((s) => {
-                if (s.id !== sessionId) return s;
-                const msgs = s.messages.filter(
-                  (m) => !(m.role === 'assistant' && m.parts.length === 0),
-                );
-                return msgs.length !== s.messages.length
-                  ? { ...s, messages: msgs, updatedAt: nextChatUpdatedAt(s) }
-                  : s;
-              }),
+              prev.map((s) =>
+                s.id === sessionId ? withChatSegmentSealed(withoutEmptyAssistantMessages(s)) : s,
+              ),
             );
           },
 

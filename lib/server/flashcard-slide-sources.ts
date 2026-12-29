@@ -7,7 +7,26 @@ const MAX_SLIDE_CHARS = 4000;
 
 const OMIT_TAGS = new Set(['script', 'style', 'template', 'noscript']);
 const HEADING_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
-const BLOCK_TAGS = new Set(['p', 'div', 'li', 'br', 'ul', 'ol', 'blockquote']);
+const BLOCK_TAGS = new Set([
+  'p',
+  'div',
+  'li',
+  'br',
+  'ul',
+  'ol',
+  'blockquote',
+  'section',
+  'article',
+  'header',
+  'footer',
+  'table',
+  'tr',
+  'td',
+  'th',
+  'dt',
+  'dd',
+]);
+const BLOCK_STYLE = /(?:^|;)\s*display\s*:\s*(?:block|flex|grid|list-item)/i;
 const NON_STUDY_TEXT = new Set<TextType>([
   'title',
   'subtitle',
@@ -33,7 +52,10 @@ function visibleText(node: DefaultTreeAdapterTypes.ChildNode): string {
   }
   if (HEADING_TAGS.has(node.tagName)) return '\n';
   const content = node.childNodes.map(visibleText).join('');
-  return BLOCK_TAGS.has(node.tagName) ? `\n${content}\n` : content;
+  const block =
+    BLOCK_TAGS.has(node.tagName) ||
+    node.attrs.some(({ name, value }) => name === 'style' && BLOCK_STYLE.test(value));
+  return block ? `\n${content}\n` : content;
 }
 
 export function flashcardSlideText(scene: AppScene) {
@@ -68,6 +90,16 @@ const UNIT_NAME =
   /(?:\b(?:Command|Group|Squadron|Sqn|Centre|Center)\b|^[A-Z0-9]{2,12}(?:\s*\([^)]+\))?$)/u;
 const ROLE_VERBS =
   'improves?|reduces?|increases?|causes?|prevents?|supports?|helps?|produces?|requires?|contains?|absorbs?|stores?|includes?|provides?|reflects?|describes?|uses?|achieves?|maintains?|delivers?|operates?|commands?|protects?|governs?|keeps?|trains?|handles?|integrates?|develops?|runs?';
+
+const LEADING_VERB = new RegExp('^(?:' + ROLE_VERBS + ')\\b', 'iu');
+const DANGLING_END =
+  /\b(?:of|the|a|an|and|or|for|to|in|on|at|with|by|from|into|critical|key|main)$/iu;
+
+/** Text cut off mid-phrase, as a card title split from its body reads. */
+export function looksTruncated(text: string): boolean {
+  const trimmed = text.trim().replace(/[.,]$/u, '');
+  return DANGLING_END.test(trimmed) || /[,(&/-]$/u.test(trimmed);
+}
 
 function readableFact(fact: string) {
   return fact
@@ -110,7 +142,9 @@ function* cardsFromSlide(source: SlideSource): Generator<Flashcard> {
   for (const excerpt of source.text.split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u)) {
     if (excerpt.length < 12 || excerpt.length > 300 || QUIZ_REFERENCE.test(excerpt)) continue;
     const fact = readableFact(excerpt.replace(/^[•–-]\s+/u, '').replace(/\.$/u, ''));
-    if (/[?:;!]$|^[\d\s]|\s\/\s/u.test(fact) || fact === source.title) continue;
+    if (/[?:;!]$|^[\d\s]|\s\/\s/u.test(fact) || fact === source.title || looksTruncated(fact)) {
+      continue;
+    }
 
     const definitionLabel = fact.match(
       /^(?:definition of|meaning of) ([^,.!?:;()]{2,56}):\s+(.{12,180})$/iu,
@@ -128,12 +162,20 @@ function* cardsFromSlide(source: SlideSource): Generator<Flashcard> {
       /^([^,.!?:;()]{2,80}?) (?:is|are) responsible for (.{5,180})$/iu,
     );
     const functionsAs = fact.match(/^([^,.!?:;()]{2,80}?) functions as (.{5,180})$/iu);
+    // Case-sensitive: a capitalised verb is part of a name ("Tactical Air Support Group").
     const effect = fact.match(
-      new RegExp('^([^,.!?:;()]{2,80}?) (' + ROLE_VERBS + ') (.{5,180})$', 'iu'),
+      new RegExp('^([^,.!?:;()]{2,80}?) (' + ROLE_VERBS + ') (.{5,180})$', 'u'),
     );
     const labelled = fact.match(/^([^:.!?]{2,56}):\s+(.{5,180})$/u);
     const subject = (definition ?? purpose ?? responsibility ?? functionsAs ?? effect)?.[1];
-    if (subject && (CONTEXT_DEPENDENT_SUBJECT.test(subject) || QUALIFIED_SUBJECT.test(subject))) {
+    // A subject that opens with a verb is a predicate fragment ("Prevents misrouting of …").
+    if (
+      subject &&
+      (CONTEXT_DEPENDENT_SUBJECT.test(subject) ||
+        QUALIFIED_SUBJECT.test(subject) ||
+        LEADING_VERB.test(subject) ||
+        looksTruncated(subject))
+    ) {
       continue;
     }
 
@@ -176,7 +218,7 @@ export function slideTextDeck(slides: readonly SlideSource[]): FlashcardDeck {
     const cards: Flashcard[] = [];
     for (const card of cardsFromSlide(slide)) {
       const key = card.question.toLowerCase();
-      if (questions.has(key)) continue;
+      if (questions.has(key) || looksTruncated(card.answer)) continue;
       questions.add(key);
       cards.push(card);
       if (cards.length === MAX_CARDS_PER_SLIDE) break;

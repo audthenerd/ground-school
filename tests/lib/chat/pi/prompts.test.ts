@@ -339,7 +339,7 @@ describe('Pi director prompt closure routing', () => {
     expect(prompt).toContain('2-4 clear, mutually exclusive choices');
     expect(prompt).toContain('Each option is a short string');
     expect(prompt).not.toContain('end_discussion');
-    expect(prompt).toContain('e.g. 可以继续下课 / 继续课程 / 回到课程 / 继续上课');
+    expect(prompt).toContain('e.g. back to the lesson / continue the class / 继续课程 / 回到课程');
     expect(prompt).toContain('Use exactly one terminal tool per loop');
     expect(prompt).toContain('`cue_user` and `close_session` are mutually exclusive');
     expect(prompt).toContain('If you call `close_session`, do not call `cue_user` afterward');
@@ -351,7 +351,7 @@ describe('Pi director prompt closure routing', () => {
 
     expect(prompt).toContain('Before you call `close_session`');
     expect(prompt).toContain('short, visible closing line');
-    expect(prompt).toContain('有问题的话你还可以继续问');
+    expect(prompt).toContain('Ask again any time.');
     expect(prompt).toContain('Never make `close_session` the first tool');
   });
 
@@ -361,7 +361,7 @@ describe('Pi director prompt closure routing', () => {
     expect(prompt).toContain('low-intent finishers as closure');
     expect(prompt).toContain('我知道了');
     expect(prompt).toContain('明白了');
-    expect(prompt).toContain('可以继续下课');
+    expect(prompt).toContain('back to the lesson');
     expect(prompt).toContain('back_to_lesson');
     expect(prompt).toContain('A bare acknowledgment with no new request is closure');
   });
@@ -705,7 +705,7 @@ describe('Pi child prompt structured output', () => {
     expect(prompt).toContain('You are NOT the Instructor');
     expect(prompt).toContain('Do not take the first substantive explanation');
     expect(prompt).toContain('agent-to-agent self-chat');
-    expect(prompt).toContain('around 40 Chinese characters');
+    expect(prompt).toContain('1 short sentence (about 20 English words');
     expect(prompt).toContain('If your response is as long as the teacher response, it is wrong');
     expect(prompt).toContain('Ground School domain brief');
   });
@@ -910,7 +910,7 @@ describe('Pi child prompt sections that follow the request', () => {
 
   it.each([
     ['includes', 'Deliver the entire course in Chinese (Simplified, zh-CN).'],
-    ['omits', undefined],
+    ['defaults', undefined],
   ] as const)('%s the language constraint for the stage directive', (mode, languageDirective) => {
     const body = makeBody({
       storeState: {
@@ -926,8 +926,9 @@ describe('Pi child prompt sections that follow the request', () => {
     if (mode === 'includes') {
       expect(prompt).toContain(`# Language (CRITICAL)\n${languageDirective}`);
     } else {
-      expect(prompt).not.toContain('# Language (CRITICAL)');
+      expect(prompt).toContain('# Language (CRITICAL)\nSpeak English.');
     }
+    expect(prompt).toContain("Reply in the language of the Trainee's latest message");
   });
 });
 
@@ -988,5 +989,13 @@ describe('Pi history keeps the human turn distinct from agent turns (#511)', () 
     ]);
     expect(historyText(history[2])).toBe(challenge);
     expect(buildUserPrompt(makeBody({ messages }))).toContain(`Latest user message: ${challenge}`);
+  });
+});
+
+describe('Ground School chat language', () => {
+  it('tells the director to route in English when the lesson names no language', () => {
+    const prompt = buildDirectorPrompt(makeBody(), agents, 4);
+    expect(prompt).toContain('# Language (CRITICAL)\nSpeak English.');
+    expect(prompt).not.toMatch(/Chinese characters or/);
   });
 });

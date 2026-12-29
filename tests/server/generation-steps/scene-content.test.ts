@@ -100,6 +100,45 @@ describe('scene content step', () => {
     expect(options.targetLanguage).toBeUndefined();
   });
 
+  it('retries a lecture slide laid out as cards with a title-and-bullets correction', async () => {
+    const text = (id: string, left: number, top: number, html: string) => ({
+      id,
+      type: 'text',
+      left,
+      top,
+      width: 400,
+      height: 120,
+      rotate: 0,
+      content: html,
+    });
+    const cards = {
+      elements: [
+        text('title', 60, 40, '<p>Commands</p>'),
+        text('left', 60, 200, '<p>ACC</p>'),
+        text('right', 520, 200, '<p>APGC</p>'),
+      ],
+    };
+    const briefing = {
+      elements: [
+        text('title', 60, 40, '<p>Commands</p>'),
+        text('body', 60, 200, '<ul><li>ACC</li><li>APGC</li></ul>'),
+      ],
+    };
+    mocks.generateSceneContent.mockResolvedValueOnce(cards).mockResolvedValueOnce(briefing);
+    mocks.callLLM.mockResolvedValue({ text: '{}' });
+
+    const result = await generateSceneContent(
+      { ...input(), outline: { ...outline, suggestedImageIds: [] }, pdfImages: [] },
+      { log: testLogger(), resolveVisionImages: mocks.resolveVisionImagesStub },
+    );
+
+    expect(result.content).toBe(briefing);
+    expect(mocks.generateSceneContent).toHaveBeenCalledTimes(2);
+    const retryCall = mocks.generateSceneContent.mock.calls[1]![1];
+    await retryCall('stage prompt', 'user prompt');
+    expect(mocks.callLLM.mock.calls.at(-1)![0].system).toContain('# Layout correction');
+  });
+
   it('refuses when the generator produces nothing', async () => {
     mocks.generateSceneContent.mockResolvedValue(null);
     const failure = await generateSceneContent(input(), {

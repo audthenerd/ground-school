@@ -262,6 +262,53 @@ describe('local slide flashcards', () => {
       ],
     });
   });
+
+  it('does not read a capitalised name word as the verb of a fact', async () => {
+    mocks.loadDocument.mockResolvedValue({
+      scenes: [
+        slide(
+          'support',
+          0,
+          'Support Units',
+          '<p>Tactical Air Support Group (TASG)</p>' +
+            '<p>Maritime Air Support for surface operations</p>' +
+            '<p>APGC Base Support Units maintain airfields.</p>',
+        ),
+      ],
+    });
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect((await response.json()).cards).toEqual([
+      expect.objectContaining({
+        question: 'What maintains airfields?',
+        answer: 'APGC Base Support Units',
+      }),
+    ]);
+  });
+
+  it('keeps a card title and its body apart and skips the cut-off title', async () => {
+    mocks.loadDocument.mockResolvedValue({
+      scenes: [
+        slide(
+          'helpdesk',
+          0,
+          'Service Desk',
+          '<span style="display: block">Prevents misrouting of critical</span>' +
+            '<span style="display:block">The service desk supports tickets and data feeds.</span>',
+        ),
+      ],
+    });
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect((await response.json()).cards).toEqual([
+      expect.objectContaining({
+        question: 'What supports tickets and data feeds?',
+        answer: 'The service desk',
+      }),
+    ]);
+  });
 });
 
 const multipleFacts = slide(
@@ -368,6 +415,44 @@ describe('shared classroom flashcard deck', () => {
       workspaceId: 'owner-1',
     });
     expect(mocks.callLLM).toHaveBeenCalledOnce();
+  });
+
+  it('reads cards after a reasoning preamble and drops only the malformed ones', async () => {
+    mocks.resolveModel.mockResolvedValue({
+      model: 'test-model',
+      thinkingConfig: undefined,
+      serverManaged: true,
+    });
+    const cards = [
+      {
+        sourceId: 'compost',
+        question: 'What improves sandy soil structure?',
+        answer: 'Compost',
+        excerpt: 'Compost improves sandy soil structure.',
+      },
+      { sourceId: 'compost', question: 'No question mark', answer: 'Mulch', excerpt: 'x' },
+      {
+        sourceId: 'compost',
+        question: 'What reduces water loss from soil?',
+        answer: 'Mulch',
+        excerpt: 'Mulch reduces water loss from soil.',
+      },
+      {
+        sourceId: 'compost',
+        question: 'What does compost improve?',
+        answer: 'sandy soil structure of',
+        excerpt: 'Compost improves sandy soil structure.',
+      },
+    ];
+    mocks.callLLM.mockResolvedValue({
+      text:
+        '<think>Plan: {cards: [...]} one per fact.</think>\n' +
+        JSON.stringify({ cards }).replace(/\]\}$/, ',]}'),
+    });
+
+    const deck = await buildClassroomFlashcardDeck([multipleFacts], new AbortController().signal);
+    expect(deck.method).toBe('ai');
+    expect(deck.cards.map(({ answer }) => answer)).toEqual(['Compost', 'Mulch']);
   });
 
   it('keeps the fallback when the classroom model fails', async () => {

@@ -339,4 +339,118 @@ describe('narration step', () => {
     ).rejects.toThrow(/ElevenLabs down/);
     expect(mocks.generateTTS).toHaveBeenCalledTimes(1);
   });
+
+  describe('failover to the deployment ElevenLabs voice', () => {
+    const meralion: MediaConnection = {
+      providerId: 'meralion-tts',
+      modelId: 'sg-english',
+      apiKey: 'meralion-key',
+      managed: true,
+      userEndpoint: false,
+      origin: 'configuration',
+    };
+
+    beforeEach(() => {
+      setDeploymentConfigForTests({
+        layer: {
+          source: 'deployment',
+          config: {
+            providers: {
+              'meralion-tts': { preset: 'meralion-tts', apiKey: 'meralion-key' },
+              'elevenlabs-tts': {
+                preset: 'elevenlabs-tts',
+                apiKey: 'eleven-key',
+                models: ['eleven_v4', 'eleven_multilingual_v2'],
+                options: { defaultVoice: 'kopi-voice' },
+                voices: [{ id: 'kopi-voice', name: 'Kopi' }],
+              },
+            },
+            slots: { tts: 'meralion-tts' },
+          },
+        },
+        legacy: false,
+        notices: [],
+      });
+      mocks.isServerConfiguredProvider.mockImplementation(
+        (_section: string, providerId: string) => providerId === 'elevenlabs-tts',
+      );
+      mocks.resolveTTSApiKey.mockImplementation((providerId: string) =>
+        providerId === 'elevenlabs-tts' ? 'eleven-key' : '',
+      );
+    });
+
+    it('uses the configured voice after a primary request timeout', async () => {
+      const { TTSRequestTimeoutError } = await import('@/lib/audio/tts-providers');
+      mocks.generateTTS
+        .mockRejectedValueOnce(new TTSRequestTimeoutError('meralion-tts', 'timed out'))
+        .mockResolvedValueOnce({ audio: new Uint8Array([1]), format: 'mp3' });
+
+      const result = await synthesizeNarration(
+        { text: 'Hello', audioId: 'a1', connection: meralion, requestedVoice: 'default' },
+        { log: testLogger(), signal: new AbortController().signal },
+      );
+
+      expect(result).toMatchObject({
+        providerId: 'elevenlabs-tts',
+        modelId: 'eleven_multilingual_v2',
+      });
+      expect(mocks.generateTTS.mock.calls[1][0]).toMatchObject({
+        providerId: 'elevenlabs-tts',
+        voice: 'kopi-voice',
+      });
+    });
+
+    it('falls back to the catalogue voice when the account refuses the configured one', async () => {
+      mocks.generateTTS
+        .mockRejectedValueOnce(new Error('MERaLiON TTS API error: 429'))
+        .mockRejectedValueOnce(new Error('Free users cannot use library voices via the API'))
+        .mockResolvedValueOnce({ audio: new Uint8Array([2]), format: 'mp3' });
+
+      await synthesizeNarration(
+        { text: 'Hello', audioId: 'a1', connection: meralion, requestedVoice: 'default' },
+        { log: testLogger() },
+      );
+
+      expect(mocks.generateTTS.mock.calls.map(([config]) => config.voice)).toEqual([
+        'default',
+        'kopi-voice',
+        'EXAVITQu4vr4xnSDxMaL',
+      ]);
+    });
+
+    it('does not try another voice when ElevenLabs is rate limited', async () => {
+      mocks.generateTTS
+        .mockRejectedValueOnce(new Error('MERaLiON TTS API error: 429'))
+        .mockRejectedValueOnce(new Error('ElevenLabs TTS API error: 429 too_many_requests'));
+
+      await expect(
+        synthesizeNarration(
+          { text: 'Hello', audioId: 'a1', connection: meralion, requestedVoice: 'default' },
+          { log: testLogger() },
+        ),
+      ).rejects.toThrow(/too_many_requests/);
+      expect(mocks.generateTTS).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a rate-limited line retryable when the ElevenLabs account has no credits', async () => {
+      const { isPermanentTtsFailure } = await import('@/lib/audio/tts-failure');
+      const noCredits = Object.assign(
+        new Error('ElevenLabs TTS API error: {"detail":{"code":"quota_exceeded"}}'),
+        { statusCode: 401 },
+      );
+      mocks.generateTTS
+        .mockRejectedValueOnce(new Error('MERaLiON TTS rate limit exceeded (HTTP 429)'))
+        .mockRejectedValueOnce(noCredits)
+        .mockRejectedValueOnce(noCredits);
+
+      const failure = await synthesizeNarration(
+        { text: 'Hello', audioId: 'a1', connection: meralion, requestedVoice: 'default' },
+        { log: testLogger() },
+      ).catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(Error);
+      expect((failure as Error).message).toMatch(/MERaLiON TTS rate limit/);
+      expect(isPermanentTtsFailure(failure)).toBe(false);
+    });
+  });
 });

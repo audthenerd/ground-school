@@ -1641,6 +1641,19 @@ function getCompatThinkingBodyParams(
       disablesThinking: !gatewayThinkingEnabled,
     };
   }
+  // NVIDIA NIM serves Nemotron through the OpenAI-compatible preset (registry
+  // `openai`); its chat template reads this vLLM argument, not reasoning_effort.
+  if (providerId === 'openai' && /^nvidia\/nemotron/i.test(modelId)) {
+    if (mode !== 'enabled' && mode !== 'disabled') return undefined;
+    // Without thinking, Nemotron answers tool-calling turns in plain text and
+    // skips the tools, so those turns keep the model's default thinking.
+    if (mode === 'disabled' && options.hasTools) return undefined;
+    const enabled = mode === 'enabled';
+    return {
+      params: { chat_template_kwargs: { enable_thinking: enabled } },
+      disablesThinking: !enabled,
+    };
+  }
 
   const capability = getCatalogThinkingCapability(providerId, modelId);
   if (!capability || capability.control === 'none') return undefined;

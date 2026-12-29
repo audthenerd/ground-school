@@ -25,6 +25,20 @@ function stripCodeFences(text: string): string {
 }
 
 /**
+ * Mend item shapes small models emit without thinking, which jsonrepair
+ * either mangles or drops the rest of the array on.
+ */
+function mendActionItems(json: string): string {
+  return (
+    json
+      // {"type":"text":"..."} -> {"type":"text","content":"..."}
+      .replace(/("type"\s*:\s*"text")\s*:\s*"/g, '$1,"content":"')
+      // stray } or ] between two items: {...}],{"type"
+      .replace(/\}\s*[}\]]+\s*,\s*(\{\s*"type")/g, '},$1')
+  );
+}
+
+/**
  * Parse a complete LLM response in JSON Array format into an ordered Action[] array.
  *
  * Expected format (new):
@@ -64,14 +78,15 @@ export function parseActionsFromStructuredOutput(
   try {
     items = JSON.parse(jsonStr);
   } catch {
+    const mended = mendActionItems(jsonStr);
     // Try jsonrepair to fix malformed JSON (e.g. unescaped quotes in Chinese text)
     try {
-      items = JSON.parse(jsonrepair(jsonStr));
+      items = JSON.parse(jsonrepair(mended));
       log.info('Recovered malformed JSON via jsonrepair');
     } catch {
       try {
         items = parsePartialJson(
-          jsonStr,
+          mended,
           Allow.ARR | Allow.OBJ | Allow.STR | Allow.NUM | Allow.BOOL | Allow.NULL,
         );
       } catch (e) {
@@ -94,7 +109,8 @@ export function parseActionsFromStructuredOutput(
     const typedItem = item as Record<string, unknown>;
 
     if (typedItem.type === 'text') {
-      const text = ((typedItem.content as string) || '').trim();
+      const content = typedItem.content ?? typedItem.text;
+      const text = typeof content === 'string' ? content.trim() : '';
       if (text) {
         actions.push({
           id: `action_${nanoid(8)}`,
@@ -110,6 +126,14 @@ export function parseActionsFromStructuredOutput(
           string,
           unknown
         >;
+        if (actionName === 'text' || actionName === 'speech') {
+          const spoken =
+            actionParams.content ?? actionParams.text ?? typedItem.content ?? typedItem.text;
+          if (typeof spoken === 'string' && spoken.trim()) {
+            actions.push({ id: `action_${nanoid(8)}`, type: 'speech', text: spoken.trim() });
+          }
+          continue;
+        }
         const action = {
           id: (typedItem.action_id || typedItem.tool_id || `action_${nanoid(8)}`) as string,
           type: actionName as Action['type'],

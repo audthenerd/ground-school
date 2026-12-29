@@ -18,10 +18,13 @@ export const STEP_DEADLINES_MS = {
   agentProfiles: 120_000,
   /** Per attempt. */
   sceneContent: 300_000,
-  /** Per attempt. */
-  sceneActions: 60_000,
-  /** Per clip attempt (POST /api/generate/tts). */
-  narrationClip: 30_000,
+  /** Per attempt. Structured action JSON on NIM-hosted models needs more than 60 s. */
+  sceneActions: 180_000,
+  /**
+   * Per clip attempt: the primary provider's 30 s request timeout plus one
+   * failover request, so a slow primary still reaches the failover voice.
+   */
+  narrationClip: 75_000,
 } as const;
 
 /** A step ran out of its budget. A gateway timeout to the retries: retried. */

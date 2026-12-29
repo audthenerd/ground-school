@@ -1,74 +1,9 @@
 import type { ReactNode } from 'react';
-import { Parser } from 'htmlparser2';
 import { Play } from 'lucide-react';
-import type { Scene } from '@/lib/types/stage';
+import { readBriefing } from '@/lib/ground-school/briefing-layout';
 import styles from './briefing-slide.module.css';
 
-function lines(html: string) {
-  let text = '';
-  let rich = false;
-  const parser = new Parser({
-    onopentag(name) {
-      if (!/^(p|div|br|span|b|strong|i|em|u|section|article|ul|ol|li|h[1-6]|font)$/.test(name))
-        rich = true;
-      if (name === 'br') text += '\n';
-      if (name === 'li') text += '\n• ';
-    },
-    ontext(value) {
-      text += value;
-    },
-    onclosetag(name) {
-      if (/^(p|div|section|article|li|h[1-6])$/.test(name)) text += '\n';
-    },
-  });
-  parser.end(html);
-  return rich
-    ? undefined
-    : text
-        .split(/\n|(?=[•●▪])/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-}
-
-// Timeline actions can coexist with a briefing. CanvasArea handles active visual effects.
-export function readBriefing(scene: Scene | null) {
-  if (scene?.content.type !== 'slide') return;
-  const { elements, background, animations } = scene.content.canvas;
-  if (animations?.length || !elements.length) return;
-  if (background?.image || background?.gradient) return;
-  const parts: string[] = [];
-  const sorted = [...elements].sort((a, b) => a.top - b.top);
-  for (const [index, el] of sorted.entries()) {
-    const previous = sorted[index - 1];
-    if (
-      previous &&
-      'height' in previous &&
-      previous.top + previous.height > el.top &&
-      Math.abs(previous.left - el.left) > previous.width * 0.8
-    )
-      return;
-    if ((el.type !== 'text' && el.type !== 'shape') || el.rotate) return;
-    const html = el.type === 'text' ? el.content : el.text?.content;
-    if (html == null) return;
-    if (!html.trim()) continue;
-    const block = lines(html);
-    if (!block) return;
-    parts.push(...block);
-  }
-  if (!parts.length) return;
-  const first = parts[0];
-  const bodyOnly = /^[•●▪]/.test(first) || /\(Q\d+\)$/.test(first) || first.length > 100;
-  const title = bodyOnly && scene.title ? scene.title : parts.shift();
-  if (!title || title.length > 110) return;
-  // Preserve diagrams and multi-column compositions in the original canvas.
-  if (
-    elements.some((el) => el.type === 'shape') &&
-    !parts.every((p) => /^[•●▪]/.test(p) || /\(Q\d+\)$/.test(p))
-  )
-    return;
-  const items = parts.map((p) => p.replace(/^(?:[•●▪]\s*|-\s+)/, '')).filter(Boolean);
-  return { title, items };
-}
+export { readBriefing };
 
 type BriefingProps = {
   number: number;

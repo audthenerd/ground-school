@@ -128,3 +128,50 @@ describe('KaTeX injection', () => {
     );
   });
 });
+
+describe('observation helper', () => {
+  const caller =
+    '<html><head></head><body><div id="experiment"></div>' +
+    '<script>publishState({ summary: "Start", state: { step: 1 } });</script></body></html>';
+
+  it('supplies publishState to a page that calls it without defining it', () => {
+    const processed = postProcessInteractiveHtml(caller);
+    expect(processed.startsWith('<html><head>\n<script data-openmaic-publish-state')).toBe(true);
+
+    const appended: unknown[] = [];
+    const root = {
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      appendChild: (node: unknown) => appended.push(node),
+    };
+    const node = { type: '', textContent: '', setAttribute: () => {} };
+    const window: Record<string, unknown> = {};
+    const context = createContext({
+      window,
+      TextEncoder,
+      document: { getElementById: () => root, createElement: () => node, body: root },
+    });
+    const helper = processed.match(/<script data-openmaic-publish-state="1">([\s\S]*?)<\/script>/)!;
+    new Script(helper[1]!).runInContext(context);
+    new Script('window.publishState({ summary: "Start" }); window.publishState();').runInContext(
+      context,
+    );
+    // The call without an observation is ignored rather than throwing.
+    expect(appended).toEqual([node]);
+    expect(node.textContent).toBe('{"summary":"Start"}');
+  });
+
+  it('leaves a page that defines its own publishState unchanged', () => {
+    const own = caller.replace(
+      '<script>',
+      '<script>function publishState(observation) { window.last = observation; }\n',
+    );
+    expect(postProcessInteractiveHtml(own)).toBe(own);
+  });
+
+  it('adds the helper once when stored HTML is processed again', () => {
+    const once = postProcessInteractiveHtml(caller.replace('Start', '$x$'));
+    expect(postProcessInteractiveHtml(once)).toBe(once);
+    expect(once.match(/data-openmaic-publish-state/g)).toHaveLength(1);
+  });
+});
