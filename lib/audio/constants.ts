@@ -1250,6 +1250,29 @@ export const TTS_PROVIDERS: Record<BuiltInTTSProviderId, TTSProviderConfig> = {
     speedRange: { min: 0.5, max: 2.0, default: 1.0 },
   },
 
+  'polly-tts': {
+    id: 'polly-tts',
+    name: 'Amazon Polly',
+    requiresApiKey: true,
+    defaultBaseUrl: 'https://polly.ap-southeast-1.amazonaws.com',
+    icon: '/logos/polly.svg',
+    models: [],
+    defaultModelId: '',
+    // Neural voices. Jasmine is the only en-SG one, so a second character
+    // speaks with another accent.
+    voices: [
+      { id: 'Jasmine', name: 'Jasmine (Singapore)', language: 'en-SG', gender: 'female' },
+      { id: 'Brian', name: 'Brian (UK)', language: 'en-GB', gender: 'male' },
+      { id: 'Arthur', name: 'Arthur (UK)', language: 'en-GB', gender: 'male' },
+      { id: 'Amy', name: 'Amy (UK)', language: 'en-GB', gender: 'female' },
+      { id: 'Olivia', name: 'Olivia (Australia)', language: 'en-AU', gender: 'female' },
+      { id: 'Matthew', name: 'Matthew (US)', language: 'en-US', gender: 'male' },
+      { id: 'Joanna', name: 'Joanna (US)', language: 'en-US', gender: 'female' },
+    ],
+    supportedFormats: ['mp3'],
+    speedRange: { min: 0.5, max: 2.0, default: 1.0 },
+  },
+
   'browser-native-tts': {
     id: 'browser-native-tts',
     name: '浏览器原生 (Web Speech API)',
@@ -1622,6 +1645,7 @@ export const DEFAULT_TTS_VOICES: Record<BuiltInTTSProviderId, string> = {
   'minimax-tts': 'female-yujie',
   'google-tts': 'Kore',
   'meralion-tts': 'default',
+  'polly-tts': 'Jasmine',
   'lemonade-tts': 'af_heart',
   'browser-native-tts': 'default',
 };
@@ -1637,6 +1661,7 @@ export const DEFAULT_TTS_MODELS: Record<BuiltInTTSProviderId, string> = {
   'minimax-tts': 'speech-2.8-hd',
   'google-tts': 'gemini-3.1-flash-tts-preview',
   'meralion-tts': 'sg-english',
+  'polly-tts': '',
   'lemonade-tts': 'kokoro-v1',
   'browser-native-tts': '',
 };

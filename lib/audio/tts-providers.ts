@@ -120,6 +120,7 @@ import {
 import { ProviderQuotaExhaustedError } from '@/lib/server/provider-quota';
 import { appAttributionHeaders } from '@/lib/config/app-attribution';
 import { pcmS16leMonoToWav } from './pcm-wav';
+import { parsePollyKey, pollyRegion, signPollyRequest } from './polly';
 
 const log = createLogger('TTSProviders');
 
@@ -353,6 +354,9 @@ export async function generateTTS(
 
       case 'meralion-tts':
         return await generateMeralionTTS(config, text, signal);
+
+      case 'polly-tts':
+        return await generatePollyTTS(config, text, signal);
 
       case 'lemonade-tts':
         return await generateLemonadeTTS(config, text, signal);
@@ -1382,6 +1386,57 @@ async function generateMeralionTTS(
   }
 
   return { audio, format: 'wav' };
+}
+
+/**
+ * Amazon Polly TTS implementation, with its neural voices.
+ * https://docs.aws.amazon.com/polly/latest/APIReference/API_SynthesizeSpeech.html
+ */
+async function generatePollyTTS(
+  config: TTSModelConfig,
+  text: string,
+  signal: AbortSignal,
+): Promise<TTSGenerationResult> {
+  const credentials = parsePollyKey(config.apiKey ?? '');
+  const baseUrl = (config.baseUrl || TTS_PROVIDERS['polly-tts'].defaultBaseUrl || '').replace(
+    /\/$/,
+    '',
+  );
+  const url = `${baseUrl}/v1/speech`;
+  const rate = Math.round(Math.min(2, Math.max(0.5, config.speed || 1)) * 100);
+  const body = JSON.stringify({
+    Engine: 'neural',
+    OutputFormat: 'mp3',
+    SampleRate: '24000',
+    TextType: 'ssml',
+    Text: `<speak><prosody rate="${rate}%">${escapeXml(text)}</prosody></speak>`,
+    VoiceId: config.voice,
+  });
+
+  const response = await ttsFetch(config, url, {
+    method: 'POST',
+    headers: signPollyRequest({ url, body, region: pollyRegion(baseUrl), credentials }),
+    body,
+    signal,
+  });
+
+  if (!response.ok) {
+    // AWS names the error in a header; throttling can come as a 400.
+    const kind = response.headers?.get('x-amzn-errortype')?.split(':')[0] ?? '';
+    throwIfTtsRateLimited(
+      'Amazon Polly',
+      /throttl/i.test(kind) ? 429 : response.status,
+      response.headers?.get('retry-after'),
+    );
+    throw Object.assign(
+      new Error(
+        `Amazon Polly TTS API error (HTTP ${response.status}): ${kind || response.statusText}`,
+      ),
+      { statusCode: response.status },
+    );
+  }
+
+  return await validateTTSAudioResponse(response, 'Amazon Polly', 'mp3');
 }
 
 /**

@@ -1637,6 +1637,7 @@
     "browserNativeNote": "瀏覽器原生 ASR 無須設定，完全免費",
     "providerOpenAITTS": "OpenAI TTS (gpt-4o-mini-tts)",
     "providerAzureTTS": "Azure TTS",
+    "providerPollyTTS": "Amazon Polly",
     "providerGLMTTS": "GLM TTS",
     "providerQwenTTS": "Qwen TTS（阿里雲百煉）",
     "providerVoxCPMTTS": "VoxCPM2",

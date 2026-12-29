@@ -102,6 +102,23 @@ providers:
   #       language: en-SG
   #       gender: male
 
+  # Amazon Polly in the Singapore region. The key is an IAM access key pair,
+  # written accessKeyId:secretAccessKey. Jasmine is Polly's only Singapore
+  # English voice, so the second voice here is a British one. The first is the
+  # narrator's. For another region, set baseUrl to its Polly endpoint.
+  # polly:
+  #   preset: polly-tts
+  #   apiKey: ${TTS_POLLY_API_KEY}
+  #   voices:
+  #     - id: Jasmine
+  #       name: Jasmine
+  #       language: en-SG
+  #       gender: female
+  #     - id: Brian
+  #       name: Brian
+  #       language: en-GB
+  #       gender: male
+
   # Zhipu GLM CogView image generation:
   # glm-image:
   #   preset: glm-image
@@ -167,6 +184,7 @@ slots:
   # requestsPerMinute among its provider options.
   # tts: meralion-tts
   # tts: azure-speech
+  # tts: polly
   # tts: minimax:speech-2.8-turbo
 
   # null turns a capability off by default; users may still turn it on

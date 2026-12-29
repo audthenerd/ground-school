@@ -1652,6 +1652,7 @@
     "browserNativeNote": "Встроенный ASR браузера не требует настройки и полностью бесплатен",
     "providerOpenAITTS": "OpenAI TTS (gpt-4o-mini-tts)",
     "providerAzureTTS": "Azure TTS",
+    "providerPollyTTS": "Amazon Polly",
     "providerGLMTTS": "GLM TTS",
     "providerQwenTTS": "Qwen TTS (Alibaba Cloud Bailian)",
     "providerVoxCPMTTS": "VoxCPM2",

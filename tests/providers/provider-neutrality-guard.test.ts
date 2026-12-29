@@ -195,6 +195,7 @@ const TEMPORARY_VENDOR_DEBT: readonly AllowedVendorDebt[] = [
       ['voxcpm', 3],
       ['elevenlabs', 2],
       ['meralion', 2],
+      ['polly', 2],
       ['whisper', 1],
       ['funasr', 3],
       ['unpdf', 2],
