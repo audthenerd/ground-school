@@ -27,3 +27,10 @@ export const supportedLocales = [
   { code: 'vi-VN', label: 'Tiếng Việt', shortLabel: 'VI' },
   { code: 'de-DE', label: 'Deutsch', shortLabel: 'DE' },
 ] as const satisfies readonly LocaleEntry[];
+
+/**
+ * The locales users can actually get. Ground School is English-only for now;
+ * the other translations stay in the registry so one can be offered again by
+ * adding its code here.
+ */
+export const enabledLocales: readonly (typeof supportedLocales)[number]['code'][] = ['en-US'];

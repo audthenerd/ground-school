@@ -101,6 +101,7 @@ import {
   TTS_PROVIDERS,
   DEFAULT_TTS_VOICES,
 } from './constants';
+import { PaceWaitExceededError, ttsPacer } from './tts-pacing';
 import { downloadAudio, QwenVoiceCloneError, synthesizeQwenVoiceClone } from './qwen-voice-clone';
 import { evictQwenVoiceRegistrationMemo } from './qwen-voice-clone-registration';
 import { splitConcatenatedJsonObjects } from './json-stream';
@@ -309,6 +310,19 @@ export async function generateTTS(
     throw new Error(`API key required for TTS provider: ${config.providerId}`);
   }
 
+  const override = Number(config.providerOptions?.requestsPerMinute);
+  const pacer = ttsPacer(
+    [config.providerId, config.baseUrl ?? '', config.apiKey ?? ''].join('\0'),
+    override > 0 ? override : provider?.requestsPerMinute,
+  );
+  // Waited for before the request's timeout starts.
+  try {
+    await pacer?.acquire({ ...config.pacing, signal: config.signal });
+  } catch (error) {
+    if (!(error instanceof PaceWaitExceededError)) throw error;
+    throw new TTSRateLimitError(config.providerId, error.message, error.waitMs);
+  }
+
   const signal = ttsRequestSignal(config.signal);
   try {
     switch (config.providerId) {
@@ -358,6 +372,7 @@ export async function generateTTS(
     // A caller cancel must propagate as-is so the enclosing run treats it as an
     // interruption, not a provider failure.
     if (config.signal?.aborted) throw error;
+    if (error instanceof TTSRateLimitError) pacer?.coolDown(error.retryAfterMs);
     if (isTimeoutSignal(signal)) {
       throw new TTSRequestTimeoutError(
         config.providerId,

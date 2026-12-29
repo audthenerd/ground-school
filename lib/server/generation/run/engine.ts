@@ -1144,8 +1144,8 @@ async function executeClaimedRun(
       if (clip) keepClip(action, clip);
       else silent.push(action);
     };
-    // Parallel clips trip provider rate limits (MERaLiON returned 429 after
-    // about 14 clips per classroom); a paced sequential pass recovers most.
+    // Clips wait for the provider's free slots (tts-pacing); this pass is for
+    // the lines an outage or another process on the same account left silent.
     const retrySilent = async () => {
       for (const action of silent.splice(0)) {
         if (refused.has(action.id)) {

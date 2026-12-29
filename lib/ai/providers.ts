@@ -1641,19 +1641,6 @@ function getCompatThinkingBodyParams(
       disablesThinking: !gatewayThinkingEnabled,
     };
   }
-  // NVIDIA NIM serves Nemotron through the OpenAI-compatible preset (registry
-  // `openai`); its chat template reads this vLLM argument, not reasoning_effort.
-  if (providerId === 'openai' && /^nvidia\/nemotron/i.test(modelId)) {
-    if (mode !== 'enabled' && mode !== 'disabled') return undefined;
-    // Without thinking, Nemotron answers tool-calling turns in plain text and
-    // skips the tools, so those turns keep the model's default thinking.
-    if (mode === 'disabled' && options.hasTools) return undefined;
-    const enabled = mode === 'enabled';
-    return {
-      params: { chat_template_kwargs: { enable_thinking: enabled } },
-      disablesThinking: !enabled,
-    };
-  }
 
   const capability = getCatalogThinkingCapability(providerId, modelId);
   if (!capability || capability.control === 'none') return undefined;
@@ -1814,6 +1801,15 @@ function getCompatThinkingBodyParams(
             disablesThinking: reasoningEffort === 'no_think',
           }
         : undefined;
+    }
+
+    case 'chat-template': {
+      const enabled =
+        mode === undefined ? capability.defaultMode === 'enabled' : mode !== 'disabled';
+      return {
+        params: { chat_template_kwargs: { enable_thinking: enabled } },
+        disablesThinking: !enabled,
+      };
     }
 
     case 'lemonade': {
@@ -2310,9 +2306,14 @@ export function getModel(config: ModelConfig): ModelWithInfo {
         config.providerId !== 'openai' ||
         (usesCustomOpenAIBaseUrl(config.baseUrl) && !usesOpenAIResponses);
       const roundTripProvider = preservesReasoning(config.providerId, config.modelId);
-      const deepseekAdapter =
-        getCatalogThinkingCapability(config.providerId, config.modelId)?.requestAdapter ===
-        'deepseek';
+      const requestAdapter = getCatalogThinkingCapability(
+        config.providerId,
+        config.modelId,
+      )?.requestAdapter;
+      const deepseekAdapter = requestAdapter === 'deepseek';
+      // The endpoint's own default is to think, so the catalogue's is always stated.
+      const statesDefaultThinking =
+        config.providerId === 'lemonade' || roundTripProvider || requestAdapter === 'chat-template';
       if (usesCompatTransport) {
         const providerId = config.providerId;
         const compatFetch = async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -2327,7 +2328,7 @@ export function getModel(config: ModelConfig): ModelWithInfo {
           // (which decides whether reasoning_content must round-trip at all).
           const thinking =
             thinkingFromContext ??
-            (providerId === 'lemonade' || roundTripProvider
+            (statesDefaultThinking
               ? getDefaultThinkingConfig(getCatalogThinkingCapability(providerId, config.modelId))
               : undefined);
 

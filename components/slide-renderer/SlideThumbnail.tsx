@@ -250,11 +250,8 @@ export function SlideThumbnail({
   if (!visible) {
     return (
       <div className={containerClass} style={containerStyle}>
-        <div
-          className="placeholder w-full h-full bg-gray-100"
-          role="status"
-          aria-label={t('common.loading')}
-        />
+        {/* Nothing is loading: the slide is drawn once it scrolls near. */}
+        <div className="placeholder w-full h-full bg-muted/40" aria-hidden="true" />
       </div>
     );
   }

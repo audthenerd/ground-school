@@ -49,6 +49,8 @@ export async function runPiDirectorLoop(opts: {
   nativeWhiteboardStageId?: string;
   nativeWhiteboardLearnerKey?: string;
   requestStartManualVisibilityRevision?: number;
+  /** Give the learner's message to an agent when the director calls none. Evaluations leave it off. */
+  handOverUnanswered?: boolean;
 }): Promise<void> {
   let totalAgents = 0;
   let totalActions = 0;
@@ -135,71 +137,73 @@ export async function runPiDirectorLoop(opts: {
     maxOutputTokens: opts.maxOutputTokens,
   });
 
+  const readSceneTool = buildReadSceneTool({
+    body: opts.body,
+    onEvidence: (evidence) => {
+      pendingSceneEvidence.set(evidence.details.sceneId, evidence);
+    },
+  });
+  const callAgentTool = buildCallAgentTool({
+    body: opts.body,
+    agentConfigs: opts.agentConfigs,
+    send: opts.send,
+    languageModel: opts.languageModel,
+    onAgentDone: (summary) => {
+      totalAgents += 1;
+      if (summary.contentPreview || summary.actionCount > 0) agentHadContent = true;
+      piAgentResponses.push(summary);
+    },
+    onActionDone: (record) => {
+      totalActions += 1;
+      if (record) piWhiteboardLedger.push(record);
+    },
+    thinkingConfig: opts.thinkingConfig,
+    maxOutputTokens: opts.maxOutputTokens,
+    abortSignal: opts.abortSignal,
+    maxAgentTurns: opts.maxAgentTurns,
+    getAgentTurnCount,
+    getAgentResponses: () => [
+      ...(opts.body.directorState?.agentResponses ?? []),
+      ...piAgentResponses,
+    ],
+    // storeState is already the request-start whiteboard snapshot, so replay
+    // only mutations produced during this request in child-agent prompts.
+    getWhiteboardLedger: () => piWhiteboardLedger,
+    maxActionsPerAgent: opts.maxActionsPerAgent,
+    enableWhiteboardTools: opts.enableWhiteboardTools,
+    childRuntimeMode: opts.childRuntimeMode ?? 'legacy',
+    enableNativeChildSpotlight: opts.enableNativeChildSpotlight === true,
+    nativeWebSearchConfig: opts.nativeWebSearchConfig,
+    nativeWhiteboardService: opts.nativeWhiteboardService,
+    nativeWhiteboardStageId: opts.nativeWhiteboardStageId,
+    nativeWhiteboardLearnerKey: opts.nativeWhiteboardLearnerKey,
+    requestStartManualVisibilityRevision: opts.requestStartManualVisibilityRevision ?? 0,
+    requestStartCurrentScene,
+    isUserCued: () => userCued,
+    isSessionClosed: () => sessionClosed,
+    takeSceneEvidence: () => {
+      if (pendingSceneEvidence.size === 0) return undefined;
+      const packets = [...pendingSceneEvidence.values()];
+      pendingSceneEvidence.clear();
+      return {
+        content: formatSceneEvidenceForDelegation(packets),
+        metadata: packets.map(
+          (packet): DirectorSceneEvidenceMetadata => ({
+            sceneId: packet.details.sceneId,
+            title: packet.details.title,
+            sceneType: packet.details.sceneType,
+            order: packet.details.order,
+            revision: packet.details.revision,
+            source: packet.details.source,
+          }),
+        ),
+      };
+    },
+    elementReferenceEvidence,
+  });
   const tools: AgentTool[] = [
-    buildReadSceneTool({
-      body: opts.body,
-      onEvidence: (evidence) => {
-        pendingSceneEvidence.set(evidence.details.sceneId, evidence);
-      },
-    }),
-    buildCallAgentTool({
-      body: opts.body,
-      agentConfigs: opts.agentConfigs,
-      send: opts.send,
-      languageModel: opts.languageModel,
-      onAgentDone: (summary) => {
-        totalAgents += 1;
-        if (summary.contentPreview || summary.actionCount > 0) agentHadContent = true;
-        piAgentResponses.push(summary);
-      },
-      onActionDone: (record) => {
-        totalActions += 1;
-        if (record) piWhiteboardLedger.push(record);
-      },
-      thinkingConfig: opts.thinkingConfig,
-      maxOutputTokens: opts.maxOutputTokens,
-      abortSignal: opts.abortSignal,
-      maxAgentTurns: opts.maxAgentTurns,
-      getAgentTurnCount,
-      getAgentResponses: () => [
-        ...(opts.body.directorState?.agentResponses ?? []),
-        ...piAgentResponses,
-      ],
-      // storeState is already the request-start whiteboard snapshot, so replay
-      // only mutations produced during this request in child-agent prompts.
-      getWhiteboardLedger: () => piWhiteboardLedger,
-      maxActionsPerAgent: opts.maxActionsPerAgent,
-      enableWhiteboardTools: opts.enableWhiteboardTools,
-      childRuntimeMode: opts.childRuntimeMode ?? 'legacy',
-      enableNativeChildSpotlight: opts.enableNativeChildSpotlight === true,
-      nativeWebSearchConfig: opts.nativeWebSearchConfig,
-      nativeWhiteboardService: opts.nativeWhiteboardService,
-      nativeWhiteboardStageId: opts.nativeWhiteboardStageId,
-      nativeWhiteboardLearnerKey: opts.nativeWhiteboardLearnerKey,
-      requestStartManualVisibilityRevision: opts.requestStartManualVisibilityRevision ?? 0,
-      requestStartCurrentScene,
-      isUserCued: () => userCued,
-      isSessionClosed: () => sessionClosed,
-      takeSceneEvidence: () => {
-        if (pendingSceneEvidence.size === 0) return undefined;
-        const packets = [...pendingSceneEvidence.values()];
-        pendingSceneEvidence.clear();
-        return {
-          content: formatSceneEvidenceForDelegation(packets),
-          metadata: packets.map(
-            (packet): DirectorSceneEvidenceMetadata => ({
-              sceneId: packet.details.sceneId,
-              title: packet.details.title,
-              sceneType: packet.details.sceneType,
-              order: packet.details.order,
-              revision: packet.details.revision,
-              source: packet.details.source,
-            }),
-          ),
-        };
-      },
-      elementReferenceEvidence,
-    }),
+    readSceneTool,
+    callAgentTool,
     buildCloseSessionTool({
       closeSession,
       canCloseSession: hasVisibleAgentTurn,
@@ -266,6 +270,28 @@ export async function runPiDirectorLoop(opts: {
   // Pi settles provider failures in state rather than rejecting prompt(). Let
   // the route log and stream the actual reason instead of emitting a normal done.
   if (director.state.errorMessage) throw new Error(director.state.errorMessage);
+
+  // Some models answer the learner themselves instead of handing over. Only an
+  // agent's words reach the learner, so the question goes to one here.
+  const handedOver =
+    piAgentResponses.length > 0 ||
+    directorToolTrace.some(({ toolName }) => toolName === 'call_agent');
+  if (opts.handOverUnanswered && !sessionClosed && !userCued && !handedOver) {
+    const agent =
+      opts.agentConfigs.find(({ role }) => role === 'teacher') ?? opts.agentConfigs.at(0);
+    const sceneId = requestStartCurrentScene?.sceneId;
+    if (agent) {
+      if (sceneId && pendingSceneEvidence.size === 0) {
+        await readSceneTool.execute('handover-scene', { sceneId }, opts.signal);
+      }
+      await callAgentTool.execute(
+        'handover-reply',
+        { agentId: agent.id, instruction: "Answer the learner's latest message." },
+        opts.signal,
+      );
+      if (opts.signal.aborted) return;
+    }
+  }
 
   if (!sessionClosed && !userCued && hasAgentContent()) {
     await cueUser({ fromAgentId: piAgentResponses.at(-1)?.agentId });

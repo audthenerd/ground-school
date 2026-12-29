@@ -3,7 +3,7 @@
   container-type: size;
   height: 100%;
   display: grid;
-  grid-template-rows: 36% 51% 13%;
+  grid-template-rows: var(--briefing-title-row, 36%) minmax(0, 1fr) 13%;
   background: #f5f8fc;
   color: #142c46;
   font-family: Inter, system-ui, sans-serif;
@@ -58,14 +58,14 @@
   overscroll-behavior: contain;
   margin: 0 5cqw;
   padding: 1cqh 0 0;
-  font-size: 2.1cqw;
+  font-size: var(--briefing-font, 2.1cqw);
 }
 .slide li {
   display: flex;
   align-items: center;
   gap: 2cqw;
   flex: 1 0 auto;
-  padding-block: 0.55cqw;
+  padding-block: var(--briefing-gap, 0.55cqw);
   line-height: 1.25;
   font-weight: 550;
   overflow-wrap: anywhere;
@@ -78,8 +78,8 @@
   background: #dfedfb;
   color: #175991;
   border-radius: 0.8cqw;
-  font: 700 1.65cqw monospace;
-  padding: 0.9cqw;
+  font: 700 var(--briefing-badge, 1.65cqw) monospace;
+  padding: 0.55em;
 }
 .slide small {
   margin-left: auto;

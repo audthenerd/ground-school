@@ -54,7 +54,7 @@ describe('generation LLM override', () => {
   it('keeps the stage thinking config and fallback for the chosen model', async () => {
     deploy();
     const resolved = await withGenerationLlmOverride('google:gemini-3.5-flash-lite', () =>
-      resolveGenerationLlmOverride('scene-actions'),
+      resolveGenerationLlmOverride('scene-actions', null),
     );
 
     expect(resolved?.modelString).toBe('google:gemini-3.5-flash-lite');
@@ -63,18 +63,19 @@ describe('generation LLM override', () => {
     expect(fallback?.modelString).toBe('openai:nvidia/nemotron-bolt');
   });
 
-  it('does not fall back to the model that was chosen', async () => {
+  it('falls back to the slot model when its fallback was the one chosen', async () => {
     deploy();
     const resolved = await withGenerationLlmOverride('nvidia:nvidia/nemotron-bolt', () =>
-      resolveGenerationLlmOverride('scene-actions'),
+      resolveGenerationLlmOverride('scene-actions', null),
     );
 
-    expect(await attachedModelFallback(resolved!.model)?.()).toBeNull();
+    const fallback = await attachedModelFallback(resolved!.model)?.();
+    expect(fallback?.modelString).toBe('openai:nvidia/nemotron-lightning');
   });
 
   it('returns null without an override', async () => {
     deploy();
-    expect(await resolveGenerationLlmOverride('scene-actions')).toBeNull();
+    expect(await resolveGenerationLlmOverride('scene-actions', null)).toBeNull();
   });
 });
 

@@ -394,6 +394,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
         startHeartbeat();
 
         await runPiDirectorLoop({
+          handOverUnanswered: true,
           body,
           elementReference,
           interactiveStateNote,

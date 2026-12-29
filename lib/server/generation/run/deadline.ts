@@ -18,14 +18,22 @@ export const STEP_DEADLINES_MS = {
   agentProfiles: 120_000,
   /** Per attempt. */
   sceneContent: 300_000,
-  /** Per attempt. Structured action JSON on NIM-hosted models needs more than 60 s. */
+  /** Per attempt. */
   sceneActions: 180_000,
   /**
-   * Per clip attempt: the primary provider's 30 s request timeout plus one
-   * failover request, so a slow primary still reaches the failover voice.
+   * Per clip attempt: the wait for a rate-limited provider's free slot
+   * (NARRATION_QUEUE_MS), then the slot's provider and its failover, which each
+   * time out on their own (30 s by default).
    */
-  narrationClip: 75_000,
+  narrationClip: 330_000,
 } as const;
+
+/**
+ * How long a clip may wait for a rate-limited provider's free slot before its
+ * failover voices it instead. Nobody is waiting on a run, so one voice
+ * throughout is worth the time.
+ */
+export const NARRATION_QUEUE_MS = 240_000;
 
 /** A step ran out of its budget. A gateway timeout to the retries: retried. */
 export class StepTimeoutError extends Error {

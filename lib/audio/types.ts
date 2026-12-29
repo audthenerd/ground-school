@@ -141,6 +141,11 @@ export interface TTSProviderConfig {
    * and keyed on the server. Generation records the fallback's id on the clip.
    */
   serverFailoverProviderId?: TTSProviderId;
+  /**
+   * Requests a minute one account may send. Synthesis waits for a free slot
+   * instead of being refused; a `requestsPerMinute` provider option overrides it.
+   */
+  requestsPerMinute?: number;
   /** Available models. Empty array means provider has no model concept (e.g. Azure, Browser Native). */
   models: Array<{ id: string; name: string }>;
   /** Default model ID used when user hasn't selected one. Empty string if no models. */
@@ -164,6 +169,8 @@ export interface TTSProviderConfig {
  * TTS Model Configuration for API calls
  */
 export interface TTSModelConfig {
+  /** How to wait for a provider that limits requests a minute. */
+  pacing?: { maxWaitMs?: number; urgent?: boolean };
   providerId: TTSProviderId;
   modelId?: string;
   apiKey?: string;

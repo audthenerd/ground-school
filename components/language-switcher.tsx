@@ -1,7 +1,7 @@
 'use client';
 
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { supportedLocales } from '@/lib/i18n';
+import { enabledLocales, supportedLocales } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
@@ -19,10 +19,11 @@ interface LanguageSwitcherProps {
  * Locale picker pill. Backed by Radix DropdownMenu so its content is
  * portaled to `document.body` — important inside Pro mode's CommandBar
  * (which lives under an `overflow-hidden` canvas slot that would
- * otherwise clip the dropdown).
+ * otherwise clip the dropdown). Renders nothing when there is no choice to make.
  */
 export function LanguageSwitcher({ onOpen }: LanguageSwitcherProps) {
   const { locale, setLocale } = useI18n();
+  if (enabledLocales.length < 2) return null;
 
   return (
     <DropdownMenu
@@ -37,19 +38,21 @@ export function LanguageSwitcher({ onOpen }: LanguageSwitcherProps) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="min-w-[120px]">
-        {supportedLocales.map((l) => (
-          <DropdownMenuItem
-            key={l.code}
-            onSelect={() => setLocale(l.code)}
-            className={cn(
-              'cursor-pointer',
-              locale === l.code &&
-                'bg-primary/10 dark:bg-primary/20 text-primary dark:text-primary/70',
-            )}
-          >
-            {l.label}
-          </DropdownMenuItem>
-        ))}
+        {supportedLocales
+          .filter((l) => enabledLocales.includes(l.code))
+          .map((l) => (
+            <DropdownMenuItem
+              key={l.code}
+              onSelect={() => setLocale(l.code)}
+              className={cn(
+                'cursor-pointer',
+                locale === l.code &&
+                  'bg-primary/10 dark:bg-primary/20 text-primary dark:text-primary/70',
+              )}
+            >
+              {l.label}
+            </DropdownMenuItem>
+          ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
