@@ -34,6 +34,8 @@ export interface SpeechServiceStatus {
   state: SpeechServiceState;
   /** Whether the start button can do anything. */
   canStart: boolean;
+  /** Whether the voice is on and can be turned off from here. */
+  canStop?: boolean;
 }
 
 interface Launch {
@@ -92,7 +94,11 @@ async function inspect(url: string): Promise<SpeechServiceStatus & { answering: 
   if (health) {
     shared.__speechServiceLaunch = undefined;
     if (health.loading === true) return { state: 'starting', canStart: false, answering: true };
-    // A server that does not report `ready` keeps its model loaded.
+    // A server that does not report `ready` keeps its model loaded and has no
+    // way to drop it.
+    if (health.ready === true) {
+      return { state: 'running', canStart: false, canStop: true, answering: true };
+    }
     if (health.ready !== false) return { state: 'running', canStart: false, answering: true };
     return { state: health.error ? 'failed' : 'stopped', canStart: true, answering: true };
   }
@@ -108,8 +114,8 @@ async function inspect(url: string): Promise<SpeechServiceStatus & { answering: 
 export async function getSpeechServiceStatus(): Promise<SpeechServiceStatus> {
   const url = serviceUrl();
   if (!url) return { state: 'unconfigured', canStart: false };
-  const { state, canStart } = await inspect(url);
-  return { state, canStart };
+  const { answering: _answering, ...status } = await inspect(url);
+  return status;
 }
 
 function launch(script: string): void {
@@ -166,6 +172,29 @@ export async function startSpeechService(): Promise<SpeechServiceStatus> {
   // Checked again without awaiting: another admin may have pressed it meanwhile.
   if (script && launchState() !== 'starting') launch(script);
   return { state: 'starting', canStart: false };
+}
+
+/**
+ * Turn the voice off: the service drops its voice model, which frees
+ * its memory, but keeps answering. A lesson that is still being narrated loads
+ * it again with its next line, so stopping never leaves lines unvoiced.
+ */
+export async function stopSpeechService(): Promise<SpeechServiceStatus> {
+  const url = serviceUrl();
+  if (!url) return { state: 'unconfigured', canStart: false };
+  const { answering: _answering, ...status } = await inspect(url);
+  if (!status.canStop) return status;
+  try {
+    // The service finishes the line it is speaking first.
+    const res = await proxyFetch(`${url}/stop`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) log.error(`The speech service refused to stop: HTTP ${res.status}`);
+  } catch (error) {
+    log.error('The speech service refused to stop:', error);
+  }
+  return getSpeechServiceStatus();
 }
 
 /** Whether the owner's narration goes to this service rather than another provider. */

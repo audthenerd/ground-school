@@ -12,6 +12,15 @@ from server import Engine, Handler, speakable
 
 
 class FakeModel:
+    def __init__(self):
+        self.running = True
+
+    def alive(self):
+        return self.running
+
+    def close(self):
+        self.running = False
+
     def get_voices(self):
         return ["bf_emma"]
 
@@ -37,6 +46,22 @@ class EngineTest(unittest.TestCase):
         engine = Engine(load=FakeModel, idle_seconds=60)
         engine.speak("Hello", "bf_emma", 1)
         engine.unload_if_idle()
+        self.assertTrue(engine.ready)
+
+    def test_stopping_unloads_and_the_next_line_still_speaks(self):
+        engine = Engine(load=FakeModel, idle_seconds=60)
+        engine.speak("Hello", "bf_emma", 1)
+        engine.stop()
+        self.assertFalse(engine.ready)
+        engine.speak("Hello again", "bf_emma", 1)
+        self.assertTrue(engine.ready)
+
+    def test_loads_again_after_the_voice_process_dies(self):
+        engine = Engine(load=FakeModel, idle_seconds=60)
+        engine.speak("Hello", "bf_emma", 1)
+        engine._model.running = False
+        self.assertFalse(engine.ready)
+        engine.speak("Hello again", "bf_emma", 1)
         self.assertTrue(engine.ready)
 
     def test_starting_twice_loads_once(self):
@@ -90,6 +115,10 @@ class HttpTest(unittest.TestCase):
 
     def test_health_reports_that_the_model_is_not_loaded(self):
         self.assertEqual(self.call("/health"), (200, {"ready": False, "loading": False, "error": None}))
+
+    def test_stop_reports_the_model_unloaded(self):
+        Handler.engine.speak("Hello", "bf_emma", 1)
+        self.assertEqual(self.call("/stop", {}), (200, {"ready": False, "loading": False, "error": None}))
 
     def test_refuses_empty_input_and_unknown_voices(self):
         self.assertEqual(self.call("/v1/audio/speech", {"input": " ", "voice": "bf_emma"})[0], 400)

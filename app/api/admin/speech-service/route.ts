@@ -1,6 +1,7 @@
 /**
  * GET /api/admin/speech-service — whether the self-hosted narration service runs.
  * POST /api/admin/speech-service — start it. Takes no input.
+ * DELETE /api/admin/speech-service — stop it. Takes no input.
  */
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
@@ -11,6 +12,7 @@ import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import {
   getSpeechServiceStatus,
   startSpeechService,
+  stopSpeechService,
   type SpeechServiceStatus,
 } from '@/lib/server/speech-service';
 
@@ -30,4 +32,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   return adminOnly(req, startSpeechService);
+}
+
+export async function DELETE(req: NextRequest) {
+  return adminOnly(req, stopSpeechService);
 }
