@@ -177,7 +177,7 @@ export function buildDirectorPrompt(
       '`close_session` closes only the current Q&A/discussion/Ask Wingman side session. It does NOT mean the whole class is over unless the user explicitly says the lesson/class is over.',
       'When ending a Q&A/discussion/Ask Wingman turn, keep the visible agent response brief and avoid saying "class dismissed", "下课", "再见", or equivalent whole-class farewell language unless the user explicitly asks to end the entire class.',
       closingAgentHint,
-      'Treat low-intent finishers as closure, not continuation: a satisfied acknowledgment after an answer (e.g. got it / makes sense / that\'s all, thanks / 我知道了 / 明白了 / 懂了 / 没有其他问题了) and any request to return to or resume the lesson (e.g. back to the lesson / continue the class / 继续课程 / 回到课程). For these call `close_session`, not `cue_user`.',
+      "Treat low-intent finishers as closure, not continuation: a satisfied acknowledgment after an answer (e.g. got it / makes sense / that's all, thanks / 我知道了 / 明白了 / 懂了 / 没有其他问题了) and any request to return to or resume the lesson (e.g. back to the lesson / continue the class / 继续课程 / 回到课程). For these call `close_session`, not `cue_user`.",
       'Use endReason `user_done` for a satisfied/no-more-questions acknowledgment and `back_to_lesson` for a resume-the-lesson request.',
       'Only route an acknowledgment to `cue_user` when it clearly invites more classroom talk (e.g. got it, now explain X / 明白了，那再讲讲X). A bare acknowledgment with no new request is closure.',
       '`cue_user` and `close_session` are mutually exclusive. Never call both in the same loop.',

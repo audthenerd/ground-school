@@ -30,7 +30,10 @@ function deploy() {
           },
         },
         slots: {
-          llm: { model: 'nvidia:nvidia/nemotron-lightning', fallback: 'nvidia:nvidia/nemotron-bolt' },
+          llm: {
+            model: 'nvidia:nvidia/nemotron-lightning',
+            fallback: 'nvidia:nvidia/nemotron-bolt',
+          },
           'course.actions': {
             model: 'nvidia:nvidia/nemotron-lightning',
             fallback: 'nvidia:nvidia/nemotron-bolt',

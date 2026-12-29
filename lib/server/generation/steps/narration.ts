@@ -292,7 +292,9 @@ function serverFailoverConfigs(
     signal,
   } satisfies Omit<TTSModelConfig, 'voice'>;
   const configs: TTSModelConfig[] = [];
-  if (configuredVoice) configs.push({ ...base, voice: configuredVoice, ...(voices ? { voices } : {}) });
-  if (catalogueVoice && catalogueVoice !== configuredVoice) configs.push({ ...base, voice: catalogueVoice });
+  if (configuredVoice)
+    configs.push({ ...base, voice: configuredVoice, ...(voices ? { voices } : {}) });
+  if (catalogueVoice && catalogueVoice !== configuredVoice)
+    configs.push({ ...base, voice: catalogueVoice });
   return configs;
 }
