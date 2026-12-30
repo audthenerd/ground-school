@@ -117,7 +117,7 @@ not keep the `data` directory between deployments. Use the same value on every
 instance. To move from the generated key, use the contents of its file.
 
 Local services, proxies and Amazon Bedrock stay operator-configured. The
-import keeps them, and **Connect speech service** adds the Kokoro service at
+import keeps them, and **Use the Kokoro voice** on the **Characters & voices** page adds the service at
 `SPEECH_SERVICE_URL` with its two voices, and uses it for narration if no voice
 service is chosen yet. Keep `SPEECH_SERVICE_URL` and
 `SPEECH_SERVICE_START_SCRIPT` in the server's environment after the import: the

@@ -10,7 +10,7 @@ import {
   secondaryButton,
   testSavedProvider,
 } from '@/components/settings/managed-model-fields';
-import { setupChecks, type SetupCheck } from '@/lib/admin/setup';
+import { serviceName, setupChecks, type SetupCheck } from '@/lib/admin/setup';
 import type { SharedModelConfigView, SharedProviderView } from '@/lib/model-settings/managed';
 import type { SpeechServiceStatus } from '@/lib/server/speech-service';
 
@@ -42,15 +42,6 @@ async function runCheck(check: SetupCheck, provider?: SharedProviderView): Promi
   } catch (error) {
     return { state: 'failed', text: errorText(error) };
   }
-}
-
-/** A name an admin recognises; generic connections go by the name they were given. */
-function serviceName(provider: SharedProviderView): string {
-  if (provider.speechService) return 'Kokoro voice';
-  if (provider.operatorManaged || provider.preset === 'openai-compatible') {
-    return provider.id.charAt(0).toUpperCase() + provider.id.slice(1);
-  }
-  return provider.presetName;
 }
 
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });

@@ -891,16 +891,6 @@ export default function AdminModelsPage() {
                   <h2 className="text-base font-semibold">Providers</h2>
                   {editable && (
                     <div className="flex flex-wrap gap-2">
-                      {view.speechServiceAvailable && (
-                        <button
-                          type="button"
-                          className={secondaryButton}
-                          disabled={busy}
-                          onClick={() => void save({ kind: 'speech-service' })}
-                        >
-                          Connect speech service
-                        </button>
-                      )}
                       <button
                         type="button"
                         className={primaryButton}

@@ -27,9 +27,9 @@ const STEPS: {
   {
     id: 'voice',
     title: 'Set up the voice',
-    help: 'It narrates the lessons. Add or connect a voice service on the Models page.',
-    href: '/admin/models',
-    action: 'Open Models',
+    help: 'It narrates the lessons. Connect it and pick each character’s voice.',
+    href: '/admin/characters',
+    action: 'Open Characters & voices',
   },
   {
     id: 'lesson',

@@ -20,6 +20,8 @@ import {
   useAdminVoiceProviders,
   type CharacterVoiceSelection,
 } from '@/components/admin/character-voice-picker';
+import { AdminSetupChecklist } from '@/components/admin/admin-setup-checklist';
+import { LessonVoice } from '@/components/admin/lesson-voice';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -89,6 +91,7 @@ function AdminCharactersPageInner() {
   const [regenerating, setRegenerating] = useState(false);
   const [regeneratingSpeech, setRegeneratingSpeech] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceRevision, setVoiceRevision] = useState(0);
 
   const loadOverview = useCallback(async () => {
     setError(null);
@@ -365,6 +368,9 @@ function AdminCharactersPageInner() {
             {error}
           </div>
         ) : null}
+
+        <AdminSetupChecklist refreshKey={voiceRevision} />
+        <LessonVoice onChange={() => setVoiceRevision((current) => current + 1)} />
 
         <div className="mb-5 flex flex-wrap gap-2">
           {(['L1', 'L2', 'L3'] as const).map((level) => (

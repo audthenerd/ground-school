@@ -4,7 +4,7 @@ Narrates classrooms with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an
 voice model (Apache 2.0). It needs no account and answers the same `POST /v1/audio/speech` request
 the app's `lemonade-tts` preset sends.
 
-The process is small until the voice is needed. The **Start voice** button on the admin curriculum
+The process is small until the voice is needed. The **Start voice** button on the admin characters
 page, or the first narration request, loads the model. It is dropped again after 30 minutes without
 a request (`KOKORO_IDLE_MINUTES`).
 

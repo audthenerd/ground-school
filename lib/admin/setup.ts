@@ -83,3 +83,22 @@ export function setupChecks(view: Pick<ConfigView, 'providers' | 'slots'>): Setu
   }
   return [...checks.values()];
 }
+
+/** A name an admin recognises; generic connections go by the name they were given. */
+export function serviceName(provider: SharedProviderView): string {
+  if (provider.speechService) return 'Kokoro voice';
+  if (provider.operatorManaged || provider.preset === 'openai-compatible') {
+    return provider.id.charAt(0).toUpperCase() + provider.id.slice(1);
+  }
+  return provider.presetName;
+}
+
+/** The voice service lessons are narrated by, if one is chosen and readable. */
+export function voiceInUse(
+  view: Pick<ConfigView, 'providers' | 'slots'>,
+): SharedProviderView | undefined {
+  const effective = view.slots.find((entry) => entry.slot === 'tts')?.effective;
+  if (!effective) return undefined;
+  const { provider } = splitRef(effective);
+  return view.providers.find((entry) => entry.id === provider && !entry.key.unreadable);
+}

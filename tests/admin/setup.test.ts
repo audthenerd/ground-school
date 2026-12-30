@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { setupChecks } from '@/lib/admin/setup';
+import { setupChecks, voiceInUse } from '@/lib/admin/setup';
 import type { SharedProviderView, SharedSlotView } from '@/lib/model-settings/managed';
 
 const provider = (id: string, capabilities: SharedProviderView['capabilities']) =>
@@ -40,5 +40,22 @@ describe('setupChecks', () => {
       { capability: 'tts', provider: 'voice' },
       { capability: 'chat', provider: 'spare', model: 'c1' },
     ]);
+  });
+});
+
+describe('voiceInUse', () => {
+  const slot = (effective?: string): SharedSlotView[] => [
+    { slot: 'tts', capability: 'tts', parent: null, ...(effective ? { effective } : {}) },
+  ];
+  const kokoro = provider('kokoro', { tts: [] });
+
+  it('finds the voice lessons are narrated by', () => {
+    expect(voiceInUse({ providers: [kokoro], slots: slot('kokoro') })).toBe(kokoro);
+    expect(voiceInUse({ providers: [kokoro], slots: slot() })).toBeUndefined();
+  });
+
+  it('does not count a voice whose key cannot be read', () => {
+    const locked = { ...kokoro, key: { set: true, unreadable: true } };
+    expect(voiceInUse({ providers: [locked], slots: slot('kokoro') })).toBeUndefined();
   });
 });
