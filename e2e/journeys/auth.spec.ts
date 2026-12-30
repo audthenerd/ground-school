@@ -90,3 +90,43 @@ test.describe('the session', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 });
+
+test.describe('the profile page', () => {
+  test('a learner opens it from home, sees their account and signs out', async ({ as }) => {
+    const page = await as('learner');
+    await page.goto('/');
+    await page.getByTestId('open-profile').click();
+    const profile = page.getByTestId('profile-page');
+    await expect(profile.getByTestId('profile-account')).toContainText(USERS.learner.name);
+    await expect(profile.getByTestId('profile-account')).toContainText(USERS.learner.email);
+    await expect(profile.getByTestId('profile-role')).toHaveText('Student');
+    await expect(profile.getByTestId('profile-open-admin')).toHaveCount(0);
+
+    await profile.getByTestId('profile-sign-out').click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto('/profile');
+    await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
+  });
+
+  test('an admin opens it from the console sidebar and signs out', async ({ as }) => {
+    const page = await as('admin');
+    await page.goto('/admin/curriculum');
+    await page.getByTestId('admin-profile-link').click();
+    const profile = page.getByTestId('profile-page');
+    await expect(profile.getByTestId('profile-role')).toHaveText('Admin');
+    await expect(profile.getByTestId('profile-open-admin')).toBeVisible();
+
+    await profile.getByTestId('profile-sign-out').click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test('a sign-out that fails says so and stays on the page', async ({ as }) => {
+    const page = await as('learner');
+    await page.goto('/profile');
+    await page.route('**/api/auth/logout', (route) => route.abort());
+    await page.getByTestId('profile-sign-out').click();
+    await expect(page.getByText('Could not sign you out.')).toBeVisible();
+    await expect(page.getByTestId('profile-sign-out')).toBeEnabled();
+    await expect(page).toHaveURL(/\/profile$/);
+  });
+});

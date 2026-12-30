@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "Папки недоступны в этой сборке"
   },
   "profile": {
+    "open": "Ваш профиль",
+    "backHome": "На главную",
+    "accountTitle": "Аккаунт",
+    "personalTitle": "Как вас видят на занятии",
+    "roleAdmin": "Администратор",
+    "roleStudent": "Ученик",
+    "signOutFailed": "Не удалось выйти. Проверьте подключение и попробуйте ещё раз.",
+    "loadFailed": "Не удалось загрузить аккаунт.",
+    "retry": "Повторить",
     "title": "Профиль",
     "defaultNickname": "Ученик",
     "chooseAvatar": "Выбрать аватар",

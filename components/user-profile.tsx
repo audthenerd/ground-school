@@ -116,6 +116,9 @@ export function UserProfileCard() {
       <div className="flex items-center gap-3.5">
         {/* Avatar — click to toggle picker */}
         <button
+          type="button"
+          aria-label={t('profile.chooseAvatar')}
+          aria-expanded={avatarPickerOpen}
           onClick={() => setAvatarPickerOpen(!avatarPickerOpen)}
           className="shrink-0 group/avatar relative cursor-pointer"
         >

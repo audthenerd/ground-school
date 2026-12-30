@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "Ordner sind in dieser Version nicht verfügbar"
   },
   "profile": {
+    "open": "Dein Profil",
+    "backHome": "Zurück zur Startseite",
+    "accountTitle": "Konto",
+    "personalTitle": "So erscheinst du im Kurs",
+    "roleAdmin": "Admin",
+    "roleStudent": "Lernende",
+    "signOutFailed": "Abmelden fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.",
+    "loadFailed": "Dein Konto konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
     "title": "Profil",
     "defaultNickname": "Lerntalent",
     "chooseAvatar": "Avatar auswählen",

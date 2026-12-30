@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "このビルドではフォルダーは利用できません"
   },
   "profile": {
+    "open": "あなたのプロフィール",
+    "backHome": "ホームに戻る",
+    "accountTitle": "アカウント",
+    "personalTitle": "教室での表示",
+    "roleAdmin": "管理者",
+    "roleStudent": "受講者",
+    "signOutFailed": "サインアウトできませんでした。接続を確認して、もう一度お試しください。",
+    "loadFailed": "アカウントを読み込めませんでした。",
+    "retry": "再試行",
     "title": "プロフィール",
     "defaultNickname": "学習者",
     "chooseAvatar": "アバターを選択",

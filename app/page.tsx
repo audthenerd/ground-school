@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -22,6 +23,7 @@ import {
   Moon,
   Monitor,
   ChevronUp,
+  CircleUserRound,
   Upload,
   Sparkles,
   Atom,
@@ -68,6 +70,7 @@ import type { RunSnapshot } from '@/lib/generation-run-client/types';
 import { CourseRunStatusLabel } from '@/components/generation/course-run-status-label';
 import { useUserProfileStore, AVATAR_OPTIONS } from '@/lib/store/user-profile';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
+import { useSeedGoogleProfile } from '@/lib/hooks/use-seed-google-profile';
 import {
   StageListItem,
   listStages,
@@ -663,6 +666,21 @@ function HomePage() {
           </>
         ) : null}
 
+        {authSession?.authenticated === true ? (
+          <>
+            <div className="w-px h-4 bg-slate-300/70 dark:bg-slate-600/70" />
+            <Link
+              href="/profile"
+              className="p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all"
+              aria-label={t('profile.open')}
+              title={t('profile.open')}
+              data-testid="open-profile"
+            >
+              <CircleUserRound className="w-4 h-4" />
+            </Link>
+          </>
+        ) : null}
+
         <div className="w-px h-4 bg-slate-300/70 dark:bg-slate-600/70" />
 
         {/* Settings Button */}
@@ -1213,7 +1231,6 @@ function GreetingBar() {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const googleSyncedRef = useRef(false);
   const claimStartedRef = useRef(false);
 
   const googleName = session?.authenticated === true ? session.givenName || session.name || '' : '';
@@ -1256,17 +1273,7 @@ function GreetingBar() {
     }
   }, [claimAnonymousWork, refresh, t]);
 
-  // Seed local profile from Google once when nickname is still empty.
-  useEffect(() => {
-    if (!signedIn || !session?.authenticated || googleSyncedRef.current) return;
-    googleSyncedRef.current = true;
-    if (!nickname.trim() && (session.givenName || session.name)) {
-      setNickname(session.givenName || session.name);
-    }
-    if (avatar === AVATAR_OPTIONS[0] && session.picture) {
-      setAvatar(session.picture);
-    }
-  }, [signedIn, session, nickname, avatar, setNickname, setAvatar]);
+  useSeedGoogleProfile(session);
 
   // Click-outside to collapse
   useEffect(() => {

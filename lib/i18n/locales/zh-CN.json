@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "此版本不支持文件夹"
   },
   "profile": {
+    "open": "你的个人资料",
+    "backHome": "返回首页",
+    "accountTitle": "账户",
+    "personalTitle": "你在课堂中的形象",
+    "roleAdmin": "管理员",
+    "roleStudent": "学员",
+    "signOutFailed": "无法退出登录。请检查网络连接后重试。",
+    "loadFailed": "无法加载你的账户。",
+    "retry": "重试",
     "title": "个人资料",
     "defaultNickname": "同学",
     "chooseAvatar": "选择头像",

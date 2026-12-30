@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "이 빌드에서는 폴더를 사용할 수 없습니다"
   },
   "profile": {
+    "open": "내 프로필",
+    "backHome": "홈으로 돌아가기",
+    "accountTitle": "계정",
+    "personalTitle": "교실에 표시되는 모습",
+    "roleAdmin": "관리자",
+    "roleStudent": "학습자",
+    "signOutFailed": "로그아웃하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.",
+    "loadFailed": "계정을 불러오지 못했습니다.",
+    "retry": "다시 시도",
     "title": "프로필",
     "defaultNickname": "학습자",
     "chooseAvatar": "아바타 선택",

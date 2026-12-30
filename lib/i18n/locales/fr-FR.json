@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "Les dossiers ne sont pas disponibles dans cette version"
   },
   "profile": {
+    "open": "Votre profil",
+    "backHome": "Retour à l’accueil",
+    "accountTitle": "Compte",
+    "personalTitle": "Votre apparence en classe",
+    "roleAdmin": "Admin",
+    "roleStudent": "Élève",
+    "signOutFailed": "Impossible de vous déconnecter. Vérifiez votre connexion et réessayez.",
+    "loadFailed": "Impossible de charger votre compte.",
+    "retry": "Réessayer",
     "title": "Profil",
     "defaultNickname": "Apprenant",
     "chooseAvatar": "Choisir un avatar",
