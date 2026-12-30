@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -23,7 +22,6 @@ import {
   Moon,
   Monitor,
   ChevronUp,
-  CircleUserRound,
   Upload,
   Sparkles,
   Atom,
@@ -33,6 +31,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { enabledLocales } from '@/lib/i18n';
 import { curriculumReleaseHref } from '@/lib/workbench/classroom-exit';
 import { parseAssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -42,6 +41,7 @@ import { InputGroup, InputGroupInput, InputGroupButton } from '@/components/ui/i
 import { Textarea as UITextarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { SettingsDialog } from '@/components/settings';
+import { ProfileLink } from '@/components/profile-link';
 import { AgentBar } from '@/components/agent/agent-bar';
 import { BriefingTypewriter } from '@/components/home/briefing-typewriter';
 import {
@@ -114,6 +114,9 @@ import {
 } from '@/lib/workbench/workspace-session-memory';
 
 const log = createLogger('Home');
+
+const TOOLBAR_BUTTON_CLASS =
+  'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all';
 
 const RECENT_OPEN_STORAGE_KEY = 'recentClassroomsOpen';
 
@@ -576,9 +579,12 @@ function HomePage() {
         className="ground-toolbar fixed top-4 right-4 z-50 flex items-center gap-1 px-2 py-1.5 rounded-full"
       >
         {/* Language Selector */}
-        <LanguageSwitcher onOpen={() => setThemeOpen(false)} />
-
-        <div className="w-px h-4 bg-slate-300/70 dark:bg-slate-600/70" />
+        {enabledLocales.length > 1 ? (
+          <>
+            <LanguageSwitcher onOpen={() => setThemeOpen(false)} />
+            <div className="w-px h-4 bg-slate-300/70 dark:bg-slate-600/70" />
+          </>
+        ) : null}
 
         {/* Theme Selector */}
         <div className="relative">
@@ -586,11 +592,14 @@ function HomePage() {
             onClick={() => {
               setThemeOpen(!themeOpen);
             }}
-            className="p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all"
+            type="button"
+            aria-expanded={themeOpen}
+            className={TOOLBAR_BUTTON_CLASS}
           >
             {theme === 'light' && <Sun className="w-4 h-4" />}
             {theme === 'dark' && <Moon className="w-4 h-4" />}
             {theme === 'system' && <Monitor className="w-4 h-4" />}
+            {t('settings.theme')}
           </button>
           {themeOpen && (
             <div className="absolute top-full mt-2 right-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg overflow-hidden z-50 min-w-[140px]">
@@ -646,38 +655,25 @@ function HomePage() {
             <button
               type="button"
               onClick={() => router.push('/admin/curriculum')}
-              className="p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all"
+              className={TOOLBAR_BUTTON_CLASS}
               aria-label={t('admin.openCurriculum')}
               title={t('admin.openCurriculum')}
               data-testid="admin-open-curriculum"
             >
               <Shield className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('admin.curriculumLink')}</span>
             </button>
             <button
               type="button"
               onClick={() => router.push('/admin/characters')}
-              className="p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all"
+              className={TOOLBAR_BUTTON_CLASS}
               aria-label={t('admin.openCharacters')}
               title={t('admin.openCharacters')}
               data-testid="admin-open-characters"
             >
               <Users className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('admin.charactersLink')}</span>
             </button>
-          </>
-        ) : null}
-
-        {authSession?.authenticated === true ? (
-          <>
-            <div className="w-px h-4 bg-slate-300/70 dark:bg-slate-600/70" />
-            <Link
-              href="/profile"
-              className="p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all"
-              aria-label={t('profile.open')}
-              title={t('profile.open')}
-              data-testid="open-profile"
-            >
-              <CircleUserRound className="w-4 h-4" />
-            </Link>
           </>
         ) : null}
 
@@ -686,10 +682,12 @@ function HomePage() {
         {/* Settings Button */}
         <div className="relative">
           <button
+            type="button"
             onClick={() => setSettingsOpen(true)}
-            className="p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-slate-700 hover:text-primary transition-all group"
+            className={cn(TOOLBAR_BUTTON_CLASS, 'group')}
           >
             <Settings className="w-4 h-4 group-hover:rotate-90 transition-transform duration-500" />
+            {t('settings.title')}
           </button>
         </div>
       </div>
@@ -700,6 +698,12 @@ function HomePage() {
           if (!open) setSettingsSection(undefined);
         }}
         initialSection={settingsSection}
+      />
+
+      {/* Same place as in the admin console: bottom left. */}
+      <ProfileLink
+        testId="open-profile"
+        className="ground-toolbar fixed bottom-4 left-4 z-40 max-w-56 pr-4"
       />
 
       {/* ═══ Airfield / plotting background ═══ */}
@@ -1206,7 +1210,7 @@ function HomePage() {
   );
 }
 
-// ─── Greeting Bar — avatar + "Hi, Name", click to edit in-place ────
+// ─── Greeting Bar — "Hi, Name"; without sign-in, also edits the profile in place ────
 const MAX_AVATAR_SIZE = 5 * 1024 * 1024;
 
 function isCustomAvatar(src: string) {
@@ -1221,8 +1225,7 @@ function GreetingBar() {
   const setAvatar = useUserProfileStore((s) => s.setAvatar);
   const setNickname = useUserProfileStore((s) => s.setNickname);
   const setBio = useUserProfileStore((s) => s.setBio);
-  const { session, signOut, claimAnonymousWork, refresh } = useAuthSession();
-  const router = useRouter();
+  const { status, session, claimAnonymousWork, refresh } = useAuthSession();
 
   const [open, setOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -1235,13 +1238,6 @@ function GreetingBar() {
 
   const googleName = session?.authenticated === true ? session.givenName || session.name || '' : '';
   const displayName = nickname || googleName || t('profile.defaultNickname');
-  const displayAvatar =
-    avatar !== AVATAR_OPTIONS[0]
-      ? avatar
-      : session?.authenticated === true && session.picture
-        ? session.picture
-        : avatar;
-  const googleConfigured = session?.configured === true;
   const signedIn = session?.authenticated === true;
 
   // After Google OAuth redirect: claim anonymous work and clean the URL.
@@ -1331,6 +1327,19 @@ function GreetingBar() {
     e.target.value = '';
   };
 
+  // Signed-in people edit their profile on /profile (the bottom-left link), so
+  // this is only a greeting. The editor below is for a deployment without sign-in.
+  if (signedIn || status === 'loading') {
+    return (
+      <p
+        data-testid="home-greeting"
+        className="pl-5 pr-2 pt-6 text-sm font-semibold text-foreground/85"
+      >
+        {status === 'loading' ? null : t('home.greetingWithName', { name: displayName })}
+      </p>
+    );
+  }
+
   return (
     <div ref={containerRef} className="relative pl-4 pr-2 pt-3.5 pb-1 w-auto">
       <input
@@ -1349,7 +1358,7 @@ function GreetingBar() {
         >
           <div className="shrink-0 relative">
             <div className="size-8 rounded-full overflow-hidden ring-[1.5px] ring-border/30 group-hover:ring-primary/60 dark:group-hover:ring-primary/40 transition-all duration-300">
-              <img src={displayAvatar} alt="" className="size-full object-cover" />
+              <img src={avatar} alt="" className="size-full object-cover" />
             </div>
             <div className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-white dark:bg-slate-800 border border-border/40 flex items-center justify-center opacity-60 group-hover:opacity-100 transition-opacity">
               <Pencil className="size-[7px] text-muted-foreground/70" />
@@ -1402,7 +1411,7 @@ function GreetingBar() {
                   }}
                 >
                   <div className="size-8 rounded-full overflow-hidden ring-[1.5px] ring-primary/50 dark:ring-primary/40 transition-all duration-300">
-                    <img src={displayAvatar} alt="" className="size-full object-cover" />
+                    <img src={avatar} alt="" className="size-full object-cover" />
                   </div>
                   <motion.div
                     initial={{ scale: 0 }}
@@ -1525,23 +1534,6 @@ function GreetingBar() {
                   rows={2}
                   className="resize-none border-border/40 bg-transparent min-h-[72px] !text-[13px] !leading-relaxed placeholder:!text-[11px] placeholder:!leading-relaxed focus-visible:ring-1 focus-visible:ring-border/60"
                 />
-
-                {googleConfigured && signedIn && (
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void (async () => {
-                          await signOut();
-                          router.replace('/login');
-                        })();
-                      }}
-                      className="w-full text-left text-[12px] font-medium text-muted-foreground hover:text-foreground px-1 py-1.5 rounded-md hover:bg-muted/60 transition-colors"
-                    >
-                      {t('auth.signOut')}
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
           </motion.div>

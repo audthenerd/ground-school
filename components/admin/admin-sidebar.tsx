@@ -14,11 +14,9 @@ import {
   Users,
 } from 'lucide-react';
 
-import { AvatarDisplay } from '@/components/ui/avatar-display';
+import { ProfileLink } from '@/components/profile-link';
 import { useBrand } from '@/lib/brand/brand-context';
-import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { AVATAR_OPTIONS } from '@/lib/store/user-profile';
 import { cn } from '@/lib/utils';
 
 interface AdminSidebarProps {
@@ -73,7 +71,6 @@ const NAV_ITEMS = [
 export function AdminSidebar({ collapsed, onCollapseChange }: AdminSidebarProps) {
   const { t } = useI18n();
   const brand = useBrand();
-  const { session } = useAuthSession();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
@@ -213,26 +210,7 @@ export function AdminSidebar({ collapsed, onCollapseChange }: AdminSidebarProps)
             </div>
           </nav>
 
-          {session?.authenticated ? (
-            <Link
-              href="/profile"
-              data-testid="admin-profile-link"
-              title={t('profile.open')}
-              className="m-3 mt-auto flex shrink-0 items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-muted"
-            >
-              <span className="size-8 shrink-0 overflow-hidden rounded-full ring-1 ring-border">
-                <AvatarDisplay src={session.picture || AVATAR_OPTIONS[0]} alt="" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-foreground">
-                  {session.name || session.email}
-                </span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {t('profile.open')}
-                </span>
-              </span>
-            </Link>
-          ) : null}
+          <ProfileLink testId="admin-profile-link" className="m-3 mt-auto shrink-0" />
         </div>
       )}
     </aside>
