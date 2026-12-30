@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "المجلدات غير متوفرة في هذا الإصدار"
   },
   "profile": {
+    "open": "ملفك الشخصي",
+    "backHome": "العودة إلى الصفحة الرئيسية",
+    "accountTitle": "الحساب",
+    "personalTitle": "كيف تظهر في الفصل",
+    "roleAdmin": "مسؤول",
+    "roleStudent": "متعلّم",
+    "signOutFailed": "تعذّر تسجيل الخروج. تحقق من اتصالك وحاول مرة أخرى.",
+    "loadFailed": "تعذّر تحميل حسابك.",
+    "retry": "إعادة المحاولة",
     "title": "الملف الشخصي",
     "defaultNickname": "متعلّم",
     "chooseAvatar": "اختر صورة رمزية",

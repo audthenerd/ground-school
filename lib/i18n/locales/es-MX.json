@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "Las carpetas no están disponibles en esta versión"
   },
   "profile": {
+    "open": "Tu perfil",
+    "backHome": "Volver al inicio",
+    "accountTitle": "Cuenta",
+    "personalTitle": "Cómo apareces en clase",
+    "roleAdmin": "Admin",
+    "roleStudent": "Estudiante",
+    "signOutFailed": "No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.",
+    "loadFailed": "No se pudo cargar tu cuenta.",
+    "retry": "Reintentar",
     "title": "Perfil",
     "defaultNickname": "Aprendiz",
     "chooseAvatar": "Elegir avatar",

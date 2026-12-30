@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "As pastas não estão disponíveis nesta versão"
   },
   "profile": {
+    "open": "Seu perfil",
+    "backHome": "Voltar ao início",
+    "accountTitle": "Conta",
+    "personalTitle": "Como você aparece na aula",
+    "roleAdmin": "Admin",
+    "roleStudent": "Estudante",
+    "signOutFailed": "Não foi possível sair. Verifique sua conexão e tente novamente.",
+    "loadFailed": "Não foi possível carregar sua conta.",
+    "retry": "Tentar novamente",
     "title": "Perfil",
     "defaultNickname": "Estudante",
     "chooseAvatar": "Escolher Avatar",

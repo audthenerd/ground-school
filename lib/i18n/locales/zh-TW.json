@@ -2684,6 +2684,15 @@
     "foldersUnavailable": "此版本不支援資料夾"
   },
   "profile": {
+    "open": "你的個人資料",
+    "backHome": "返回首頁",
+    "accountTitle": "帳戶",
+    "personalTitle": "你在課堂中的形象",
+    "roleAdmin": "管理員",
+    "roleStudent": "學員",
+    "signOutFailed": "無法登出。請檢查網路連線後再試一次。",
+    "loadFailed": "無法載入你的帳戶。",
+    "retry": "重試",
     "title": "個人資料",
     "defaultNickname": "同學",
     "chooseAvatar": "選擇頭像",
