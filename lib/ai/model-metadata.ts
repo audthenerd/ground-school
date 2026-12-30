@@ -487,12 +487,12 @@ const THINKING_CAPABILITIES: Record<string, ThinkingCapability> = {
 };
 
 /**
- * NVIDIA Nemotron 3 behind an OpenAI-compatible endpoint (NIM or vLLM). It
- * thinks unless told not to, which takes minutes per classroom step, so
- * thinking is off unless a slot asks for it.
+ * NVIDIA Nemotron 3 and Qwen4 behind an OpenAI-compatible endpoint (NIM or
+ * vLLM). They think unless told not to, which takes minutes per classroom
+ * step, so thinking is off unless a slot asks for it.
  */
-const NEMOTRON_3 = /(?:^|\/)nemotron-3(?:[.-]|$)/i;
-const nemotronToggle: ThinkingCapability = {
+const CHAT_TEMPLATE_THINKERS = /(?:^|\/)nemotron-3(?:[.-]|$)|^qwen\/qwen4(?:[.-]|$)/i;
+const chatTemplateToggle: ThinkingCapability = {
   control: 'toggle',
   requestAdapter: 'chat-template',
   defaultMode: 'disabled',
@@ -510,7 +510,9 @@ export function getCatalogThinkingCapability(
     return lemonadeToggleBudget;
   }
 
-  if (providerId === 'openai' && NEMOTRON_3.test(canonicalModelId)) return nemotronToggle;
+  if (providerId === 'openai' && CHAT_TEMPLATE_THINKERS.test(canonicalModelId)) {
+    return chatTemplateToggle;
+  }
 
   return undefined;
 }

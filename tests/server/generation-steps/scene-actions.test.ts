@@ -113,6 +113,59 @@ describe('scene actions step', () => {
       expect(failed.scene.actions).toEqual(silent);
     });
 
+    describe('with points left out', () => {
+      const text = (id: string, top: number, content: string) => ({
+        id,
+        type: 'text',
+        left: 60,
+        top,
+        width: 880,
+        height: 70,
+        rotate: 0,
+        content,
+        defaultFontName: '',
+        defaultColor: '#333333',
+      });
+      const content = {
+        elements: [
+          text('t', 50, '<p>Second</p>'),
+          text('b', 140, '<p>• Fighters win air superiority</p><p>• Helicopters lift troops</p>'),
+        ],
+      } as never;
+      const speech = (id: string, line: string) => ({ id, type: 'speech', text: line });
+      const partial = [speech('s1', 'Fighters win air superiority.')];
+      const full = [...partial, speech('s2', 'Helicopters lift the troops.')];
+      const run = () =>
+        generateSceneActions(
+          { ...body, content, model, requireNarration: true },
+          { log: testLogger() },
+        );
+
+      it('asks for every point, then again naming the missing one', async () => {
+        mocks.generateSceneActions
+          .mockImplementationOnce((_o, _c, ai) => call(() => partial, ai))
+          .mockImplementationOnce((_o, _c, ai) => call(() => full, ai));
+        expect((await run()).previousSpeeches).toHaveLength(2);
+        const [first, second] = mocks.callLLM.mock.calls.map(([request]) => request.system);
+        expect(first).toContain('Narrate every point');
+        expect(second).toContain('- Helicopters lift troops');
+        expect(second).not.toContain('- Fighters win');
+      });
+
+      it('keeps the first answer when the second covers no more', async () => {
+        mocks.generateSceneActions
+          .mockResolvedValueOnce(partial)
+          .mockResolvedValueOnce([speech('s3', 'Welcome.')]);
+        expect((await run()).previousSpeeches).toEqual(['Fighters win air superiority.']);
+      });
+
+      it('asks once when every point is spoken', async () => {
+        mocks.generateSceneActions.mockResolvedValue(full);
+        await run();
+        expect(mocks.generateSceneActions).toHaveBeenCalledOnce();
+      });
+    });
+
     it('does not retry outside sortie classrooms', async () => {
       mocks.generateSceneActions.mockResolvedValue(silent);
       await generateSceneActions({ ...body, model }, { log: testLogger() });
