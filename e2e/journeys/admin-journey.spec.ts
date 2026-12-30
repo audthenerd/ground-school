@@ -139,6 +139,27 @@ test("the Learners page lists a learner's quiz attempt on the live classroom (AD
   await expect(roster.getByText('Lee Learner').first()).toBeVisible();
 });
 
+test('the Learners page shows each level its own learners', async ({ as, request }) => {
+  await seedLiveClassroom(request, 'L1');
+  const l2 = await seedLiveClassroom(request, 'L2');
+  const learner = await as('learner');
+  const visited = learner.waitForResponse(
+    (response) => response.url().includes('/api/classroom/analytics/') && response.ok(),
+  );
+  await learner.goto(`/classroom/${l2.stageId}?from=curriculum-release&level=L2`);
+  await visited;
+
+  const page = await as('admin');
+  await page.goto('/admin/learners');
+  const roster = page.getByTestId('admin-learners-page');
+  await expect(roster.getByText('No learner activity recorded yet.')).toBeVisible();
+  await roster.getByRole('button', { name: 'L2', exact: true }).click();
+  await expect(roster.getByText('Lee Learner').first()).toBeVisible();
+  await expect(roster).toContainText(l2.stageId);
+  await roster.getByRole('button', { name: 'L1', exact: true }).click();
+  await expect(roster.getByText('Lee Learner')).toHaveCount(0);
+});
+
 test('the pass mark accepts 0–100 and refuses anything else (ADM-LRN-09/10/11)', async () => {
   const put = (passPercent: unknown) =>
     fetch(`${JOURNEYS_ORIGIN}/api/admin/quiz-settings`, {

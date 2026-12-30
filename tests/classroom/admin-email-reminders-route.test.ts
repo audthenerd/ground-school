@@ -102,6 +102,19 @@ describe('admin quiz reminder emails', () => {
     );
   });
 
+  it('uses the roster of the level asked for, L1 by default', async () => {
+    await POST(post({ audience: 'incomplete', level: 'L2' }));
+    expect(mocks.loadRoster).toHaveBeenLastCalledWith(expect.anything(), 'L2');
+    await POST(post({ audience: 'incomplete' }));
+    expect(mocks.loadRoster).toHaveBeenLastCalledWith(expect.anything(), 'L1');
+  });
+
+  it('refuses an unknown level instead of emailing another one', async () => {
+    const response = await POST(post({ audience: 'incomplete', level: 'L9' }));
+    expect(response.status).toBe(400);
+    expect(mocks.sendReminder).not.toHaveBeenCalled();
+  });
+
   it('rejects a non-admin', async () => {
     mocks.isAdmin.mockReturnValueOnce(false);
     expect((await POST(post({ audience: 'incomplete' }))).status).toBe(403);

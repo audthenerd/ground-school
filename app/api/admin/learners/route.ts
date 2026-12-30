@@ -1,6 +1,7 @@
 /**
- * GET /api/admin/learners — learner activity on the live curriculum release.
+ * GET /api/admin/learners — learner activity on one level's live classroom.
  *
+ * `level` (`L1`, `L2` or `L3`; default `L1`) picks the classroom.
  * Without `ownerId`: summary rows for every learner with visits, scores, or prompts,
  * including identity (name/email) and classroom progress.
  * With `ownerId`: that learner's merged chronological timeline plus a
@@ -17,6 +18,7 @@ import {
 } from '@/lib/admin/learner-progress';
 import { buildLearnerSummaries, mergeLearnerTimeline } from '@/lib/admin/learner-timeline';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import { parseAssessmentLevel } from '@/lib/ground-school/assessment-level';
 import {
   listClassroomEmailNotifications,
   listLatestQuizResultNotifications,
@@ -39,7 +41,6 @@ import {
 } from '@/lib/persistence/classroom-scene-visits';
 import { listClassroomProbeResultsForLearner } from '@/lib/persistence/classroom-probe-results';
 import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
-import { listLiveCurriculumStageIds } from '@/lib/server/admin/live-curriculum-stages';
 import { loadReleaseScenes } from '@/lib/server/admin/release-scenes';
 import { isEmailConfigured } from '@/lib/server/email/mailer';
 import { isAdminEmail } from '@/lib/server/identity/admin-emails';
@@ -56,11 +57,14 @@ export async function GET(req: NextRequest) {
       return adminForbiddenResponse(responseHeaders);
     }
 
-    const release = await getCurriculumRelease(CURRICULUM_SLOT_RSAF_COMMANDS);
+    const url = new URL(req.url);
+    const level = parseAssessmentLevel(url.searchParams.get('level'));
+    const release = await getCurriculumRelease(CURRICULUM_SLOT_RSAF_COMMANDS, level);
     if (!release) {
       return NextResponse.json(
         {
           stageId: null,
+          level,
           learners: [],
           timeline: [],
           total: 0,
@@ -70,7 +74,6 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const url = new URL(req.url);
     const ownerId = url.searchParams.get('ownerId') ?? undefined;
     const limit = Number(url.searchParams.get('limit') ?? '100');
     const offset = Number(url.searchParams.get('offset') ?? '0');
@@ -78,8 +81,6 @@ export async function GET(req: NextRequest) {
     const safeOffset = Number.isFinite(offset) ? offset : 0;
 
     const scenes = await loadReleaseScenes(principal, release.stageId);
-    const liveStageIds = await listLiveCurriculumStageIds();
-    const promptStageIds = liveStageIds.length > 0 ? liveStageIds : [release.stageId];
 
     if (ownerId) {
       const [
@@ -106,7 +107,7 @@ export async function GET(req: NextRequest) {
           offset: safeOffset,
         }),
         listClassroomPrompts({
-          stageIds: promptStageIds,
+          stageIds: [release.stageId],
           ownerId,
           limit: safeLimit,
           offset: safeOffset,
@@ -137,6 +138,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         {
           stageId: release.stageId,
+          level,
           ownerId,
           name: profiles[0]?.name ?? null,
           email: profiles[0]?.email ?? null,
@@ -159,7 +161,7 @@ export async function GET(req: NextRequest) {
     const [visits, scores, prompts, sceneVisits, quizResults, emailByOwner] = await Promise.all([
       summarizeClassroomSceneVisits({ stageId: release.stageId }),
       summarizeClassroomQuizScores({ stageId: release.stageId }),
-      summarizeClassroomPrompts({ stageIds: promptStageIds }),
+      summarizeClassroomPrompts({ stageIds: [release.stageId] }),
       summarizeClassroomSceneVisitsByScene({ stageId: release.stageId }),
       listClassroomQuizSceneResults({ stageId: release.stageId }),
       summarizeClassroomLearnerEmails({ stageId: release.stageId }),
@@ -197,6 +199,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         stageId: release.stageId,
+        level,
         learners,
         total: learners.length,
         classroom: {
