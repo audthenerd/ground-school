@@ -125,7 +125,7 @@ export default function LoginPage() {
             onClick={() => {
               if (signingIn) return;
               setSigningIn(true);
-              signIn();
+              signIn(new URLSearchParams(window.location.search).get('next'));
             }}
             className={cn(
               'inline-flex h-11 w-full max-w-xs cursor-pointer items-center justify-center gap-3 rounded-full px-5',

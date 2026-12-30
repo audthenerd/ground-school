@@ -12,8 +12,9 @@ export const runtime = 'nodejs';
 
 /**
  * `GET /api/auth/google/start` — begin Google OAuth (PKCE). Redirects to Google.
+ * `?next=` is a path on this site to return to after sign-in.
  */
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   try {
     assertGoogleAuthConfiguration();
   } catch (error) {
@@ -39,7 +40,7 @@ export async function GET(): Promise<Response> {
     );
   }
 
-  const oauth = mintOAuthState();
+  const oauth = mintOAuthState(new URL(request.url).searchParams.get('next'));
   const location = buildGoogleAuthorizationUrl(config, oauth);
   const headers = new Headers({ Location: location, 'cache-control': 'no-store' });
   headers.append('Set-Cookie', oauthStateSetCookieHeader(oauth));
