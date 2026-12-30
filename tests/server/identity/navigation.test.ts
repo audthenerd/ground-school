@@ -256,6 +256,20 @@ describe('Google login gate', () => {
     expect(response.headers.get('location')).toBe('http://localhost/classroom/x');
   });
 
+  it.each(['%09', '%0A', '%0D'])(
+    'does not follow a next path that hides another site behind %s',
+    async (hidden) => {
+      stubGoogleAuthEnv();
+      const token = createGoogleSessionToken(GOOGLE_PROFILE, GOOGLE_SESSION_SECRET);
+      const response = await proxy(
+        pageRequest(`/login?next=/${hidden}/evil.example/steal`, {
+          cookie: `${GOOGLE_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+        }),
+      );
+      expect(response.headers.get('location')).toBe('http://localhost/');
+    },
+  );
+
   it('sends signed-in admins from /login to /admin/curriculum by default', async () => {
     stubGoogleAuthEnv();
     vi.stubEnv('ADMIN_EMAILS', GOOGLE_PROFILE.email);
