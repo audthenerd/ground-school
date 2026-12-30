@@ -95,6 +95,9 @@ test.describe('the profile page', () => {
   test('a learner opens it from home, sees their account and signs out', async ({ as }) => {
     const page = await as('learner');
     await page.goto('/');
+    // The bottom-left link is the only way in: the greeting is plain text.
+    await expect(page.getByTestId('home-greeting')).toContainText('Hi, ');
+    await expect(page.locator('a[href="/profile"]')).toHaveCount(1);
     await page.getByTestId('open-profile').click();
     const profile = page.getByTestId('profile-page');
     await expect(profile.getByTestId('profile-account')).toContainText(USERS.learner.name);

@@ -9,7 +9,7 @@ import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
 
 export const HOME_CLASS =
-  'ground-home min-h-[100dvh] w-full flex flex-col items-center px-4 pb-4 pt-20 md:px-8 md:pb-8 md:pt-20 overflow-x-hidden';
+  'ground-home min-h-[100dvh] w-full flex flex-col items-center px-4 pb-24 pt-20 md:px-8 overflow-x-hidden';
 export const HOME_HERO_CLASS =
   'relative z-20 w-full max-w-[860px] flex flex-col items-center mt-[5vh] md:mt-[7vh]';
 export const HOME_LIBRARY_CLASS = 'relative z-10 mt-12 w-full max-w-6xl flex flex-col items-center';
