@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { safeReturnPath } from '@/lib/auth/return-path';
 import { isAgentRuntimeConfigured, isProWorkbenchEnabled } from '@/lib/config/feature-flags';
 import { verifyAccessTokenEdge } from '@/lib/server/access-token-edge';
 import { isAdminEmail } from '@/lib/server/identity/admin-emails';
@@ -38,14 +39,6 @@ function next(request: NextRequest, identity: NavigationIdentity | undefined): N
   const response = NextResponse.next({ request: { headers } });
   response.headers.append('set-cookie', identity.setCookie);
   return response;
-}
-
-/** Same-origin relative path only — blocks open redirects via `?next=`. */
-function safeReturnPath(raw: string | null): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) {
-    return '/';
-  }
-  return raw;
 }
 
 function isGoogleAuthPublicPath(pathname: string): boolean {
