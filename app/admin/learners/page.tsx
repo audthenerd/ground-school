@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
 
 import type { LearnerProgressStatus, SceneProgressRow } from '@/lib/admin/learner-progress';
 import type { LearnerSummary, LearnerTimelineEvent } from '@/lib/admin/learner-timeline';
+import { ASSESSMENT_LEVELS, type AssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
@@ -94,6 +95,9 @@ export default function AdminLearnersPage() {
   const { status: authStatus, session } = useAuthSession();
   const isAdmin = session?.authenticated === true && session.isAdmin === true;
 
+  const [level, setLevel] = useState<AssessmentLevel>('L1');
+  // The level on screen, so an answer for a level the admin has left is dropped.
+  const levelRef = useRef(level);
   const [learners, setLearners] = useState<LearnerSummary[]>([]);
   const [stageId, setStageId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -116,7 +120,7 @@ export default function AdminLearnersPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await fetch('/api/admin/learners', { credentials: 'same-origin' });
+      const res = await fetch(`/api/admin/learners?level=${level}`, { credentials: 'same-origin' });
       if (res.status === 403) {
         router.replace('/');
         return;
@@ -127,39 +131,47 @@ export default function AdminLearnersPage() {
         learners?: LearnerSummary[];
         emailConfigured?: boolean;
       };
+      if (levelRef.current !== level) return;
       setStageId(body.stageId);
       setLearners(body.learners ?? []);
       setEmailConfigured(body.emailConfigured !== false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load');
+      if (levelRef.current === level) {
+        setError(err instanceof Error ? err.message : 'Failed to load');
+      }
     } finally {
-      setLoading(false);
+      if (levelRef.current === level) setLoading(false);
     }
-  }, [router]);
+  }, [level, router]);
 
-  const loadTimeline = useCallback(async (ownerId: string) => {
-    setTimelineLoading(true);
-    setTimeline([]);
-    setSceneProgress([]);
-    try {
-      const res = await fetch(
-        `/api/admin/learners?ownerId=${encodeURIComponent(ownerId)}&limit=200`,
-        { credentials: 'same-origin' },
-      );
-      if (!res.ok) throw new Error('Failed to load timeline');
-      const body = (await res.json()) as {
-        timeline?: LearnerTimelineEvent[];
-        sceneProgress?: SceneProgressRow[];
-      };
-      setTimeline(body.timeline ?? []);
-      setSceneProgress(body.sceneProgress ?? []);
-    } catch {
+  const loadTimeline = useCallback(
+    async (ownerId: string) => {
+      setTimelineLoading(true);
       setTimeline([]);
       setSceneProgress([]);
-    } finally {
-      setTimelineLoading(false);
-    }
-  }, []);
+      try {
+        const res = await fetch(
+          `/api/admin/learners?ownerId=${encodeURIComponent(ownerId)}&level=${level}&limit=200`,
+          { credentials: 'same-origin' },
+        );
+        if (!res.ok) throw new Error('Failed to load timeline');
+        const body = (await res.json()) as {
+          timeline?: LearnerTimelineEvent[];
+          sceneProgress?: SceneProgressRow[];
+        };
+        if (levelRef.current !== level) return;
+        setTimeline(body.timeline ?? []);
+        setSceneProgress(body.sceneProgress ?? []);
+      } catch {
+        if (levelRef.current !== level) return;
+        setTimeline([]);
+        setSceneProgress([]);
+      } finally {
+        if (levelRef.current === level) setTimelineLoading(false);
+      }
+    },
+    [level],
+  );
 
   const loadPassMark = useCallback(async () => {
     try {
@@ -201,12 +213,28 @@ export default function AdminLearnersPage() {
   }, [passPercent, t]);
 
   useEffect(() => {
-    if (authStatus === 'ready' && isAdmin) {
-      void load();
-      void loadPassMark();
-    }
+    if (authStatus === 'ready' && isAdmin) void load();
     if (authStatus === 'ready' && !isAdmin) router.replace('/');
-  }, [authStatus, isAdmin, load, loadPassMark, router]);
+  }, [authStatus, isAdmin, load, router]);
+
+  // Apart from the learners, so switching level keeps an unsaved pass mark.
+  useEffect(() => {
+    if (authStatus === 'ready' && isAdmin) void loadPassMark();
+  }, [authStatus, isAdmin, loadPassMark]);
+
+  const chooseLevel = (next: AssessmentLevel) => {
+    if (next === level) return;
+    levelRef.current = next;
+    setLevel(next);
+    setLoading(true);
+    setStageId(null);
+    setLearners([]);
+    setExpandedOwnerId(null);
+    setTimeline([]);
+    setSceneProgress([]);
+    setTimelineLoading(false);
+    setEmailMessage(null);
+  };
 
   const adminCount = useMemo(
     () => learners.filter((learner) => learner.isAdmin).length,
@@ -263,7 +291,7 @@ export default function AdminLearnersPage() {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(input),
+          body: JSON.stringify({ ...input, level }),
         });
         if (res.status === 403) {
           router.replace('/');
@@ -286,7 +314,7 @@ export default function AdminLearnersPage() {
         setSendingKey(null);
       }
     },
-    [emailConfigured, expandedOwnerId, load, loadTimeline, router, t],
+    [emailConfigured, expandedOwnerId, level, load, loadTimeline, router, t],
   );
 
   const sendIndividualReminder = useCallback(
@@ -419,6 +447,26 @@ export default function AdminLearnersPage() {
             <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
           </button>
         </div>
+      </div>
+      <div className="mb-5 flex flex-wrap gap-2">
+        {ASSESSMENT_LEVELS.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={level === option}
+            // A send in progress reports on, and reloads, the level it was sent for.
+            disabled={sendingKey !== null}
+            onClick={() => chooseLevel(option)}
+            className={cn(
+              'rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50',
+              level === option
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-card text-foreground/80 ring-1 ring-border hover:bg-muted',
+            )}
+          >
+            {option}
+          </button>
+        ))}
       </div>
       {!emailConfigured ? (
         <p className="mb-4 text-xs text-muted-foreground">{t('admin.learnersEmailDisabled')}</p>

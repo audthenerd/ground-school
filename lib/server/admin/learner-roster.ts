@@ -1,10 +1,11 @@
 /**
- * Live L1 learner roster used by admin email actions.
+ * Learner roster of one level's live classroom, used by admin email actions.
  *
  * Same owner union as GET /api/admin/learners: visits, scores, or prompts on
  * the released classroom.
  */
 import { computeProgressByOwner, EMPTY_LEARNER_PROGRESS } from '@/lib/admin/learner-progress';
+import type { AssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { listClassroomLearnerProfiles } from '@/lib/persistence/classroom-learner-profiles';
 import { summarizeClassroomPrompts } from '@/lib/persistence/classroom-prompts';
 import {
@@ -16,7 +17,6 @@ import {
   summarizeClassroomSceneVisitsByScene,
 } from '@/lib/persistence/classroom-scene-visits';
 import { CURRICULUM_SLOT_RSAF_COMMANDS, getCurriculumRelease } from '@/lib/persistence/curriculum';
-import { listLiveCurriculumStageIds } from '@/lib/server/admin/live-curriculum-stages';
 import { loadReleaseScenes } from '@/lib/server/admin/release-scenes';
 import { isAdminEmail } from '@/lib/server/identity/admin-emails';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
@@ -38,19 +38,18 @@ export interface AdminLearnerRoster {
 
 export async function loadAdminLearnerRoster(
   principal: OwnerPrincipal,
+  level: AssessmentLevel,
 ): Promise<AdminLearnerRoster> {
-  const release = await getCurriculumRelease(CURRICULUM_SLOT_RSAF_COMMANDS);
+  const release = await getCurriculumRelease(CURRICULUM_SLOT_RSAF_COMMANDS, level);
   if (!release) return { stageId: null, learners: [] };
 
   const scenes = await loadReleaseScenes(principal, release.stageId);
   const quizScenes = scenes.filter((scene) => scene.type === 'quiz');
-  const liveStageIds = await listLiveCurriculumStageIds();
-  const promptStageIds = liveStageIds.length > 0 ? liveStageIds : [release.stageId];
 
   const [visits, scores, prompts, sceneVisits, quizResults] = await Promise.all([
     summarizeClassroomSceneVisits({ stageId: release.stageId }),
     summarizeClassroomQuizScores({ stageId: release.stageId }),
-    summarizeClassroomPrompts({ stageIds: promptStageIds }),
+    summarizeClassroomPrompts({ stageIds: [release.stageId] }),
     summarizeClassroomSceneVisitsByScene({ stageId: release.stageId }),
     listClassroomQuizSceneResults({ stageId: release.stageId }),
   ]);

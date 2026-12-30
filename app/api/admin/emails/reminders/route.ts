@@ -5,11 +5,13 @@
  * non-admin learner who still has unfinished quizzes.
  * `{ ownerIds: string[] }` sends an individual quiz reminder to the listed
  * learners, including those who already finished.
+ * `level` (default `L1`) picks the live classroom both forms are about.
  */
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import { isAssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { isEmailConfigured } from '@/lib/server/email/mailer';
 import { sendQuizReminder } from '@/lib/server/email/send-quiz-reminder';
 import { loadAdminLearnerRoster } from '@/lib/server/admin/learner-roster';
@@ -46,14 +48,16 @@ export async function POST(req: NextRequest) {
     const payload = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
     const audience = payload.audience === 'incomplete' ? 'incomplete' : null;
     const ownerIds = readOwnerIds(payload.ownerIds);
-    if (!audience && !ownerIds) {
+    // An unknown level is refused, not defaulted: a mistake here emails people.
+    const level = payload.level ?? 'L1';
+    if ((!audience && !ownerIds) || !isAssessmentLevel(level)) {
       return NextResponse.json(
         { error: 'invalid_request' },
         { status: 400, headers: responseHeaders },
       );
     }
 
-    const roster = await loadAdminLearnerRoster(principal);
+    const roster = await loadAdminLearnerRoster(principal, level);
     if (!roster.stageId) {
       return NextResponse.json(
         { sent: 0, skipped: 0, failed: 0, results: [], emailConfigured: isEmailConfigured() },

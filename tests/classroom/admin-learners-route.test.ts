@@ -32,9 +32,6 @@ vi.mock('@/lib/persistence/curriculum', () => ({
   CURRICULUM_SLOT_RSAF_COMMANDS: 'rsaf-commands',
   getCurriculumRelease: mocks.getRelease,
 }));
-vi.mock('@/lib/server/admin/live-curriculum-stages', () => ({
-  listLiveCurriculumStageIds: vi.fn().mockResolvedValue(['stage-1']),
-}));
 vi.mock('@/lib/server/admin/release-scenes', () => ({
   loadReleaseScenes: mocks.loadScenes,
 }));
@@ -130,5 +127,28 @@ describe('admin learners list', () => {
       reminderLastKind: 'quiz_reminder_incomplete',
       resultEmailsPending: 1,
     });
+  });
+
+  it.each([
+    ['', 'L1'],
+    ['?level=L2', 'L2'],
+    ['?level=L3', 'L3'],
+    ['?level=nope', 'L1'],
+  ])('reads only the live classroom of the level asked for (%j)', async (query, level) => {
+    mocks.getRelease.mockImplementation(async (_slot: string, asked: string) => ({
+      stageId: `stage-${asked}`,
+    }));
+    const response = await GET(new NextRequest(`http://localhost/api/admin/learners${query}`));
+    const stageId = `stage-${level}`;
+    expect(await response.json()).toMatchObject({ stageId, level });
+    expect(mocks.visitSummaries).toHaveBeenCalledWith({ stageId });
+    expect(mocks.scoreSummaries).toHaveBeenCalledWith({ stageId });
+    expect(mocks.promptSummaries).toHaveBeenCalledWith({ stageIds: [stageId] });
+  });
+
+  it('answers an empty list for a level with no live classroom', async () => {
+    mocks.getRelease.mockResolvedValue(null);
+    const response = await GET(new NextRequest('http://localhost/api/admin/learners?level=L3'));
+    expect(await response.json()).toMatchObject({ stageId: null, level: 'L3', learners: [] });
   });
 });
