@@ -42,20 +42,51 @@ function configureGoogle(): void {
   vi.stubEnv('AUTH_PUBLIC_ORIGIN', 'http://localhost:3000');
 }
 
+function startRequest(query = ''): Request {
+  return new Request(`http://localhost/api/auth/google/start${query}`);
+}
+
+function stubGoogleProfile(): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === 'https://oauth2.googleapis.com/token'
+        ? Response.json({ access_token: 'ya29' })
+        : Response.json(PROFILE),
+    ),
+  );
+}
+
+/** Start sign-in with `?next=`, then come back from Google; where the callback lands. */
+async function signInFrom(
+  next: string,
+  { query, cookie = '' }: { query?: string; cookie?: string } = {},
+): Promise<string | null> {
+  const started = await start(startRequest(`?${new URLSearchParams({ next })}`));
+  const state = new URL(started.headers.get('location')!).searchParams.get('state')!;
+  const response = await callback(
+    new Request(
+      `http://localhost/api/auth/google/callback?${query ?? new URLSearchParams({ code: 'abc', state })}`,
+      { headers: { cookie: `${cookiePair(started.headers.get('set-cookie')!)}${cookie}` } },
+    ),
+  );
+  return response.headers.get('location');
+}
+
 function cookiePair(setCookie: string): string {
   return setCookie.split(';', 1)[0] ?? '';
 }
 
 describe('GET /api/auth/google/start', () => {
   it('answers 503 when Google auth is unset', async () => {
-    const response = await start();
+    const response = await start(startRequest());
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({ success: false });
   });
 
   it('redirects to Google and stores the PKCE state', async () => {
     configureGoogle();
-    const response = await start();
+    const response = await start(startRequest());
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toMatch(
       /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/,
@@ -150,6 +181,60 @@ describe('GET /api/auth/google/callback', () => {
     expect(response.headers.get('location')).toBe('http://localhost:3000/admin/curriculum');
     const cookies = response.headers.getSetCookie();
     expect(cookies.some((value) => value.startsWith(`${GOOGLE_SESSION_COOKIE}=`))).toBe(true);
+  });
+});
+
+describe('returning to the page that asked for sign-in', () => {
+  const ORIGIN = 'http://localhost:3000';
+
+  beforeEach(() => {
+    configureGoogle();
+    stubGoogleProfile();
+  });
+
+  it('brings a learner back to the classroom they opened', async () => {
+    expect(await signInFrom('/classroom/abc?level=L2')).toBe(`${ORIGIN}/classroom/abc?level=L2`);
+  });
+
+  it('brings an admin back to the admin page they opened', async () => {
+    vi.stubEnv('ADMIN_EMAILS', PROFILE.email);
+    expect(await signInFrom('/admin/learners')).toBe(`${ORIGIN}/admin/learners`);
+  });
+
+  it.each(['//evil.example/steal', '/\t/evil.example/steal', 'https://evil.example/steal'])(
+    'never leaves the site for %j',
+    async (next) => {
+      expect(await signInFrom(next)).toBe(`${ORIGIN}/?auth=success`);
+    },
+  );
+
+  it('checks a tampered state cookie again on the way out', async () => {
+    const tampered = oauthStateSetCookieHeader({
+      ...mintOAuthState(),
+      state: 'known',
+      returnPath: '//evil.example/steal',
+    });
+    const response = await callback(
+      new Request('http://localhost/api/auth/google/callback?code=abc&state=known', {
+        headers: { cookie: cookiePair(tampered) },
+      }),
+    );
+    expect(response.headers.get('location')).toBe(`${ORIGIN}/?auth=success`);
+  });
+
+  it('drops a return path too long for the cookie', async () => {
+    expect(await signInFrom(`/${'a'.repeat(5000)}`)).toBe(`${ORIGIN}/?auth=success`);
+  });
+
+  it('goes home first when there is anonymous work to claim', async () => {
+    const cookie = '; anonymous_id=3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e';
+    expect(await signInFrom('/classroom/abc', { cookie })).toBe(`${ORIGIN}/?auth=success`);
+  });
+
+  it('keeps the page when Google sign-in is cancelled, so a retry still returns to it', async () => {
+    expect(await signInFrom('/classroom/abc', { query: 'error=access_denied' })).toBe(
+      `${ORIGIN}/login?auth=error&reason=access_denied&next=%2Fclassroom%2Fabc`,
+    );
   });
 });
 

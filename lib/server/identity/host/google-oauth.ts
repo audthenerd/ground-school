@@ -6,6 +6,7 @@
 
 import { createHash, randomBytes } from 'crypto';
 
+import { safeReturnPath } from '@/lib/auth/return-path';
 import { cookiesAreSecure } from '@/lib/server/cookie-secure';
 
 import { type GoogleAuthConfig, googleOAuthRedirectUri } from './google-auth-config';
@@ -17,6 +18,8 @@ import {
 
 export const GOOGLE_OAUTH_STATE_COOKIE = 'gs_google_oauth';
 const OAUTH_STATE_MAX_AGE_SECONDS = 10 * 60;
+/** Longer return paths are dropped, so the state cookie stays under the browser's 4 KB limit. */
+const MAX_RETURN_PATH_LENGTH = 1024;
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -25,16 +28,27 @@ const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 export interface OAuthStatePayload {
   readonly state: string;
   readonly codeVerifier: string;
+  /** Where to land after sign-in; absent for the default landing. */
+  readonly returnPath?: string;
 }
 
 function base64Url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function mintOAuthState(): OAuthStatePayload {
+/** A return path worth remembering, or undefined for the default landing. */
+function usableReturnPath(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const path = safeReturnPath(raw);
+  return path === '/' || path.length > MAX_RETURN_PATH_LENGTH ? undefined : path;
+}
+
+export function mintOAuthState(next?: string | null): OAuthStatePayload {
+  const returnPath = usableReturnPath(next);
   return {
     state: base64Url(randomBytes(24)),
     codeVerifier: base64Url(randomBytes(32)),
+    ...(returnPath ? { returnPath } : {}),
   };
 }
 
@@ -54,7 +68,13 @@ export function decodeStateCookie(value: string | undefined): OAuthStatePayload 
     const obj = raw as Record<string, unknown>;
     if (typeof obj.state !== 'string' || typeof obj.codeVerifier !== 'string') return undefined;
     if (!obj.state || !obj.codeVerifier) return undefined;
-    return { state: obj.state, codeVerifier: obj.codeVerifier };
+    // The cookie is not signed, so the path is checked again on the way out.
+    const returnPath = usableReturnPath(obj.returnPath);
+    return {
+      state: obj.state,
+      codeVerifier: obj.codeVerifier,
+      ...(returnPath ? { returnPath } : {}),
+    };
   } catch {
     return undefined;
   }

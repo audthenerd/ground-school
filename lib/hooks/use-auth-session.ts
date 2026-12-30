@@ -50,8 +50,10 @@ export function useAuthSession() {
     void refresh();
   }, [refresh]);
 
-  const signIn = useCallback(() => {
-    window.location.assign('/api/auth/google/start');
+  /** `next` is the page to come back to; the server checks it stays on this site. */
+  const signIn = useCallback((next?: string | null) => {
+    const query = next ? `?${new URLSearchParams({ next })}` : '';
+    window.location.assign(`/api/auth/google/start${query}`);
   }, []);
 
   const signOut = useCallback(async () => {

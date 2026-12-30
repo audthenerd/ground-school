@@ -34,7 +34,7 @@
  * {@link anonymousOwnerForNavigation} in `proxy.ts` only for the requests
  * its methods authenticate.
  */
-import { establishAnonymousCookie } from './anonymous-cookie';
+import { establishAnonymousCookie, readAnonymousOwnerId } from './anonymous-cookie';
 import { resolveSharedOwnerId } from './shared-team';
 import { resolveSingleUserOwnerId } from './single-user';
 
@@ -68,6 +68,14 @@ export function isDocumentNavigation(request: NavigationRequest): boolean {
   const destination = headers.get('sec-fetch-dest');
   if (destination !== null) return destination === 'document';
   return (headers.get('accept') ?? '').includes('text/html');
+}
+
+/**
+ * Whether the browser already holds an anonymous owner, whose work a sign-in
+ * may still have to claim. Only says so: the owner id stays inside core.
+ */
+export function hasAnonymousOwner(headers: Headers): boolean {
+  return readAnonymousOwnerId(headers) !== undefined;
 }
 
 /** The switch that turns page-response minting off; see {@link resolveAnonymousPremint}. */

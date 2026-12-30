@@ -20,6 +20,15 @@ test.describe('signed out', () => {
     await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Flearners$/);
   });
 
+  test('the Google button carries the page to come back to', async ({ as }) => {
+    const page = await as(null);
+    await page.route('**/api/auth/google/start**', (route) => route.fulfill({ body: 'stub' }));
+    await page.goto('/admin/learners');
+    const started = page.waitForRequest('**/api/auth/google/start**');
+    await page.getByRole('button', { name: /google/i }).click();
+    expect(new URL((await started).url()).searchParams.get('next')).toBe('/admin/learners');
+  });
+
   test('an API answers 401, and the login page stays open (AUTH-03, AUTH-04)', async () => {
     const api = await fetch(`${JOURNEYS_ORIGIN}/api/curriculum/rsaf-commands`);
     expect(api.status).toBe(401);

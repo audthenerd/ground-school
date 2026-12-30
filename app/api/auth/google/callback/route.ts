@@ -8,6 +8,7 @@ import {
   GoogleOAuthError,
   sessionCookieForProfile,
 } from '@/lib/server/identity/host/google-oauth';
+import { hasAnonymousOwner } from '@/lib/server/identity/navigation';
 
 export const runtime = 'nodejs';
 
@@ -43,7 +44,8 @@ function redirectTo(
 
 /**
  * `GET /api/auth/google/callback` — finish Google OAuth, set session cookie.
- * Admins land on `/admin/curriculum`; learners land on home. Failures return to `/login`.
+ * Lands on the page the visitor asked for before signing in; otherwise admins land on
+ * `/admin/curriculum` and learners on home. Failures return to `/login`, keeping that page.
  */
 export async function GET(request: Request): Promise<Response> {
   const config = resolveGoogleAuthConfig();
@@ -56,20 +58,22 @@ export async function GET(request: Request): Promise<Response> {
 
   const clearState = clearOAuthStateCookieHeader();
   const url = new URL(request.url);
+  const stored = decodeStateCookie(readCookie(request, GOOGLE_OAUTH_STATE_COOKIE));
+  const returnPath = stored?.returnPath;
+  const fail = (reason: string) =>
+    redirectTo(
+      config.publicOrigin,
+      '/login',
+      { auth: 'error', reason, ...(returnPath ? { next: returnPath } : {}) },
+      [clearState],
+    );
   const error = url.searchParams.get('error');
-  if (error) {
-    return redirectTo(config.publicOrigin, '/login', { auth: 'error', reason: error }, [
-      clearState,
-    ]);
-  }
+  if (error) return fail(error);
 
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  const stored = decodeStateCookie(readCookie(request, GOOGLE_OAUTH_STATE_COOKIE));
   if (!code || !state || !stored || state !== stored.state) {
-    return redirectTo(config.publicOrigin, '/login', { auth: 'error', reason: 'invalid_state' }, [
-      clearState,
-    ]);
+    return fail('invalid_state');
   }
 
   try {
@@ -77,7 +81,15 @@ export async function GET(request: Request): Promise<Response> {
     const sessionCookie = sessionCookieForProfile(config, profile);
     // Curriculum admins skip the learner home claim flow and go straight to the console.
     if (isAdminEmail(profile.email)) {
-      return redirectTo(config.publicOrigin, '/admin/curriculum', {}, [clearState, sessionCookie]);
+      return redirectTo(config.publicOrigin, returnPath ?? '/admin/curriculum', {}, [
+        clearState,
+        sessionCookie,
+      ]);
+    }
+    // Home is what moves work made before signing in to this account, so a
+    // browser that has some goes there first instead of to the page it asked for.
+    if (returnPath && !hasAnonymousOwner(request.headers)) {
+      return redirectTo(config.publicOrigin, returnPath, {}, [clearState, sessionCookie]);
     }
     return redirectTo(config.publicOrigin, '/', { auth: 'success' }, [clearState, sessionCookie]);
   } catch (err) {
@@ -87,6 +99,6 @@ export async function GET(request: Request): Promise<Response> {
         : err instanceof Error
           ? 'oauth_failed'
           : 'oauth_failed';
-    return redirectTo(config.publicOrigin, '/login', { auth: 'error', reason }, [clearState]);
+    return fail(reason);
   }
 }
