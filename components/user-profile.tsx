@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Pencil, Check, ImagePlus, ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -123,7 +124,7 @@ export function UserProfileCard() {
           className="shrink-0 group/avatar relative cursor-pointer"
         >
           <div className="size-11 rounded-full bg-gray-50 dark:bg-gray-800 overflow-hidden ring-2 ring-primary/50 dark:ring-primary/40 group-hover/avatar:ring-primary/70 dark:group-hover/avatar:ring-primary transition-all">
-            <img src={avatar} alt="" className="size-full object-cover" />
+            <AvatarDisplay src={avatar} alt="" />
           </div>
           <div className="absolute -bottom-0.5 -right-0.5 size-4 rounded-full bg-white dark:bg-slate-800 border border-muted/60 flex items-center justify-center">
             <ChevronDown

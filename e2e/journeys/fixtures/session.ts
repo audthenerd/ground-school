@@ -19,6 +19,7 @@ export interface JourneyUser {
   email: string;
   name: string;
   givenName: string;
+  picture?: string;
 }
 
 export const USERS = {
@@ -60,8 +61,8 @@ export function sessionToken(
   { secret = JOURNEYS_SESSION_SECRET, expiresInSeconds = 24 * 60 * 60 } = {},
 ): string {
   const payload = {
-    ...user,
     picture: '',
+    ...user,
     exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -78,8 +79,9 @@ export function cookieHeader(
 }
 
 /** Sign a browser context in as one user. */
-export async function signIn(context: BrowserContext, user: UserName): Promise<void> {
+export async function signIn(context: BrowserContext, user: UserName | JourneyUser): Promise<void> {
+  const who = typeof user === 'string' ? USERS[user] : user;
   await context.addCookies([
-    { name: SESSION_COOKIE, value: sessionToken(USERS[user]), url: JOURNEYS_ORIGIN },
+    { name: SESSION_COOKIE, value: sessionToken(who), url: JOURNEYS_ORIGIN },
   ]);
 }
