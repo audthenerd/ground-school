@@ -108,6 +108,13 @@ export function flashcardSlideText(scene: AppScene) {
 export type SlideSource = NonNullable<ReturnType<typeof flashcardSlideText>>;
 
 const QUIZ_REFERENCE = /\bQ\d{2,}\b|\(\s*unlocks?\b/iu;
+/**
+ * A line that quotes a claim to judge or correct it, as in "KPI 'readiness =
+ * sorties per week' misses four commands". A card from it teaches the claim.
+ */
+const QUOTED_CLAIM = /["“”](?:[^\s"“”]+\s+){3,}[^\s"“”]+["“”]/u;
+const CORRECTION = /\b(?:fix|critique|slide error|wrong|incorrect)\s*:|\bscope gap\b/iu;
+export const judgesClaim = (line: string) => QUOTED_CLAIM.test(line) || CORRECTION.test(line);
 const CONTEXT_DEPENDENT_SUBJECT =
   /^(?:it|they|this|that|these|those|we|you|he|she|if|when|because)\b/iu;
 const QUALIFIED_SUBJECT =
@@ -179,6 +186,7 @@ function* cardsFromSlide(source: SlideSource): Generator<Flashcard> {
 
   for (const excerpt of source.text.split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u)) {
     if (excerpt.length < 12 || excerpt.length > 300 || QUIZ_REFERENCE.test(excerpt)) continue;
+    if (judgesClaim(excerpt)) continue;
     const fact = readableFact(excerpt.replace(/^[•–-]\s+/u, '').replace(/\.$/u, ''));
     if (/[?:;!]$|^[\d\s]|\s\/\s/u.test(fact) || fact === source.title) continue;
     // A second statement or a correction in the same line would end up in the question.

@@ -542,6 +542,47 @@ describe('shared classroom flashcard deck', () => {
     ]);
   });
 
+  it('makes no card from a claim the slide quotes to correct it', async () => {
+    mocks.resolveModel.mockResolvedValue({ model: 'test-model', serverManaged: true });
+    const claim = 'KPI "RSAF readiness = fighter sorties per week": scope gap across six commands';
+    mocks.callLLM.mockResolvedValue({
+      text: JSON.stringify([
+        {
+          sourceId: 'mixed',
+          question: 'What is the KPI for RSAF readiness?',
+          answer: 'fighter sorties per week',
+          excerpt: claim,
+        },
+        {
+          sourceId: 'mixed',
+          question: 'Which command runs the air bases?',
+          answer: 'APGC',
+          excerpt: 'APGC runs the air bases.',
+        },
+        {
+          sourceId: 'mixed',
+          question: 'What does ADG provide?',
+          answer: 'ground-based air defence',
+          excerpt: 'ADG provides ground-based air defence.',
+        },
+      ]),
+    });
+    const deck = await buildClassroomFlashcardDeck(
+      [
+        slide(
+          'mixed',
+          1,
+          'Distinctions',
+          `<p>${claim}</p><p>APGC runs the air bases.</p><p>ADG provides ground-based air defence.</p>`,
+        ),
+      ],
+      new AbortController().signal,
+    );
+    expect(mocks.callLLM.mock.calls[0]![0].prompt).not.toContain('sorties per week');
+    expect(deck.method).toBe('ai');
+    expect(deck.cards.map(({ answer }) => answer)).toEqual(['APGC', 'ground-based air defence']);
+  });
+
   it('makes no card from a heading, a plural "Commands" or a wrapped half sentence', () => {
     const scene = {
       ...first,

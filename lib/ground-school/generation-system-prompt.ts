@@ -32,6 +32,8 @@ export interface GenerationPromptOptions {
    * Omit for chat / agent-profiles / PBL / quiz-grade (brief only).
    */
   questionBankTopics?: readonly string[];
+  /** Attach only the recall and understanding items: an L1 lesson. */
+  factsOnly?: boolean;
 }
 
 function promptPath(): string {
@@ -77,7 +79,7 @@ export function withGenerationSystemPrompt(
 ): string {
   const brief = loadGenerationSystemPrompt();
   const bank = options?.questionBankTopics?.length
-    ? `\n\n---\n\n${formatQuestionBankObjectives(options.questionBankTopics)}`
+    ? `\n\n---\n\n${formatQuestionBankObjectives(options.questionBankTopics, { factsOnly: options.factsOnly })}`
     : '';
   const stage = stageSystemPrompt.trim();
   const head = `${BRIEF_HEADER}${brief}${bank}`;

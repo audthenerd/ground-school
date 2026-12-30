@@ -362,6 +362,7 @@ async function repairScripts(deps: RepairDeps, progress: Progress, signal: Abort
               previousSpeeches: previousSpeeches(scene),
               languageDirective: stage.languageDirective ?? deps.run?.outline?.languageDirective,
               requireNarration: true,
+              requirement: deps.run?.input.requirement,
             },
             { log, signal: callSignal },
           ),

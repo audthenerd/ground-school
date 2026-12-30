@@ -42,11 +42,16 @@ import {
   buildSortieActivityPage,
   sortieActivityOutline,
 } from '@/lib/ground-school/sortie-activity-page';
-import { appendDraftQuestions, DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
+import {
+  appendDraftQuestions,
+  DEFAULT_SORTIE_TOPICS,
+  isScenarioItemId,
+} from '@/lib/ground-school/question-bank';
 import { sampleQuizQuestionsFromBank } from '@/lib/ground-school/question-bank-quiz';
 import {
   assessmentLevelFromRequirement,
   isSortieRequirement,
+  teachesFactsOnly,
 } from '@/lib/ground-school/sortie-presence';
 import { generatePBLV2Project } from '@/lib/pbl/v2/agents/planner';
 
@@ -142,6 +147,7 @@ export async function generateSceneContent(
     const system =
       withGenerationSystemPrompt(systemPrompt, {
         questionBankTopics: DEFAULT_SORTIE_TOPICS,
+        factsOnly: teachesFactsOnly(requirements?.requirement),
       }) +
       layoutRules +
       correction;
@@ -487,7 +493,9 @@ export async function generateSceneContent(
   };
   // The outline names the bank items a slide unlocks; its writer must not copy them.
   const written =
-    lectureSlide && sortie ? withoutQuestionIdsInOutline(effectiveOutline) : effectiveOutline;
+    lectureSlide && sortie
+      ? withoutQuestionIdsInOutline(effectiveOutline, isScenarioItemId)
+      : effectiveOutline;
   const write = async () => {
     const made = await generateContent(written, aiCall, options);
     return lectureSlide && sortie && made && 'elements' in made ? withoutQuizItems(made) : made;

@@ -102,15 +102,38 @@ export function filterQuestionBank(topics?: readonly string[]): QuestionBankItem
   return all.filter((item) => set.has(item.topic));
 }
 
+/** Items that recall or explain a fact. The rest set a scenario and mark a model answer. */
+export function isFactItem(item: QuestionBankItem): boolean {
+  return item.bloomsLevel === 'remember' || item.bloomsLevel === 'understand';
+}
+
+/**
+ * An explanation as lesson material: without the sentences about the answer
+ * options ("Option C inverts the two."), which mean nothing off the quiz.
+ */
+export function teachableExplanation(item: QuestionBankItem): string {
+  const sentences = item.explanation.split(/(?<=[.!?])\s+(?=[A-Z(])/);
+  return sentences.filter((sentence) => !/\boption [A-Z]\b/i.test(sentence)).join(' ');
+}
+
+/** Whether the id names a scenario item: its text is a quiz question, not lesson material. */
+export function isScenarioItemId(id: string): boolean {
+  const item = loadQuestionBank().find((one) => one.id === id);
+  return !!item?.bloomsLevel && !isFactItem(item);
+}
+
 /**
  * Markdown block listing learning objectives for the given topics.
+ * With `factsOnly` the scenario items are left out: an L1 lesson does not
+ * teach them, and models copy their questions and model answers onto slides.
  * Includes question stem + teachable fact + target answer + source so
  * outline/slide generation can cover what the Trainee will be asked.
  */
 export function formatQuestionBankObjectives(
   topics: readonly string[] = DEFAULT_SORTIE_TOPICS,
+  { factsOnly = false }: { factsOnly?: boolean } = {},
 ): string {
-  const items = filterQuestionBank(topics);
+  const items = filterQuestionBank(topics).filter((item) => !factsOnly || isFactItem(item));
   const allTopics = listQuestionBankTopics();
   const lines: string[] = [
     '# Question-bank learning objectives (this sortie)',
@@ -147,7 +170,8 @@ export function formatQuestionBankObjectives(
       lines.push(`### ${subtopic}`);
       for (const item of bySub.get(subtopic)!) {
         lines.push(`- **${item.id}** — ${item.question}`);
-        lines.push(`  - Teach: ${item.explanation}`);
+        const teach = teachableExplanation(item);
+        if (teach) lines.push(`  - Teach: ${teach}`);
         lines.push(`  - Target answer: ${item.correctAnswer}`);
         lines.push(`  - Source: ${item.source}`);
       }

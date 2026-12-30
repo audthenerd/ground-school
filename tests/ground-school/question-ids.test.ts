@@ -74,4 +74,20 @@ describe('lesson text without question-bank items', () => {
     const outline = { description: 'Unlocks: Q001, Q002.', keyPoints: ['Q001: X — True'] };
     expect(withoutQuestionIdsInOutline(outline)).toEqual(outline);
   });
+
+  it('drops the points of an outline copied from scenario items', () => {
+    const outline = {
+      keyPoints: [
+        'Q286: KPI "RSAF readiness = fighter sorties per week" — scope gap across six commands',
+        'Q280 fix: "Peacetime: ADOC\'s AOCG runs the 24/7 RSAF Ops Centre."',
+        'Q009: UC oversees UAV systems',
+        'ADG sits under ADOC (Q280)',
+      ],
+    };
+    const isScenario = (id: string) => id === 'Q286' || id === 'Q280';
+    expect(withoutQuestionIdsInOutline(outline, isScenario).keyPoints).toEqual([
+      'UC oversees UAV systems',
+      'ADG sits under ADOC',
+    ]);
+  });
 });

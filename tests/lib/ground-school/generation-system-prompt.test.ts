@@ -9,8 +9,11 @@ import {
   DEFAULT_SORTIE_TOPICS,
   filterQuestionBank,
   formatQuestionBankObjectives,
+  isScenarioItemId,
   loadQuestionBank,
 } from '@/lib/ground-school/question-bank';
+import { buildSortieRequirement } from '@/lib/ground-school/sortie-briefing';
+import { teachesFactsOnly } from '@/lib/ground-school/sortie-presence';
 
 describe('generation system prompt', () => {
   beforeEach(() => {
@@ -77,6 +80,26 @@ describe('question bank', () => {
     expect(md).toContain('Target answer:');
     expect(md).toContain('Source:');
     expect(md).toContain('twenty bank items');
+  });
+
+  it('teaches no comments on the answer options', () => {
+    const facts = formatQuestionBankObjectives(['RSAF Commands'], { factsOnly: true });
+    expect(facts).toContain('that keep aircraft available for those operations.');
+    expect(facts).not.toMatch(/\boption [A-Z]\b/i);
+  });
+
+  it('leaves the scenario items out of an L1 syllabus', () => {
+    const all = formatQuestionBankObjectives(['RSAF Commands']);
+    const facts = formatQuestionBankObjectives(['RSAF Commands'], { factsOnly: true });
+    expect(isScenarioItemId('Q286')).toBe(true);
+    expect(isScenarioItemId('Q041')).toBe(false);
+    expect(all).toContain('**Q286**');
+    expect(facts).not.toContain('**Q286**');
+    expect(facts).toContain('**Q041**');
+    expect(teachesFactsOnly(buildSortieRequirement('L1'))).toBe(true);
+    expect(teachesFactsOnly(buildSortieRequirement('L2'))).toBe(false);
+    expect(teachesFactsOnly(buildSortieRequirement('L3'))).toBe(false);
+    expect(teachesFactsOnly('A lesson on tides')).toBe(false);
   });
 
   it('locks the classroom shape in the domain brief', () => {

@@ -742,7 +742,7 @@ async function executeClaimedRun(
                   allOutlines: adminSkipped.size
                     ? outlines.filter((_, i) => keptOutline(i))
                     : outlines,
-                  ...(sortie ? { requireNarration: true } : {}),
+                  ...(sortie ? { requireNarration: true, requirement: input.requirement } : {}),
                   // The route receives the content as JSON; so does this step.
                   content: content.content as SceneActionsInput['content'],
                   stageId: agents().stage.id,
