@@ -32,7 +32,7 @@ import {
   type SharedSlotView,
 } from '@/lib/model-settings/managed';
 import type { DeploymentModelConfig } from '@/lib/persistence/deployment-model-config';
-import { hasStrongInstanceSecret } from '@/lib/server/secret-box';
+import { instanceSecretReadiness } from '@/lib/server/secret-box';
 import { validateClientBaseUrl, validatePublicUrlForSSRF } from '@/lib/server/ssrf-guard';
 import { DEFAULT_WEB_FETCH_PROVIDER } from '@/lib/web-fetch/registry';
 
@@ -300,6 +300,7 @@ function providerView(
     capabilities,
     key: keyStatus(provider, unreadable),
     ...(operatorManaged ? { operatorManaged: true } : {}),
+    ...(baseUrl && baseUrl === speechServiceEndpoint() ? { speechService: true } : {}),
     ...(options.length ? { optionsAllowed: options } : {}),
   };
 }
@@ -348,7 +349,7 @@ export function sharedConfigView(
   const speech = speechServiceEndpoint();
   return {
     managed: stored !== null,
-    secretReady: hasStrongInstanceSecret(),
+    secret: instanceSecretReadiness(),
     revision: stored?.revision ?? null,
     providers,
     slots,
@@ -372,11 +373,8 @@ export interface SharedConfigUpdate {
 }
 
 function requireSecret() {
-  if (!hasStrongInstanceSecret()) {
-    throw new SharedConfigError(
-      'Set a strong OPENMAIC_SECRET_KEY (at least 32 random characters) on the server before saving keys.',
-      409,
-    );
+  if (!instanceSecretReadiness().ready) {
+    throw new SharedConfigError('The server cannot encrypt keys yet, so nothing was saved.', 409);
   }
 }
 
@@ -486,17 +484,28 @@ function checkReference(config: ModelConfigFile, reference: string, capability: 
   }
 }
 
+/** Where a deployment with no AI service at all starts from. */
+const EMPTY_CONFIG: DeploymentModelConfig = {
+  config: {},
+  policy: DEFAULT_PERSONAL_LLM_POLICY,
+  operatorProviders: [],
+  revision: 0,
+  unreadableSecrets: [],
+};
+
 /** Apply one admin change and return what to store. */
 export async function applySharedConfigChange(
-  stored: DeploymentModelConfig | null,
+  saved: DeploymentModelConfig | null,
   current: ModelConfigLayer | null,
   change: SharedModelConfigChange,
 ): Promise<SharedConfigUpdate> {
   if (change.kind === 'import') {
-    if (stored) throw new SharedConfigError('The configuration was already imported', 409);
+    if (saved) throw new SharedConfigError('The configuration was already imported', 409);
     requireSecret();
     return validated(importCurrent(current));
   }
+  const nothingToImport = !Object.keys(current?.config.providers ?? {}).length;
+  const stored = saved ?? (change.kind === 'provider' && nothingToImport ? EMPTY_CONFIG : null);
   if (!stored) throw new SharedConfigError('Import the current configuration first', 409);
   requireSecret();
 
@@ -614,6 +623,15 @@ export async function applySharedConfigChange(
         ...(Object.keys(options).length ? { options } : {}),
         ...(voices.length ? { voices } : {}),
       };
+      // The first language model or voice is used right away. A slot an admin
+      // switched off (null) stays off.
+      if (!existing) {
+        if (preset.capabilities.chat) {
+          if (slots.llm === undefined) slots.llm = `${id}:${models[0]}`;
+        } else if (preset.capabilities.tts && slots.tts === undefined) {
+          slots.tts = id;
+        }
+      }
       break;
     }
     case 'speech-service': {

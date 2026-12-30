@@ -199,8 +199,65 @@ allowUserKeys: false
 
   it('needs a strong master key to store keys', async () => {
     vi.stubEnv('OPENMAIC_SECRET_KEY', 'short');
-    expect((await adminView()).secretReady).toBe(false);
+    expect((await adminView()).secret).toEqual({ ready: false, problem: 'weak' });
     expect((await adminChange({ kind: 'import' })).status).toBe(409);
+  });
+
+  it('makes its own key when none is configured, and creates it only on the first save', async () => {
+    vi.stubEnv('OPENMAIC_SECRET_KEY', '');
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    const file = path.join(dir, 'data', 'instance-secret.key');
+    expect((await adminView()).secret).toEqual({ ready: true, source: 'file', file });
+    expect(fs.existsSync(file)).toBe(false);
+    expect((await adminChange({ kind: 'import' })).status).toBe(200);
+    const view = await adminView();
+    expect(view.secret).toMatchObject({ ready: true, source: 'file', kid: expect.any(String) });
+    expect(JSON.stringify(view)).not.toContain(fs.readFileSync(file, 'utf8').trim());
+    expect(view.providers.find(({ id }) => id === 'shared')?.key.mask).toBe('…1111');
+
+    fs.writeFileSync(file, 'cut off');
+    expect((await adminView()).secret).toMatchObject({ ready: false, problem: 'damaged' });
+  });
+
+  it('starts from a first provider when the server configures none', async () => {
+    const { applySharedConfigChange } = await import('@/lib/server/model-config/shared-config');
+    const add = {
+      kind: 'provider' as const,
+      id: 'deepseek',
+      preset: 'deepseek',
+      apiKey: SHARED_KEY,
+      models: ['deepseek-v4-pro'],
+    };
+    const empty = { source: 'deployment' as const, config: {} };
+    const update = await applySharedConfigChange(null, empty, add);
+    expect(update.config.slots).toEqual({ llm: 'deepseek:deepseek-v4-pro' });
+    // With services to import, adding one first would silently drop them.
+    expect((await adminChange(add)).status).toBe(409);
+  });
+
+  it('uses a new provider only where nothing was chosen', async () => {
+    await adminChange({ kind: 'import' });
+    await adminChange({ kind: 'slot', slot: 'tts', assignment: null });
+    const voice = { kind: 'provider', preset: 'elevenlabs-tts', apiKey: 'sk-voice-key-000000' };
+    await adminChange({ ...voice, id: 'voice' });
+    const assignment = async (slot: string) =>
+      (await adminView()).slots.find((entry) => entry.slot === slot)?.assignment;
+    expect(await assignment('tts')).toBeNull();
+    await adminChange({ kind: 'slot', slot: 'tts' });
+    await adminChange({ ...voice, id: 'voice-2' });
+    expect(await assignment('tts')).toBe('voice-2');
+    expect(await assignment('llm')).toBe('shared:deepseek-v4-pro');
+  });
+
+  it('reports the setup steps to admins only', async () => {
+    const { GET } = await import('@/app/api/admin/setup-status/route');
+    const read = async (user: 'admin' | 'student') =>
+      GET(await request(user, '/api/admin/setup-status'));
+    expect((await read('student')).status).toBe(403);
+    const none = { model: false, voice: false, lesson: false, approved: false };
+    expect(await (await read('admin')).json()).toEqual(none);
+    await adminChange({ kind: 'import' });
+    expect(await (await read('admin')).json()).toEqual({ ...none, model: true, voice: true });
   });
 
   it('validates shared providers and slots', async () => {

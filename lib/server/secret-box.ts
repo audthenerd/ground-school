@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { createLogger, redactFromLogs } from '@/lib/logger';
+import type { InstanceSecretReadiness } from '@/lib/model-settings/managed';
 
 /** Keep a provider's key and credentials out of the logs. */
 export function redactProviderSecrets(secret: {
@@ -217,16 +218,34 @@ export function previousInstanceKey(
   return previous.key;
 }
 
+/** A configured secret long enough to protect stored keys, with some variety. */
+function isStrongSecret(secret: string): boolean {
+  return secret.length >= 32 && new Set(secret).size >= 10;
+}
+
 /**
- * Whether `OPENMAIC_SECRET_KEY` is set and long enough to protect stored keys:
- * at least 32 characters with some variety. A generated data-directory file
- * does not count.
+ * Whether provider keys can be stored now, without creating anything: under a
+ * strong `OPENMAIC_SECRET_KEY`, or, when it is unset, under the secret file,
+ * which the first saved key creates.
  */
-export function hasStrongInstanceSecret(
+export function instanceSecretReadiness(
   env: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  const configured = env.OPENMAIC_SECRET_KEY?.trim() ?? '';
-  return configured.length >= 32 && new Set(configured).size >= 10;
+  dataDir: string = path.join(process.cwd(), 'data'),
+): InstanceSecretReadiness {
+  const state = inspectInstanceSecret(env, dataDir);
+  if (state.configured) {
+    return isStrongSecret(env.OPENMAIC_SECRET_KEY!.trim())
+      ? { ready: true, source: 'env' }
+      : { ready: false, problem: 'weak' };
+  }
+  if (state.fileExists) {
+    return state.kid
+      ? { ready: true, source: 'file', file: state.file, kid: state.kid }
+      : { ready: false, problem: 'damaged', file: state.file };
+  }
+  return state.dataDirWritable
+    ? { ready: true, source: 'file', file: state.file }
+    : { ready: false, problem: 'not-writable', file: state.file };
 }
 
 /**

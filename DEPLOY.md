@@ -99,14 +99,22 @@ See `.env.example` for other providers (Anthropic, Google, DeepSeek, etc.).
 With Google OAuth on, admins manage every AI provider and its key on the
 **Models** admin page (`/admin/models`).
 
-1. Set `OPENMAIC_SECRET_KEY` to a random value of at least 32 characters
-   (`openssl rand -base64 32`), the same on every instance, and back it up
-   apart from the database. Stored keys cannot be read without it.
-2. Start the app with the current `openmaic.yml` and provider keys in place.
-3. As an admin, open **Models** and choose **Import current configuration**.
-4. Test each provider, then remove the provider keys, `openmaic.yml` and
-   `OPENMAIC_CONFIG` from the server. From the import on, the database is the only source of model
+1. Start the app. If you already have an `openmaic.yml` and provider keys, keep
+   them in place for now; without them, you add the first service in the app.
+2. As an admin, open **Models**. Choose **Test and use these** to take over the
+   services the server already has, or add your first AI service. The
+   **Get started** list on the Curriculum and Models pages shows what is left.
+3. Back up the encryption key. The app creates it with the first saved service,
+   in `data/instance-secret.key`, and stored keys cannot be read without it.
+   Keep the copy apart from the database.
+4. Remove the provider keys, `openmaic.yml` and `OPENMAIC_CONFIG` from the
+   server. From the import on, the database is the only source of model
    configuration, and changes apply without a restart.
+
+Set `OPENMAIC_SECRET_KEY` yourself (`openssl rand -base64 32`, at least 32
+characters) when the app runs on more than one instance, or on a host that does
+not keep the `data` directory between deployments. Use the same value on every
+instance. To move from the generated key, use the contents of its file.
 
 Local services, proxies and Amazon Bedrock stay operator-configured. The
 import keeps them, and **Connect speech service** adds the Kokoro service at

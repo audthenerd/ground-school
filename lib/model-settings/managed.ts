@@ -60,6 +60,8 @@ export interface SharedProviderView {
   key: KeyStatus;
   /** Configured by the operator (a local service, a proxy): its connection is fixed. */
   operatorManaged?: boolean;
+  /** The self-hosted voice admins start and stop from the app. */
+  speechService?: boolean;
   optionsAllowed?: string[];
 }
 
@@ -87,10 +89,17 @@ export interface ModelConfigAuditEntry {
   target: string;
 }
 
+/** The secret stored keys are encrypted with: usable, or what stops it. */
+export type InstanceSecretReadiness =
+  | { ready: true; source: 'env' }
+  /** `kid` identifies the secret; absent until the first saved key creates the file. */
+  | { ready: true; source: 'file'; file: string; kid?: string }
+  | { ready: false; problem: 'weak' | 'damaged' | 'not-writable'; file?: string };
+
 export interface SharedModelConfigView {
-  /** False until an admin imports the current configuration. */
+  /** False until an admin imports the current configuration or adds a first provider. */
   managed: boolean;
-  secretReady: boolean;
+  secret: InstanceSecretReadiness;
   revision: number | null;
   providers: SharedProviderView[];
   slots: SharedSlotView[];

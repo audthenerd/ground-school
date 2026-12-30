@@ -27,6 +27,7 @@ import {
   CandidateIssues,
   useCandidateIssues,
 } from '@/components/admin/candidate-issues';
+import { AdminSetupChecklist } from '@/components/admin/admin-setup-checklist';
 import { SpeechServiceControl } from '@/components/admin/speech-service-control';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -503,6 +504,8 @@ export default function AdminCurriculumPage() {
             {error}
           </div>
         ) : null}
+
+        <AdminSetupChecklist refreshKey={overview} />
 
         <SpeechServiceControl />
 
