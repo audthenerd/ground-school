@@ -36,6 +36,7 @@ import { curriculumReleaseHref } from '@/lib/workbench/classroom-exit';
 import { parseAssessmentLevel } from '@/lib/ground-school/assessment-level';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { createLogger } from '@/lib/logger';
+import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { Button } from '@/components/ui/button';
 import { InputGroup, InputGroupInput, InputGroupButton } from '@/components/ui/input-group';
 import { Textarea as UITextarea } from '@/components/ui/textarea';
@@ -1358,7 +1359,7 @@ function GreetingBar() {
         >
           <div className="shrink-0 relative">
             <div className="size-8 rounded-full overflow-hidden ring-[1.5px] ring-border/30 group-hover:ring-primary/60 dark:group-hover:ring-primary/40 transition-all duration-300">
-              <img src={avatar} alt="" className="size-full object-cover" />
+              <AvatarDisplay src={avatar} alt="" />
             </div>
             <div className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-white dark:bg-slate-800 border border-border/40 flex items-center justify-center opacity-60 group-hover:opacity-100 transition-opacity">
               <Pencil className="size-[7px] text-muted-foreground/70" />
@@ -1411,7 +1412,7 @@ function GreetingBar() {
                   }}
                 >
                   <div className="size-8 rounded-full overflow-hidden ring-[1.5px] ring-primary/50 dark:ring-primary/40 transition-all duration-300">
-                    <img src={avatar} alt="" className="size-full object-cover" />
+                    <AvatarDisplay src={avatar} alt="" />
                   </div>
                   <motion.div
                     initial={{ scale: 0 }}

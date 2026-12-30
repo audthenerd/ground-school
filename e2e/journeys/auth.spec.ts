@@ -3,7 +3,7 @@
  * in tests/manual/admin-vs-learner-test-cases.md).
  */
 import { JOURNEYS_ORIGIN } from './env';
-import { cookieHeader, USERS } from './fixtures/session';
+import { cookieHeader, signIn, USERS } from './fixtures/session';
 import { expect, test } from './fixtures/test';
 
 const session = (cookie?: string) =>
@@ -131,5 +131,32 @@ test.describe('the profile page', () => {
     await expect(page.getByText('Could not sign you out.')).toBeVisible();
     await expect(page.getByTestId('profile-sign-out')).toBeEnabled();
     await expect(page).toHaveURL(/\/profile$/);
+  });
+
+  test('the Google picture loads without naming this site, and one that fails shows the default', async ({
+    as,
+  }) => {
+    const page = await as('learner');
+    await signIn(page.context(), { ...USERS.learner, picture: 'https://pictures.test/lee.png' });
+    let refuseAll = false;
+    await page.route('https://pictures.test/**', (route) =>
+      refuseAll || route.request().headers().referer
+        ? route.fulfill({ status: 403 })
+        : route.fulfill({ path: 'public/avatars/teacher-2.png' }),
+    );
+    // One under Account, one under How you appear in class.
+    const pictures = page.getByTestId('profile-page').locator('img');
+    const loaded = () =>
+      pictures.evaluateAll((all) =>
+        all.map((img) => (img as HTMLImageElement).naturalWidth > 0 && img.getAttribute('src')),
+      );
+
+    await page.goto('/profile');
+    const google = 'https://pictures.test/lee.png';
+    await expect.poll(loaded).toEqual([google, google]);
+
+    refuseAll = true;
+    await page.reload();
+    await expect.poll(loaded).toEqual(['/avatars/user.png', '/avatars/user.png']);
   });
 });
