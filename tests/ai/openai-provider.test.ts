@@ -717,13 +717,15 @@ describe('OpenAI provider defaults', () => {
   });
 
   it.each([
-    [undefined, false],
-    [{ mode: 'disabled' }, false],
-    [{ mode: 'enabled' }, true],
-  ] as const)('states the thinking mode for Nemotron 3 (%j)', async (thinking, enabled) => {
+    ['nvidia/nemotron-3.5-lightning-30b-a3b', undefined, false],
+    ['nvidia/nemotron-3.5-lightning-30b-a3b', { mode: 'disabled' }, false],
+    ['nvidia/nemotron-3.5-lightning-30b-a3b', { mode: 'enabled' }, true],
+    ['qwen/qwen4-35b-a3b', undefined, false],
+    ['qwen/qwen4-35b-a3b', { mode: 'enabled' }, true],
+  ] as const)('states the thinking mode for %s (%j)', async (modelId, thinking, enabled) => {
     const body = await captureInjectedRequestBody(
       'openai',
-      'nvidia/nemotron-3.5-lightning-30b-a3b',
+      modelId,
       thinking as never,
       'https://integrate.api.nvidia.com/v1',
     );

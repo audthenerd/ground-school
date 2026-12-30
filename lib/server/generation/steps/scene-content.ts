@@ -38,7 +38,10 @@ import {
   withoutQuizItems,
 } from '@/lib/ground-school/lecture-slides';
 import { withoutQuestionIdsInOutline } from '@/lib/ground-school/question-ids';
-import { buildSortieActivityPage } from '@/lib/ground-school/sortie-activity-page';
+import {
+  buildSortieActivityPage,
+  sortieActivityOutline,
+} from '@/lib/ground-school/sortie-activity-page';
 import {
   appendDraftQuestions,
   DEFAULT_SORTIE_TOPICS,
@@ -438,7 +441,10 @@ export async function generateSceneContent(
     const activity = buildSortieActivityPage(effectiveOutline);
     if (activity) {
       log.info(`Built the activity page for "${effectiveOutline.title}" from the question bank`);
-      return { content: activity, effectiveOutline };
+      return {
+        content: activity,
+        effectiveOutline: sortieActivityOutline(effectiveOutline, activity),
+      };
     }
   }
 

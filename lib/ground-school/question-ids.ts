@@ -13,6 +13,12 @@ const ID_LIST = new RegExp(
   String.raw`\s*\b(?:unlocks|teaches|covers|sources?|question ids?)\s*:?\s*${ID}(?:\s*(?:,|and|&|[–-])\s*(?:and\s+)?${ID})*\.?`,
   'gi',
 );
+/** "Q091 Q092 Q093", with or without commas: only bookkeeping lists ids in a row. */
+const ID_RUN = new RegExp(String.raw`\b${ID}(?:(?:\s*[,;/&–-]\s*|\s+)(?:and\s+)?${ID}\b)+`, 'g');
+/** "source: rsaf.gov.sg/commands" at the end of a point. */
+const SOURCE_NOTE = /(?:^|\s)[([]?sources?\s*:.*$/i;
+/** Talk about the bank itself, which the learner never sees. */
+const BANK_TALK = /\bquestion[- ]bank\b|\bquestion ids?\b/i;
 const ANY_ID = new RegExp(String.raw`\b${ID}\b`);
 
 /**
@@ -27,18 +33,26 @@ export function withoutQuizItem(point: string): string | undefined {
 
 /** One point as a new slide may show it: no quiz item, and no reference to one. */
 export function withoutQuestionId(point: string): string | undefined {
-  return withoutQuizItem(point)?.replace(ID_ASIDE, '').replace(ID_LIST, '').trim() || undefined;
+  const text = withoutQuizItem(point)
+    ?.replace(ID_ASIDE, '')
+    .replace(ID_LIST, '')
+    .replace(ID_RUN, '')
+    .replace(SOURCE_NOTE, '')
+    .trim();
+  if (!text || BANK_TALK.test(text)) return undefined;
+  // What is left of "• Q091" is a bullet and an id, not a point.
+  return /[\p{L}\p{N}]/u.test(text.replace(new RegExp(ANY_ID, 'g'), '')) ? text : undefined;
 }
 
 /** Narration without the sentences that talk about a bank item. */
 export function withoutQuestionTalk(speech: string): string {
   const text = speech.replace(ID_ASIDE, '').replace(ID_LIST, '');
-  if (!ANY_ID.test(text)) return text.trim();
+  if (!ANY_ID.test(text) && !BANK_TALK.test(text)) return text.trim();
   const sentences = text.match(/[^.!?]+(?:[.!?]+["'”’)]*|$)/g) ?? [text];
   const kept: string[] = [];
   let aboutItem = false;
   for (const sentence of sentences) {
-    const names = ANY_ID.test(sentence);
+    const names = ANY_ID.test(sentence) || BANK_TALK.test(sentence);
     // "Q191: True or false? ADOC runs a 24/7 centre — the answer is true."
     if (
       names ||
@@ -53,16 +67,22 @@ export function withoutQuestionTalk(speech: string): string {
   return kept.join('').trim();
 }
 
-/** Slide html without quiz items: whole paragraphs go, other ids are cut out. */
+/** Slide html without quiz items: whole points go, other ids are cut out. */
 export function withoutQuestionIdsInHtml(html: string): string {
-  if (!ANY_ID.test(html)) return html;
   return html.replace(/<(p|li)\b([^>]*)>([\s\S]*?)<\/\1>/gi, (whole, tag, attrs, inner) => {
-    const text = inner.replace(/<[^>]*>/g, '');
-    if (!ANY_ID.test(text)) return whole;
-    const kept = withoutQuestionId(text);
-    if (!kept) return '';
-    const bullet = /^\s*[•●▪]/.test(text) && !/^[•●▪]/.test(kept) ? '• ' : '';
-    return `<${tag}${attrs}>${bullet}${kept}</${tag}>`;
+    // Models also put every point in one paragraph, one per line.
+    const lines = inner
+      .split(/\n|<br\s*\/?>/i)
+      .map((line: string) => line.replace(/<[^>]*>/g, '').trim())
+      .filter(Boolean);
+    const kept = lines.flatMap((line: string) => {
+      const text = withoutQuestionId(line);
+      if (!text) return [];
+      return [/^[•●▪]/.test(line) && !/^[•●▪]/.test(text) ? `• ${text}` : text];
+    });
+    if (kept.length === lines.length && kept.every((line: string, i: number) => line === lines[i]))
+      return whole;
+    return kept.length ? `<${tag}${attrs}>${kept.join('\n')}</${tag}>` : '';
   });
 }
 

@@ -29,7 +29,13 @@ import { normalizeLegacyPBLContent } from '@/lib/pbl/legacy/read';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
 import { DEFAULT_SORTIE_TOPICS, isScenarioItemId } from '@/lib/ground-school/question-bank';
 import { teachesFactsOnly } from '@/lib/ground-school/sortie-presence';
+import { lectureSlidePoints } from '@/lib/ground-school/lecture-slides';
 import { narratedLines } from '@/lib/ground-school/narration-audit';
+import {
+  missedPointsCorrection,
+  NARRATE_EVERY_POINT,
+  unspokenPoints,
+} from '@/lib/ground-school/narration-coverage';
 import { validateAppScene } from '@/lib/document-store/validators';
 import { withoutQuestionIdsInOutline, withoutQuestionTalk } from '@/lib/ground-school/question-ids';
 
@@ -53,8 +59,9 @@ export interface SceneActionsInput {
   userProfile?: string;
   languageDirective?: string;
   /**
-   * Sortie classrooms: when a slide comes back without speech, ask once more
-   * for narration before settling for the first answer.
+   * Sortie classrooms: when a slide comes back without speech, or with speech
+   * that leaves points of the slide out, ask once more before settling for the
+   * better answer.
    */
   requireNarration?: boolean;
   /** What the course was asked to be; an L1 sortie is given no scenario items. */
@@ -101,7 +108,12 @@ export async function generateSceneActions(
   const hasVision = !!modelInfo?.capabilities?.vision;
 
   // AI call function (actions typically don't use vision, but kept for consistency)
-  let override: { instruction: string; signal: AbortSignal } | undefined;
+  const points =
+    input.requireNarration && outline.type === 'slide' && 'elements' in content
+      ? lectureSlidePoints(outline.title, content)
+      : [];
+  let override: { instruction: string; signal?: AbortSignal } | undefined =
+    points.length > 1 ? { instruction: NARRATE_EVERY_POINT } : undefined;
   const aiCall = async (
     systemPrompt: string,
     userPrompt: string,
@@ -215,17 +227,28 @@ export async function generateSceneActions(
     NARRATION_RETRY_BUDGET_MS,
     NARRATION_STEP_BUDGET_MS - (Date.now() - startedAt),
   );
+  const missedIn = (made: GeneratedScene) =>
+    unspokenPoints(
+      points,
+      narratedLines(made).map((line) => String(line.text)),
+    );
+  const silent = scene && !narratedLines(scene).length;
+  const missed = scene ? missedIn(scene) : [];
   if (
     scene &&
     input.requireNarration &&
     retryMs > 0 &&
     outline.type === 'slide' &&
-    !narratedLines(scene).length
+    (silent || missed.length)
   ) {
-    log.warn(`Slide "${outline.title}" has no narration; retrying once`);
+    log.warn(
+      silent
+        ? `Slide "${outline.title}" has no narration; retrying once`
+        : `The narration of "${outline.title}" leaves out ${missed.length} of ${points.length} points; retrying once`,
+    );
     const budget = AbortSignal.timeout(retryMs);
     override = {
-      instruction: NARRATION_CORRECTION,
+      instruction: silent ? NARRATION_CORRECTION : missedPointsCorrection(missed),
       signal: ctx.signal ? AbortSignal.any([ctx.signal, budget]) : budget,
     };
     try {
@@ -234,9 +257,15 @@ export async function generateSceneActions(
         sceneId: scene.id,
       });
       if (repaired && narratedLines(repaired).length && validateAppScene(repaired).valid) {
-        scene = repaired;
+        const left = missedIn(repaired).length;
+        if (silent || left < missed.length) scene = repaired;
+        if (left) {
+          log.warn(
+            `The narration of "${outline.title}" still leaves out ${Math.min(left, missed.length)} of ${points.length} points`,
+          );
+        }
       } else {
-        log.warn(`Slide "${outline.title}" still has no narration after the retry`);
+        log.warn(`Slide "${outline.title}" got no better narration from the retry`);
       }
     } catch (error) {
       if (ctx.signal?.aborted || (isAbortError(error) && !budget.aborted)) throw error;
