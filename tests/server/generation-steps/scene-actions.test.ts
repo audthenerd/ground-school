@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AICallFn } from '@openmaic/generation';
 
 import { validateAppScene } from '@/lib/document-store/validators';
+import { buildSortieRequirement } from '@/lib/ground-school/sortie-briefing';
 import { generateSceneActions } from '@/lib/server/generation/steps/scene-actions';
 import type { SceneOutline } from '@/lib/types/generation';
 
@@ -111,6 +112,22 @@ describe('scene actions step', () => {
         { log: testLogger() },
       );
       expect(failed.scene.actions).toEqual(silent);
+    });
+
+    it('gives an L1 sortie no scenario items', async () => {
+      const systemFor = async (level: 'L1' | 'L2') => {
+        mocks.callLLM.mockClear();
+        mocks.generateSceneActions.mockImplementationOnce((_o, _c, ai) =>
+          call(() => [{ id: 's1', type: 'speech', text: 'Explained.' }], ai),
+        );
+        await generateSceneActions(
+          { ...body, model, requirement: buildSortieRequirement(level) },
+          { log: testLogger() },
+        );
+        return mocks.callLLM.mock.calls[0]![0].system as string;
+      };
+      expect(await systemFor('L1')).not.toContain('**Q286**');
+      expect(await systemFor('L2')).toContain('**Q286**');
     });
 
     it('does not retry outside sortie classrooms', async () => {

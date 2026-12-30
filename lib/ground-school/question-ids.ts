@@ -66,12 +66,22 @@ export function withoutQuestionIdsInHtml(html: string): string {
   });
 }
 
-/** An outline as the slide and narration writers get it. */
+const POINT_ID = new RegExp(String.raw`^\s*(?:[•●▪–-]\s*)?(${ID})\b`);
+
+/**
+ * An outline as the slide and narration writers get it. A point copied from a
+ * scenario item goes whole: without its id it is still a quiz question with
+ * its answer ("KPI "readiness = sorties per week" — scope gap").
+ */
 export function withoutQuestionIdsInOutline<
   T extends { description?: string; keyPoints?: string[] },
->(outline: T): T {
+>(outline: T, isScenario: (id: string) => boolean = () => false): T {
   const keyPoints = outline.keyPoints
-    ?.map(withoutQuestionId)
+    ?.filter((point) => {
+      const id = POINT_ID.exec(point)?.[1];
+      return !id || !isScenario(id);
+    })
+    .map(withoutQuestionId)
     .filter((point): point is string => !!point);
   return {
     ...outline,

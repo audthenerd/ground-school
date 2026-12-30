@@ -24,6 +24,7 @@ import { DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
 import {
   assessmentLevelFromRequirement,
   isSortieRequirement,
+  teachesFactsOnly,
 } from '@/lib/ground-school/sortie-presence';
 import {
   formatImageDescription,
@@ -500,6 +501,7 @@ async function prepareOutline(
   prompts = {
     system: withGenerationSystemPrompt(prompts.system, {
       questionBankTopics: DEFAULT_SORTIE_TOPICS,
+      factsOnly: teachesFactsOnly(requirements.requirement),
     }),
     user: prompts.user,
   };

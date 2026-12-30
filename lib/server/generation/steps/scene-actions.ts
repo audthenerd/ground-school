@@ -27,7 +27,8 @@ import type { SpeechAction } from '@/lib/types/action';
 import type { PBLContent } from '@/lib/types/stage';
 import { normalizeLegacyPBLContent } from '@/lib/pbl/legacy/read';
 import { withGenerationSystemPrompt } from '@/lib/ground-school/generation-system-prompt';
-import { DEFAULT_SORTIE_TOPICS } from '@/lib/ground-school/question-bank';
+import { DEFAULT_SORTIE_TOPICS, isScenarioItemId } from '@/lib/ground-school/question-bank';
+import { teachesFactsOnly } from '@/lib/ground-school/sortie-presence';
 import { narratedLines } from '@/lib/ground-school/narration-audit';
 import { validateAppScene } from '@/lib/document-store/validators';
 import { withoutQuestionIdsInOutline, withoutQuestionTalk } from '@/lib/ground-school/question-ids';
@@ -56,6 +57,8 @@ export interface SceneActionsInput {
    * for narration before settling for the first answer.
    */
   requireNarration?: boolean;
+  /** What the course was asked to be; an L1 sortie is given no scenario items. */
+  requirement?: string;
   /** The scene-actions stage's model. */
   model: StepLanguageModel;
 }
@@ -106,6 +109,7 @@ export async function generateSceneActions(
   ): Promise<string> => {
     const base = withGenerationSystemPrompt(systemPrompt, {
       questionBankTopics: DEFAULT_SORTIE_TOPICS,
+      factsOnly: teachesFactsOnly(input.requirement),
     });
     const system = override ? `${base}\n\n${override.instruction}` : base;
     const abortSignal = override?.signal ?? ctx.signal;
@@ -184,7 +188,7 @@ export async function generateSceneActions(
     | GeneratedInteractiveContent
     | GeneratedPBLContent;
 
-  const spokenOutline = withoutQuestionIdsInOutline(outline);
+  const spokenOutline = withoutQuestionIdsInOutline(outline, isScenarioItemId);
   const writeActions = async () => {
     const written = await generateActions(spokenOutline, generationContent, aiCall, {
       ctx: generationCtx,

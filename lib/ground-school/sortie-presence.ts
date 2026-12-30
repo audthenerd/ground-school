@@ -33,6 +33,12 @@ export function assessmentLevelFromRequirement(requirement: string): AssessmentL
   return parseAssessmentLevel('L1');
 }
 
+/** Whether a requirement asks for an L1 sortie, which teaches facts and no scenarios. */
+export function teachesFactsOnly(requirement: string | undefined): boolean {
+  const text = requirement ?? '';
+  return isSortieRequirement(text) && assessmentLevelFromRequirement(text) === 'L1';
+}
+
 export function hasInProgressSortieRun(
   runs: ReadonlyArray<{ input: { requirement: string } }>,
 ): boolean {

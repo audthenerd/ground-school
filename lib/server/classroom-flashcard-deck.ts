@@ -8,6 +8,7 @@ import { createLogger } from '@/lib/logger';
 import {
   collectFlashcardSlides,
   isCompletePhrase,
+  judgesClaim,
   slideTextDeck,
   UNIT_NAME,
 } from '@/lib/server/flashcard-slide-sources';
@@ -206,7 +207,7 @@ export async function buildClassroomFlashcardDeck(
       title,
       text: text
         .split('\n')
-        .filter((line) => !/\bQ\d{2,}\b|\(\s*unlocks?\b/iu.test(line))
+        .filter((line) => !/\bQ\d{2,}\b|\(\s*unlocks?\b/iu.test(line) && !judgesClaim(line))
         .join('\n'),
     }))
     .filter(({ text }) => text)
