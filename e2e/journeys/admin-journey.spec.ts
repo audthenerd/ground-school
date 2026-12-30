@@ -43,6 +43,32 @@ test('home links to the console, and the sidebar reaches every admin page (ADM-N
   }
 });
 
+test('Manage characters opens the classroom it was clicked on, at its own level', async ({
+  as,
+  request,
+}) => {
+  // A live L1 classroom is what the page used to fall back to.
+  await seedLiveClassroom(request, 'L1');
+  const l2 = await seedClassroom(request, { level: 'L2' });
+  const candidateId = await addCandidate(l2.stageId, {
+    level: 'L2',
+    label: 'Journey L2 characters',
+  });
+
+  const page = await as('admin');
+  await page.goto(`/admin/characters?candidateId=${candidateId}`);
+  const picker = page.locator('#admin-characters-classroom');
+  await expect(page.getByRole('button', { name: 'L2', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(picker).toHaveValue(candidateId);
+
+  // Picking a level still works after arriving by link.
+  await page.getByRole('button', { name: 'L1', exact: true }).click();
+  await expect(picker).not.toHaveValue(candidateId);
+});
+
 test('approving a candidate makes it what learners open, at its own level only (ADM-CUR-12/14, X-01)', async ({
   as,
   request,
