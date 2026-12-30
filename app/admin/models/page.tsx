@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Cpu, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
+import { AdminSetupChecklist } from '@/components/admin/admin-setup-checklist';
+import { EncryptionKeyNotice } from '@/components/admin/encryption-key-notice';
+import { FoundServicesCard } from '@/components/admin/found-services-card';
 import {
   canTest,
   discoverModels,
@@ -16,6 +19,7 @@ import {
   secondaryButton,
   testSavedProvider,
 } from '@/components/settings/managed-model-fields';
+import { primaryCapability, type SetupCheck } from '@/lib/admin/setup';
 import type { ConfiguredTTSVoice } from '@/lib/audio/types';
 import type { SlotCapability, SlotId } from '@/lib/config/model-slots';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
@@ -76,23 +80,22 @@ function capabilitiesOf(entry: { capabilities: Partial<Record<SlotCapability, un
   return Object.keys(entry.capabilities) as SlotCapability[];
 }
 
-function primaryCapability(entry: { capabilities: Partial<Record<SlotCapability, unknown>> }) {
-  const all = capabilitiesOf(entry);
-  return all.includes('chat') ? 'chat' : all[0];
-}
-
 function ProviderEditor({
   view,
   provider,
   busy,
   save,
-  onDone,
+  onSaved,
+  onCancel,
 }: {
   view: SharedModelConfigView;
   provider?: SharedProviderView;
   busy: boolean;
   save: Save;
-  onDone: () => void;
+  /** Called after a save; `added` says what to test of a new provider. */
+  onSaved: (added?: SetupCheck) => void;
+  /** Absent when there is nothing to go back to: the first service of all. */
+  onCancel?: () => void;
 }) {
   const [presetId, setPresetId] = useState(provider?.preset ?? '');
   const [id, setId] = useState(provider?.id ?? '');
@@ -159,7 +162,11 @@ function ProviderEditor({
     if (ok) {
       setApiKey('');
       setCredentials({});
-      onDone();
+      onSaved(
+        provider || !capability
+          ? undefined
+          : { capability, provider: id, ...(models[0] ? { model: models[0] } : {}) },
+      );
     }
   };
 
@@ -419,11 +426,13 @@ function ProviderEditor({
 
       <div className="flex gap-2">
         <button type="submit" className={primaryButton} disabled={busy || !presetId || !id}>
-          Save provider
+          {busy && <Loader2 className="size-4 animate-spin" />} Save provider
         </button>
-        <button type="button" className={secondaryButton} onClick={onDone}>
-          Cancel
-        </button>
+        {onCancel && (
+          <button type="button" className={secondaryButton} onClick={onCancel}>
+            Cancel
+          </button>
+        )}
       </div>
     </form>
   );
@@ -450,6 +459,7 @@ function ProviderRow({
   const testModel = models.some((entry) => entry.id === model) ? model : (models[0]?.id ?? '');
 
   const test = async () => {
+    if (!capability) return;
     setTesting(true);
     setResult(null);
     try {
@@ -794,6 +804,19 @@ export default function AdminModelsPage() {
     }
   };
 
+  /** Try a newly added service straight away, so a wrong key shows now. */
+  const testAdded = async (added?: SetupCheck) => {
+    if (!added || !canTest(added.capability)) return;
+    setMessage(`Saved. Testing ${added.provider}…`);
+    try {
+      await testSavedProvider(added.capability, added.provider, added.model, { silent: true });
+      setMessage(`Saved, and ${added.provider} works.`);
+    } catch (err) {
+      setMessage(null);
+      setError(`${added.provider} was saved, but the test failed: ${errorText(err)}`);
+    }
+  };
+
   if (!isAdmin) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center text-muted-foreground">
@@ -802,7 +825,8 @@ export default function AdminModelsPage() {
     );
   }
 
-  const editable = Boolean(view?.managed && view.secretReady);
+  const editable = Boolean(view?.managed && view.secret.ready);
+  const firstRun = Boolean(view && !view.managed && view.secret.ready);
   const editingProvider = view?.providers.find((provider) => provider.id === editing);
 
   return (
@@ -837,113 +861,101 @@ export default function AdminModelsPage() {
         </p>
       )}
 
+      <AdminSetupChecklist refreshKey={view?.revision} />
+
       {!view ? (
         !error && <Loader2 className="size-5 animate-spin text-muted-foreground" />
       ) : (
         <div className="grid gap-6">
-          {!view.secretReady && (
-            <section className={`${card} border-destructive`}>
-              <h2 className="font-semibold">Encryption key needed</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Ask the operator to set <code>OPENMAIC_SECRET_KEY</code> to a random value of at
-                least 32 characters and restart the server. Keys cannot be saved until then.
+          <EncryptionKeyNotice secret={view.secret} managed={view.managed} />
+
+          {firstRun && view.providers.length > 0 && (
+            <FoundServicesCard view={view} busy={busy} onUse={() => save({ kind: 'import' })} />
+          )}
+
+          {firstRun && !view.providers.length && (
+            <section className={card} data-testid="first-ai-service">
+              <h2 className="text-base font-semibold">Add your first AI service</h2>
+              <p className="mt-1 mb-4 text-sm text-muted-foreground">
+                Ground School needs a language model to write lessons. Choose a service you have an
+                account with and paste its API key.
               </p>
+              <ProviderEditor view={view} busy={busy} save={save} onSaved={testAdded} />
             </section>
           )}
 
-          {!view.managed && (
-            <section className={card}>
-              <h2 className="font-semibold">Move the current setup into the app</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Models currently come from the server&apos;s configuration files. Importing copies
-                them here, and from then on this page is the only place they are managed.
-              </p>
-              <button
-                type="button"
-                data-testid="import-model-config"
-                className={`${primaryButton} mt-4`}
-                disabled={busy || !view.secretReady}
-                onClick={() => void save({ kind: 'import' })}
-              >
-                {busy && <Loader2 className="size-4 animate-spin" />} Import current configuration
-              </button>
-            </section>
-          )}
-
-          <section className={card}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">Providers</h2>
-              {editable && (
-                <div className="flex flex-wrap gap-2">
-                  {view.speechServiceAvailable && (
-                    <button
-                      type="button"
-                      className={secondaryButton}
-                      disabled={busy}
-                      onClick={() => void save({ kind: 'speech-service' })}
-                    >
-                      Connect speech service
-                    </button>
+          {view.managed && (
+            <>
+              <section className={card}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold">Providers</h2>
+                  {editable && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={primaryButton}
+                        disabled={busy}
+                        onClick={() => setEditing('__new')}
+                      >
+                        <Plus className="size-4" /> Add provider
+                      </button>
+                    </div>
                   )}
-                  <button
-                    type="button"
-                    className={primaryButton}
-                    disabled={busy}
-                    onClick={() => setEditing('__new')}
-                  >
-                    <Plus className="size-4" /> Add provider
-                  </button>
                 </div>
-              )}
-            </div>
-            {editing && editable && (
-              <div className="mt-4">
-                <ProviderEditor
-                  key={editing}
-                  view={view}
-                  provider={editingProvider}
-                  busy={busy}
-                  save={save}
-                  onDone={() => setEditing(null)}
-                />
-              </div>
-            )}
-            {view.providers.length ? (
-              <ul className="mt-2 divide-y divide-border">
-                {view.providers.map((provider) => (
-                  <ProviderRow
-                    key={provider.id}
-                    provider={provider}
-                    editable={editable}
-                    busy={busy}
-                    save={save}
-                    onEdit={() => setEditing(provider.id)}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-sm text-muted-foreground">No providers yet.</p>
-            )}
-          </section>
+                {editing && editable && (
+                  <div className="mt-4">
+                    <ProviderEditor
+                      key={editing}
+                      view={view}
+                      provider={editingProvider}
+                      busy={busy}
+                      save={save}
+                      onSaved={(added) => {
+                        setEditing(null);
+                        void testAdded(added);
+                      }}
+                      onCancel={() => setEditing(null)}
+                    />
+                  </div>
+                )}
+                {view.providers.length ? (
+                  <ul className="mt-2 divide-y divide-border">
+                    {view.providers.map((provider) => (
+                      <ProviderRow
+                        key={provider.id}
+                        provider={provider}
+                        editable={editable}
+                        busy={busy}
+                        save={save}
+                        onEdit={() => setEditing(provider.id)}
+                      />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-sm text-muted-foreground">No providers yet.</p>
+                )}
+              </section>
 
-          <section className={card}>
-            <h2 className="text-base font-semibold">Defaults</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Which model each part of the app uses. Changes apply immediately.
-            </p>
-            <ul className="mt-2 divide-y divide-border">
-              {view.slots.map((slot) => (
-                <SlotRow
-                  key={slot.slot}
-                  view={view}
-                  slot={slot}
-                  editable={editable}
-                  busy={busy}
-                  save={save}
-                />
-              ))}
-            </ul>
-          </section>
+              <section className={card}>
+                <h2 className="text-base font-semibold">Defaults</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Which model each part of the app uses. Changes apply immediately.
+                </p>
+                <ul className="mt-2 divide-y divide-border">
+                  {view.slots.map((slot) => (
+                    <SlotRow
+                      key={slot.slot}
+                      view={view}
+                      slot={slot}
+                      editable={editable}
+                      busy={busy}
+                      save={save}
+                    />
+                  ))}
+                </ul>
+              </section>
+            </>
+          )}
 
           {editable && (
             <PolicyEditor key={JSON.stringify(view.policy)} view={view} busy={busy} save={save} />

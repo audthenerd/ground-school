@@ -8,7 +8,7 @@ import {
   PERSONAL_PROVIDER_PREFIX,
   type PersonalLlmView,
 } from '@/lib/model-settings/managed';
-import { hasStrongInstanceSecret } from '@/lib/server/secret-box';
+import { instanceSecretReadiness } from '@/lib/server/secret-box';
 
 import { isPersonalPreset, personalProviderAllowed } from './managed-mode';
 import { parseModelRef, type ModelConfigFile, type SlotAssignment } from './openmaic-yml';
@@ -66,7 +66,7 @@ export function personalLlmView(
   }
   return {
     enabled,
-    secretReady: hasStrongInstanceSecret(),
+    secretReady: instanceSecretReadiness().ready,
     presets: enabled
       ? policy.presets.flatMap((id) => {
           const preset = getProviderPreset(id);
@@ -157,7 +157,7 @@ export function applyPersonalChange(
           'Personal providers use their official endpoint',
         );
       }
-      if (!hasStrongInstanceSecret()) {
+      if (!instanceSecretReadiness().ready) {
         throw new PersonalConfigError(
           'PROVIDERS_NOT_ALLOWED',
           'The server is not ready to store keys yet',

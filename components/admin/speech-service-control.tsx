@@ -10,12 +10,12 @@ const ENDPOINT = '/api/admin/speech-service';
 
 const COPY: Record<Exclude<SpeechServiceState, 'unconfigured'>, { label: string; help: string }> = {
   stopped: {
-    label: 'Voice is off',
-    help: 'It starts by itself when you generate a classroom. You can also start it now.',
+    label: 'Kokoro voice is off',
+    help: 'It starts by itself when you generate a lesson or its audio. You can also start it now.',
   },
-  starting: { label: 'Voice is starting', help: 'This usually takes less than a minute.' },
-  running: { label: 'Voice is on', help: 'New classrooms will be narrated.' },
-  failed: { label: 'Voice did not start', help: 'Try again, or check the server log.' },
+  starting: { label: 'Kokoro voice is starting', help: 'This usually takes less than a minute.' },
+  running: { label: 'Kokoro voice is on', help: 'New lessons and regenerated audio will use it.' },
+  failed: { label: 'Kokoro voice did not start', help: 'Try again, or check the server log.' },
 };
 
 async function request(method: 'GET' | 'POST' | 'DELETE'): Promise<SpeechServiceStatus | null> {

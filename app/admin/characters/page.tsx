@@ -20,7 +20,13 @@ import {
   useAdminVoiceProviders,
   type CharacterVoiceSelection,
 } from '@/components/admin/character-voice-picker';
+import { AdminSetupChecklist } from '@/components/admin/admin-setup-checklist';
+import { LessonVoice } from '@/components/admin/lesson-voice';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
+import { castVoices } from '@/lib/admin/cast-voices';
+import { defaultVoiceFor, slotTTSModel } from '@/lib/audio/tts-selection';
+import { providerName } from '@/lib/ground-school/narration-audit';
+import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { invalidateWarmStageDocument } from '@/lib/store/stage';
@@ -77,6 +83,7 @@ function AdminCharactersPageInner() {
   const { status: authStatus, session } = useAuthSession();
   const isAdmin = session?.authenticated === true && session.isAdmin === true;
   const voiceProviders = useAdminVoiceProviders();
+  const { tts } = useModelCapabilities();
 
   const initialCandidateId = searchParams.get('candidateId')?.trim() || '';
 
@@ -89,6 +96,7 @@ function AdminCharactersPageInner() {
   const [regenerating, setRegenerating] = useState(false);
   const [regeneratingSpeech, setRegeneratingSpeech] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceRevision, setVoiceRevision] = useState(0);
 
   const loadOverview = useCallback(async () => {
     setError(null);
@@ -192,6 +200,29 @@ function AdminCharactersPageInner() {
     void loadCast(selectedCandidateId);
   }, [selectedCandidateId, loadCast]);
 
+  const voices = useMemo(
+    () =>
+      castVoices(
+        cast?.agents ?? [],
+        voiceProviders,
+        tts
+          ? {
+              providerId: tts.registryId,
+              voiceId: defaultVoiceFor(tts.registryId, slotTTSModel(tts), tts.options, tts.voices),
+            }
+          : null,
+      ),
+    [cast, voiceProviders, tts],
+  );
+  const narrator = voices.get(cast?.agents.find((agent) => agent.role === 'teacher')?.id ?? '');
+  const narratorLabel = (() => {
+    if (!narrator) return null;
+    const name = voiceProviders
+      .find((provider) => provider.providerId === narrator.providerId)
+      ?.voices.find((voice) => voice.id === narrator.voiceId)?.name;
+    return `${name ?? narrator.voiceId} (${providerName(narrator.providerId)})`;
+  })();
+
   const busy = regenerating || regeneratingSpeech;
 
   const regenerate = async () => {
@@ -231,11 +262,11 @@ function AdminCharactersPageInner() {
   };
 
   const regenerateSpeech = async () => {
-    if (!selectedCandidateId || !cast?.stageId) return;
+    if (!selectedCandidateId || !cast?.stageId || !narratorLabel) return;
     const isLive = selectedCandidateId === liveRelease?.candidateId;
     const message = isLive
-      ? t('admin.regenerateLessonAudioLiveConfirm')
-      : t('admin.regenerateLessonAudioConfirm');
+      ? t('admin.regenerateLessonAudioLiveConfirm', { voice: narratorLabel })
+      : t('admin.regenerateLessonAudioConfirm', { voice: narratorLabel });
     if (!window.confirm(message)) return;
 
     setRegeneratingSpeech(true);
@@ -366,6 +397,9 @@ function AdminCharactersPageInner() {
           </div>
         ) : null}
 
+        <AdminSetupChecklist refreshKey={voiceRevision} />
+        <LessonVoice onChange={() => setVoiceRevision((current) => current + 1)} />
+
         <div className="mb-5 flex flex-wrap gap-2">
           {(['L1', 'L2', 'L3'] as const).map((level) => (
             <button
@@ -447,7 +481,7 @@ function AdminCharactersPageInner() {
                 <button
                   type="button"
                   data-testid="admin-regenerate-lesson-audio"
-                  disabled={!selectedCandidateId || !cast?.stageId || busy}
+                  disabled={!selectedCandidateId || !cast?.stageId || !narratorLabel || busy}
                   onClick={() => void regenerateSpeech()}
                   className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -502,7 +536,8 @@ function AdminCharactersPageInner() {
                       </div>
                     </div>
                     <CharacterVoicePicker
-                      value={agent.voiceConfig ?? null}
+                      value={voices.get(agent.id) ?? null}
+                      automatic={voices.get(agent.id)?.automatic}
                       providers={voiceProviders}
                       onSelect={(selection) => saveVoice(agent.id, selection)}
                     />

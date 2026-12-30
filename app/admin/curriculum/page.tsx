@@ -27,7 +27,7 @@ import {
   CandidateIssues,
   useCandidateIssues,
 } from '@/components/admin/candidate-issues';
-import { SpeechServiceControl } from '@/components/admin/speech-service-control';
+import { AdminSetupChecklist } from '@/components/admin/admin-setup-checklist';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   candidateCurrentScene,
@@ -504,7 +504,7 @@ export default function AdminCurriculumPage() {
           </div>
         ) : null}
 
-        <SpeechServiceControl />
+        <AdminSetupChecklist refreshKey={overview} />
 
         <section className="mb-6 overflow-hidden rounded-2xl border border-border bg-card">
           <div className="h-1 bg-primary" />

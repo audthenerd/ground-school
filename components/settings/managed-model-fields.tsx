@@ -174,11 +174,12 @@ export function canTest(capability: SlotCapability): boolean {
   return capability === 'tts' || TEST_ROUTES[capability] !== undefined;
 }
 
-/** Test a saved provider; TTS plays a short sample. */
+/** Test a saved provider; TTS plays a short sample unless `silent`. */
 export async function testSavedProvider(
   capability: SlotCapability,
   provider: string,
   model?: string,
+  { silent = false }: { silent?: boolean } = {},
 ): Promise<string> {
   if (capability === 'tts') {
     const data = await post('/api/generate/tts', {
@@ -189,6 +190,7 @@ export async function testSavedProvider(
       ...(model ? { previewModel: model } : {}),
     });
     if (typeof data.base64 !== 'string') throw new Error('No audio came back');
+    if (silent) return 'Voice sample generated';
     const bytes = Uint8Array.from(atob(data.base64), (char) => char.charCodeAt(0));
     const url = URL.createObjectURL(
       new Blob([bytes], { type: `audio/${String(data.format ?? 'mp3')}` }),

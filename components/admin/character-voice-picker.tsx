@@ -13,6 +13,7 @@ import {
   getSelectableProvidersWithVoices,
   type ProviderWithVoices,
 } from '@/lib/audio/voice-resolver';
+import { providerName } from '@/lib/ground-school/narration-audit';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useModelSettingsView } from '@/lib/model-settings/use-model-settings';
 import { cn } from '@/lib/utils';
@@ -69,11 +70,14 @@ export function useAdminVoiceProviders(): ProviderWithVoices[] {
 export function CharacterVoicePicker({
   value,
   providers,
+  automatic = false,
   disabled,
   onSelect,
 }: {
   value?: CharacterVoiceSelection | null;
   providers: ProviderWithVoices[];
+  /** Nobody picked `value`: it is what this character speaks with until someone does. */
+  automatic?: boolean;
   disabled?: boolean;
   onSelect: (selection: CharacterVoiceSelection) => void | Promise<void>;
 }) {
@@ -94,7 +98,7 @@ export function CharacterVoicePicker({
     }))
     .filter(({ groups }) => groups.length > 0);
 
-  const displayName = (() => {
+  const voiceName = (() => {
     if (!value) return t('agentBar.noVoice');
     for (const provider of providers) {
       if (provider.providerId !== value.providerId) continue;
@@ -105,6 +109,8 @@ export function CharacterVoicePicker({
     }
     return value.voiceId;
   })();
+
+  const displayName = automatic && value ? `${voiceName} (automatic)` : voiceName;
 
   const stopPreview = useCallback(() => {
     previewCancelRef.current?.();
@@ -237,7 +243,7 @@ export function CharacterVoicePicker({
             visibleProviderGroups.map(({ provider, groups }) => (
               <div key={provider.providerId} className="px-1 py-1">
                 <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {provider.providerName}
+                  {providerName(provider.providerId, provider.providerName)}
                 </p>
                 {groups.map((group) =>
                   group.voices.map((voice) => {

@@ -276,12 +276,13 @@ const PROVIDER_NAMES: Record<string, string> = {
   'openai-tts': 'OpenAI',
   'azure-tts': 'Azure',
   'polly-tts': 'Amazon Polly',
+  'lemonade-tts': 'Kokoro',
   'browser-native-tts': 'the browser',
 };
 
 /** A provider id as an admin reads it: `meralion-tts` → `MERaLiON`. */
-export function providerName(providerId: string): string {
-  return PROVIDER_NAMES[providerId] ?? providerId;
+export function providerName(providerId: string, fallback = providerId): string {
+  return PROVIDER_NAMES[providerId] ?? fallback;
 }
 
 function providerCounts(audit: NarrationAudit): string {
