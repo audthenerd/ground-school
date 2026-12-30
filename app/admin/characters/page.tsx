@@ -88,7 +88,7 @@ function AdminCharactersPageInner() {
   const initialCandidateId = searchParams.get('candidateId')?.trim() || '';
 
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [selectedLevel, setSelectedLevel] = useState<AssessmentLevel>('L1');
+  const [chosenLevel, setChosenLevel] = useState<AssessmentLevel | null>(null);
   const [selectedCandidateId, setSelectedCandidateId] = useState(initialCandidateId);
   const [cast, setCast] = useState<CastView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -159,6 +159,14 @@ function AdminCharactersPageInner() {
     }
     void loadOverview();
   }, [authStatus, isAdmin, loadOverview, router]);
+
+  // Until the admin picks a level, follow the classroom the link asked for. A
+  // fixed L1 start would swap an L2/L3 classroom for the L1 one below.
+  const selectedLevel =
+    chosenLevel ??
+    overview?.candidates?.find((candidate) => candidate.id === initialCandidateId)
+      ?.assessmentLevel ??
+    'L1';
 
   const selectedCandidates = useMemo(
     () =>
@@ -405,7 +413,8 @@ function AdminCharactersPageInner() {
             <button
               key={level}
               type="button"
-              onClick={() => setSelectedLevel(level)}
+              aria-pressed={selectedLevel === level}
+              onClick={() => setChosenLevel(level)}
               className={cn(
                 'rounded-full px-3 py-1.5 text-xs font-semibold transition',
                 selectedLevel === level
