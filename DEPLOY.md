@@ -110,7 +110,13 @@ With Google OAuth on, admins manage every AI provider and its key on the
 
 Local services, proxies and Amazon Bedrock stay operator-configured. The
 import keeps them, and **Connect speech service** adds the Kokoro service at
-`SPEECH_SERVICE_URL`.
+`SPEECH_SERVICE_URL` with its two voices, and uses it for narration if no voice
+service is chosen yet. Keep `SPEECH_SERVICE_URL` and
+`SPEECH_SERVICE_START_SCRIPT` in the server's environment after the import: the
+**Start voice** and **Stop voice** buttons still read them.
+
+Amazon Polly's key is an IAM access key pair; enter its two parts in the
+**accessKeyId** and **accessKeySecret** boxes.
 
 Personal LLMs are off by default. An admin can turn them on and approve the
 providers users may add a key for. Users then choose a personal model under
