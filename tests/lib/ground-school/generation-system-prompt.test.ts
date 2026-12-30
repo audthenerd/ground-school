@@ -82,6 +82,12 @@ describe('question bank', () => {
     expect(md).toContain('twenty bank items');
   });
 
+  it('teaches no comments on the answer options', () => {
+    const facts = formatQuestionBankObjectives(['RSAF Commands'], { factsOnly: true });
+    expect(facts).toContain('that keep aircraft available for those operations.');
+    expect(facts).not.toMatch(/\boption [A-Z]\b/i);
+  });
+
   it('leaves the scenario items out of an L1 syllabus', () => {
     const all = formatQuestionBankObjectives(['RSAF Commands']);
     const facts = formatQuestionBankObjectives(['RSAF Commands'], { factsOnly: true });

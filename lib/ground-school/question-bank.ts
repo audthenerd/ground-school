@@ -107,6 +107,15 @@ export function isFactItem(item: QuestionBankItem): boolean {
   return item.bloomsLevel === 'remember' || item.bloomsLevel === 'understand';
 }
 
+/**
+ * An explanation as lesson material: without the sentences about the answer
+ * options ("Option C inverts the two."), which mean nothing off the quiz.
+ */
+export function teachableExplanation(item: QuestionBankItem): string {
+  const sentences = item.explanation.split(/(?<=[.!?])\s+(?=[A-Z(])/);
+  return sentences.filter((sentence) => !/\boption [A-Z]\b/i.test(sentence)).join(' ');
+}
+
 /** Whether the id names a scenario item: its text is a quiz question, not lesson material. */
 export function isScenarioItemId(id: string): boolean {
   const item = loadQuestionBank().find((one) => one.id === id);
@@ -161,7 +170,8 @@ export function formatQuestionBankObjectives(
       lines.push(`### ${subtopic}`);
       for (const item of bySub.get(subtopic)!) {
         lines.push(`- **${item.id}** — ${item.question}`);
-        lines.push(`  - Teach: ${item.explanation}`);
+        const teach = teachableExplanation(item);
+        if (teach) lines.push(`  - Teach: ${teach}`);
         lines.push(`  - Target answer: ${item.correctAnswer}`);
         lines.push(`  - Source: ${item.source}`);
       }
