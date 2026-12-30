@@ -49,6 +49,11 @@ export function withoutQuizItems(content: GeneratedSlideContent): GeneratedSlide
   return changed ? { ...content, elements } : content;
 }
 
+/** The points of a generated slide, as the classroom lists them. */
+export function lectureSlidePoints(title: string, content: GeneratedSlideContent): string[] {
+  return briefingOf(title, content)?.items ?? [];
+}
+
 /** What keeps a generated slide from being a lecture slide, or null. */
 export function lectureSlideProblem(title: string, content: GeneratedSlideContent): string | null {
   const briefing = briefingOf(title, content);

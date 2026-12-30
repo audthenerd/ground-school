@@ -107,9 +107,12 @@ describe('sortie activity variety', () => {
     const ix = activityOf(course('x'));
     expect(applySortieActivity(ix, card).title).toBe(card.title);
     expect(applySortieActivity(ix, hierarchy).title).toBe('RSAF Commands Structure Map');
-    expect(applySortieActivity({ ...ix, title: 'Who does what?' }, card).title).toBe(
-      'Who does what?',
-    );
+    // The page never traces an event: the app builds the assigned format.
+    const system = SORTIE_ACTIVITY_VARIANTS.L3.find((v) => v.id === 'system-diagram')!;
+    expect(
+      applySortieActivity({ ...ix, title: 'Apply: Trace an Unknown-Air-Track Event' }, system)
+        .title,
+    ).toBe(system.title);
   });
 
   it('assigns a format to the padded activity when the model planned none', () => {

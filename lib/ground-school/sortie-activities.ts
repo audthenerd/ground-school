@@ -15,7 +15,7 @@ export interface SortieActivityVariant {
   readonly widgetType: 'diagram' | 'game';
   readonly diagramType?: NonNullable<WidgetOutline['diagramType']>;
   readonly gameType?: NonNullable<WidgetOutline['gameType']>;
-  /** Used when the model's title names a different format. */
+  /** Used unless the model's title fits this format. */
   readonly title: string;
   /** Title words that already fit this format. */
   readonly titleFits: RegExp;
@@ -63,7 +63,7 @@ const SYSTEM = variant({
   widgetType: 'diagram',
   diagramType: 'system',
   title: 'How the Commands Work Together',
-  titleFits: /\b(system|together|relationships?|connections?|flow|diagram|map)\b/i,
+  titleFits: /\b(system|together|relationships?|connections?|diagram|map)\b/i,
   format:
     'a system diagram showing how the commands relate to and support each other; selecting a link explains that relationship.',
 });
@@ -126,10 +126,6 @@ export const SORTIE_ACTIVITY_VARIANTS: Readonly<
   L3: [STRATEGY_EVALUATE, SYSTEM, SORTING],
 };
 
-/** Words that name some activity format; a title with one that doesn't fit is replaced. */
-const FORMAT_WORDS =
-  /\b(diagram|map|mind ?map|hierarchy|tree|chart|flow|game|puzzle|match(ing)?|cards?|sort(ing)?|scenario|simulation|quiz)\b/i;
-
 /** FNV-1a over a string: small, stable across runtimes. */
 function hash(text: string): number {
   let h = 0x811c9dc5;
@@ -174,7 +170,9 @@ export function applySortieActivity(
     ? description.slice(0, description.indexOf(ACTIVITY_FORMAT_MARKER)).trim()
     : description;
   const title = outline.title?.trim() ?? '';
-  const titleFits = title && (!FORMAT_WORDS.test(title) || activity.titleFits.test(title));
+  // The app builds the page, so a title for the activity the model had in mind
+  // ("Trace an Unknown Air Track") would promise something else.
+  const titleFits = title && activity.titleFits.test(title);
 
   return {
     ...outline,

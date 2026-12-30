@@ -152,7 +152,11 @@ function singlePresets(): ProviderPreset[] {
       chat: {
         registryId: 'openai',
         baseUrl: 'https://integrate.api.nvidia.com/v1',
-        models: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-bolt-e4b'],
+        models: [
+          'nvidia/nemotron-3.5-lightning-30b-a3b',
+          'qwen/qwen4-35b-a3b',
+          'nvidia/nemotron-3.5-bolt-e4b',
+        ],
       },
     },
     trustsModelCatalogue: false,

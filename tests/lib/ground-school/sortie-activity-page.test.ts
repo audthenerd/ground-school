@@ -7,6 +7,7 @@ import {
   commandsFromBank,
   decisionRoundsFromBank,
   sortCardsFromBank,
+  sortieActivityOutline,
 } from '@/lib/ground-school/sortie-activity-page';
 import type { SceneOutline } from '@/lib/types/generation';
 
@@ -43,6 +44,21 @@ afterEach(() => {
 });
 
 describe('sortie activity page', () => {
+  it.each(['puzzle', 'strategy', 'diagram'] as const)(
+    'gives the narrator of a %s what the page shows, not the planned activity',
+    (format) => {
+      const planned = {
+        ...outline(format),
+        description: 'Trace an unknown air track.',
+        keyPoints: ['ASCG detects the track'],
+      };
+      const spoken = sortieActivityOutline(planned, buildSortieActivityPage(planned)!);
+      expect(spoken.title).toBe(planned.title);
+      expect(JSON.stringify(spoken)).not.toContain('track');
+      expect(spoken.keyPoints).toHaveLength(2);
+    },
+  );
+
   it('can be won by sorting every card, and sends a wrong one back', () => {
     const { data, observed } = open('puzzle');
     expect(data.cards.length).toBeGreaterThanOrEqual(6);

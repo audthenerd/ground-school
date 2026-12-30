@@ -239,6 +239,33 @@ export function buildSortieActivityPage(outline: SceneOutline): GeneratedInterac
   };
 }
 
+/**
+ * The outline the narrator of a built page gets: what the page shows. The
+ * planned one describes the activity the model had in mind.
+ */
+export function sortieActivityOutline(
+  outline: SceneOutline,
+  activity: GeneratedInteractiveContent,
+): SceneOutline {
+  const config = activity.widgetConfig as DiagramConfig | GameConfig;
+  const keyPoints =
+    config.type === 'diagram'
+      ? [
+          'The page is a map of the RSAF and its six commands. Selecting a command shows its role and groups.',
+          '"Check yourself" then asks the learner to sort roles into the right command.',
+        ]
+      : config.gameType === 'strategy'
+        ? [
+            'Each round describes a situation. The learner picks who should handle it.',
+            'The page shows the right answer and the reasoning after every choice.',
+          ]
+        : [
+            'Each card states a role. The learner selects a card, then the command it belongs to.',
+            'A card on the wrong command comes back, so the learner can try again.',
+          ];
+  return { ...outline, description: config.description ?? outline.title, keyPoints };
+}
+
 const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** JSON that cannot close the script element it sits in. */

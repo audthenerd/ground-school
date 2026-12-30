@@ -42,6 +42,34 @@ describe('lesson text without question-bank items', () => {
     ).toBe('<p>• One</p><p>• Two</p>');
   });
 
+  it('drops points that are only ids, a source or talk about the bank', () => {
+    expect(withoutQuestionId('• Q091 Q092 Q093 Q094')).toBeUndefined();
+    expect(withoutQuestionId('• Q073 Q074 source: rsaf.gov.sg/rsaf-forces')).toBeUndefined();
+    expect(withoutQuestionId('• Source: RSAF Commands question-bank sortie')).toBeUndefined();
+    expect(withoutQuestionId('Every slide unlocks specific question IDs')).toBeUndefined();
+    expect(withoutQuestionId('ADG defends the homeland Q072, Q073')).toBe(
+      'ADG defends the homeland',
+    );
+    expect(withoutQuestionId('Data sources feed the air picture')).toBe(
+      'Data sources feed the air picture',
+    );
+  });
+
+  it('cleans points that share one paragraph', () => {
+    expect(withoutQuestionIdsInHtml('<p style="a">• One\n• Two\n• Q091 Q092</p>')).toBe(
+      '<p style="a">• One\n• Two</p>',
+    );
+    expect(withoutQuestionIdsInHtml('<p>• One<br>• <b>Two</b></p>')).toBe(
+      '<p>• One<br>• <b>Two</b></p>',
+    );
+  });
+
+  it('cuts talk about the bank out of narration', () => {
+    expect(
+      withoutQuestionTalk('Let us begin. This unlocks question IDs from the question bank. Ready?'),
+    ).toBe('Let us begin. Ready?');
+  });
+
   it('keeps an outline of quiz items only', () => {
     const outline = { description: 'Unlocks: Q001, Q002.', keyPoints: ['Q001: X — True'] };
     expect(withoutQuestionIdsInOutline(outline)).toEqual(outline);
