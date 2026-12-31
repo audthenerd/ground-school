@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import { postProcessInteractiveHtml, interactiveLibraryUrl } from '@openmaic/generation/browser';
 import { patchHtmlForIframe } from '@/lib/utils/iframe';
-import { inlineSceneContent } from '@/lib/export/use-export-classroom';
+import { inlineSceneContent } from '@/lib/export/build-classroom-zip';
 import { prepareInteractiveHtmlScenes } from '@/lib/video-export-app/prepare-interactive-html';
 import type { Scene } from '@/lib/types/stage';
 import type { FetchAsset } from '@/lib/export/inline-assets';

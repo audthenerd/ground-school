@@ -161,7 +161,10 @@ describe('useExportPPTX placeholders', () => {
     const hook = useExportPPTX({ classroomOrigin: ORIGIN });
     hook.exportPPTX({ includePlaceholders: false });
 
-    expect(mocks.toast.warning).toHaveBeenCalledWith(translate('export.noSlides'));
+    await vi.waitFor(
+      () => expect(mocks.toast.warning).toHaveBeenCalledWith(translate('export.noSlides')),
+      { timeout: 4_000 },
+    );
     expect(mocks.saveAs).not.toHaveBeenCalled();
   });
 

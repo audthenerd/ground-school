@@ -1607,6 +1607,7 @@
     "keyboardShortcuts": "Raccourcis",
     "generalSettings": "Général",
     "systemSettings": "Système",
+    "openFailed": "Impossible d’ouvrir les paramètres. Vérifiez votre connexion et réessayez.",
     "importFromClipboard": "Importer depuis le presse-papiers",
     "baseUrlRegion": {
       "china": "Chine",

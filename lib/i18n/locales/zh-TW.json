@@ -1592,6 +1592,7 @@
     "keyboardShortcuts": "鍵盤快速鍵",
     "generalSettings": "一般設定",
     "systemSettings": "系統設定",
+    "openFailed": "無法開啟設定。請檢查網路連線後再試一次。",
     "importFromClipboard": "從剪貼簿匯入",
     "baseUrlRegion": {
       "china": "中國",

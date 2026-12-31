@@ -27,7 +27,7 @@ vi.mock('@/lib/export/classroom-zip-utils', async (importOriginal) => {
   };
 });
 
-import { buildClassroomExportZip } from '@/lib/export/use-export-classroom';
+import { buildClassroomExportZip } from '@/lib/export/build-classroom-zip';
 import type { ClassroomManifest } from '@/lib/export/classroom-zip-types';
 import type { Scene, Stage } from '@/lib/types/stage';
 

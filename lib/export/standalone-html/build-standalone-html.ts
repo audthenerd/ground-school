@@ -19,7 +19,7 @@ import {
   buildClassroomExportSnapshot,
   classroomExportBaseName,
   type ClassroomExportSnapshot,
-} from '../use-export-classroom';
+} from '../build-classroom-zip';
 import type { InlineReport } from '../inline-assets';
 import type { ClassroomManifest } from '../classroom-zip-types';
 import {

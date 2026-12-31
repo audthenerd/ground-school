@@ -1,8 +1,14 @@
 'use client';
 
-import Canvas from './Canvas';
+import { lazyComponent } from '@/lib/utils/lazy-component';
 import type { StageMode } from '@/lib/types/stage';
 import { PlaybackScreenCanvas } from './ScreenCanvas';
+
+// The editable canvas brings the rich-text editor, which playback never shows.
+const Canvas = lazyComponent(
+  () => import('./Canvas').then((module) => module.default),
+  () => <div className="h-full w-full" aria-busy="true" />,
+);
 
 /**
  * Slide Editor - wraps Canvas with SceneProvider

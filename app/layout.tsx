@@ -15,6 +15,7 @@ import { AccessCodeGuard } from '@/components/access-code-guard';
 import { ProSwapWatcher } from '@/components/workbench/ProSwapWatcher';
 import { ThemeInitScript } from '@/components/theme-init-script';
 import { loadLocaleResource } from '@/lib/i18n/load-resource';
+import { ACCESS_COOKIE, accessStatus } from '@/lib/server/access-status';
 import { LOCALE_COOKIE, resolveRequestLocale } from '@/lib/i18n/resolve-locale';
 
 // The UI font is loaded from @fontsource's stylesheet rather than next/font,
@@ -64,7 +65,9 @@ export default async function RootLayout({
             <ModelSettingsInit />
             <AgentRegistryInit />
             <ProSwapWatcher />
-            <AccessCodeGuard>{children}</AccessCodeGuard>
+            <AccessCodeGuard initialStatus={accessStatus(cookieStore.get(ACCESS_COOKIE)?.value)}>
+              {children}
+            </AccessCodeGuard>
             <Toaster position="top-center" />
             {/* After the Toaster: this one raises a toast on mount when
                 persistence is already broken, and a toast raised before its

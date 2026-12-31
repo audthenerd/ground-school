@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import JSZip from 'jszip';
-import { buildResourcePackZip } from '@/lib/export/use-export-pptx';
+import { buildResourcePackZip } from '@/lib/export/build-pptx';
 import type { Scene } from '@/lib/types/stage';
 
 // Scenes with no external assets, so inlineHtmlAssets does no network fetches.

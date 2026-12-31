@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, createElement, useEffect } from 'react';
+import { act, createElement, useEffect, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const modal = vi.hoisted(() => ({ onSuccess: null as null | (() => void) }));
@@ -19,6 +20,9 @@ vi.mock('@/lib/legacy-browser-import', () => ({
 }));
 
 import { AccessCodeGuard } from '@/components/access-code-guard';
+import type { AccessStatus } from '@/lib/server/access-status';
+
+type GuardProps = ComponentProps<typeof AccessCodeGuard>;
 
 let host: HTMLDivElement;
 beforeEach(() => {
@@ -29,18 +33,10 @@ beforeEach(() => {
 });
 afterEach(() => {
   host.remove();
-  vi.unstubAllGlobals();
 });
 
-function stubStatus(body: { enabled: boolean; authenticated: boolean }) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response(JSON.stringify(body))),
-  );
-}
-
 /** Counts mounts: each mount is one round of the page's on-mount requests. */
-function renderGuardedPage() {
+function renderGuardedPage(initialStatus: AccessStatus) {
   const mounts = { count: 0 };
   function Page() {
     useEffect(() => {
@@ -52,13 +48,15 @@ function renderGuardedPage() {
   return {
     root,
     mounts,
-    render: () => root.render(createElement(AccessCodeGuard, null, createElement(Page))),
+    render: () =>
+      root.render(
+        createElement(AccessCodeGuard, { initialStatus } as GuardProps, createElement(Page)),
+      ),
   };
 }
 
 it('holds the page until the access code is accepted, then mounts it once', async () => {
-  stubStatus({ enabled: true, authenticated: false });
-  const { root, mounts, render } = renderGuardedPage();
+  const { root, mounts, render } = renderGuardedPage({ enabled: true, authenticated: false });
   await act(async () => render());
   expect(mounts.count).toBe(0);
   expect(modal.onSuccess).not.toBeNull();
@@ -71,8 +69,7 @@ it('holds the page until the access code is accepted, then mounts it once', asyn
 });
 
 it('mounts the page once when the access cookie is already valid', async () => {
-  stubStatus({ enabled: true, authenticated: true });
-  const { root, mounts, render } = renderGuardedPage();
+  const { root, mounts, render } = renderGuardedPage({ enabled: true, authenticated: true });
   await act(async () => render());
   expect(mounts.count).toBe(1);
   expect(modal.onSuccess).toBeNull();
@@ -81,11 +78,24 @@ it('mounts the page once when the access cookie is already valid', async () => {
 });
 
 it('mounts the page once when no access code is required', async () => {
-  stubStatus({ enabled: false, authenticated: false });
-  const { root, mounts, render } = renderGuardedPage();
+  const { root, mounts, render } = renderGuardedPage({ enabled: false, authenticated: false });
   await act(async () => render());
   expect(mounts.count).toBe(1);
   expect(modal.onSuccess).toBeNull();
   expect(legacyImport.resume).not.toHaveBeenCalled();
   await act(async () => root.unmount());
+});
+
+it('server-renders the page unless the access code is still needed', () => {
+  const html = (initialStatus: AccessStatus) =>
+    renderToString(
+      createElement(
+        AccessCodeGuard,
+        { initialStatus } as GuardProps,
+        createElement('p', null, 'the page'),
+      ),
+    );
+  expect(html({ enabled: false, authenticated: false })).toContain('the page');
+  expect(html({ enabled: true, authenticated: true })).toContain('the page');
+  expect(html({ enabled: true, authenticated: false })).not.toContain('the page');
 });

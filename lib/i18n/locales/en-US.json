@@ -1607,6 +1607,7 @@
     "keyboardShortcuts": "Shortcuts",
     "generalSettings": "General",
     "systemSettings": "System",
+    "openFailed": "Could not open settings. Check your connection and try again.",
     "importFromClipboard": "Import from Clipboard",
     "baseUrlRegion": {
       "china": "China",

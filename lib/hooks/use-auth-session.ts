@@ -23,6 +23,28 @@ type SessionState =
   | { status: 'ready'; session: AuthSession }
   | { status: 'error'; session: null };
 
+async function fetchSession(): Promise<AuthSession | null> {
+  try {
+    const res = await fetch('/api/auth/session', { credentials: 'same-origin' });
+    return res.ok ? ((await res.json()) as AuthSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The read shared by every component mounting at the same time: a page and
+ * its profile link ask once between them. Dropped once answered, so a later
+ * mount asks again, and `refresh` never joins it.
+ */
+let mountRead: Promise<AuthSession | null> | null = null;
+function readSessionOnMount(): Promise<AuthSession | null> {
+  mountRead ??= fetchSession().finally(() => {
+    mountRead = null;
+  });
+  return mountRead;
+}
+
 /**
  * Client Google auth session for the landing greeting.
  * Sign-in navigates to `/api/auth/google/start`; sign-out POSTs logout.
@@ -30,25 +52,16 @@ type SessionState =
 export function useAuthSession() {
   const [state, setState] = useState<SessionState>({ status: 'loading', session: null });
 
-  const refresh = useCallback(async () => {
-    try {
-      const res = await fetch('/api/auth/session', { credentials: 'same-origin' });
-      if (!res.ok) {
-        setState({ status: 'error', session: null });
-        return null;
-      }
-      const body = (await res.json()) as AuthSession;
-      setState({ status: 'ready', session: body });
-      return body;
-    } catch {
-      setState({ status: 'error', session: null });
-      return null;
-    }
+  const show = useCallback((session: AuthSession | null) => {
+    setState(session ? { status: 'ready', session } : { status: 'error', session: null });
+    return session;
   }, []);
 
+  const refresh = useCallback(async () => show(await fetchSession()), [show]);
+
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void readSessionOnMount().then(show);
+  }, [show]);
 
   /** `next` is the page to come back to; the server checks it stays on this site. */
   const signIn = useCallback((next?: string | null) => {

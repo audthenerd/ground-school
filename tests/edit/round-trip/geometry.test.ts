@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { buildPptxBlob } from '@/lib/export/use-export-pptx';
+import { buildPptxBlob } from '@/lib/export/build-pptx';
 import { applySlideEditOperation } from '@/lib/edit/slide-ops';
 import type { Scene, SlideContent } from '@/lib/types/stage';
 import {

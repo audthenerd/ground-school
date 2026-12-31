@@ -12,7 +12,7 @@ vi.mock('@/lib/media/asset-pool', () => ({
   getAssetPool: () => ({ resolve: vi.fn().mockResolvedValue(null), release: vi.fn() }),
 }));
 
-import { buildPptxBlob } from '@/lib/export/use-export-pptx';
+import { buildPptxBlob } from '@/lib/export/build-pptx';
 
 function tableSlide(table: Record<string, unknown>): Slide {
   return {

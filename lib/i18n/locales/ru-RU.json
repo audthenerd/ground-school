@@ -1607,6 +1607,7 @@
     "keyboardShortcuts": "Горячие клавиши",
     "generalSettings": "Общие",
     "systemSettings": "Система",
+    "openFailed": "Не удалось открыть настройки. Проверьте подключение и повторите попытку.",
     "importFromClipboard": "Импорт из буфера",
     "baseUrlRegion": {
       "china": "Китай",

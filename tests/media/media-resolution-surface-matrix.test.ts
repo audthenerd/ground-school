@@ -15,7 +15,7 @@ import { resolveSlideMediaState } from '@/components/slide-renderer/use-resolved
 import { useResolvedVideoMedia } from '@/components/slide-renderer/components/element/VideoElement/useResolvedVideoMedia';
 import { MediaStageProvider } from '@/lib/contexts/media-stage-context';
 import { SceneProvider } from '@/lib/contexts/scene-context';
-import { resolvePptxMediaBinding } from '@/lib/export/use-export-pptx';
+import { resolvePptxMediaBinding } from '@/lib/export/build-pptx';
 import {
   MISSING_ASSET_LEASE,
   isConcreteMediaAddress,

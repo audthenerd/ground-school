@@ -92,7 +92,10 @@ import { FolderCard } from '@/components/discovery/folder-card';
 import { NewFolderDialog } from '@/components/discovery/folder-dialogs';
 import { MoveToFolderMenu } from '@/components/discovery/move-to-folder-menu';
 import { LibrarySkeleton } from '@/components/discovery/library-skeleton';
-import { SlideThumbnail } from '@/components/slide-renderer/SlideThumbnail';
+import {
+  preloadSlideThumbnail,
+  SlideThumbnail,
+} from '@/components/slide-renderer/lazy-slide-thumbnail';
 import type { Slide } from '@openmaic/dsl';
 import { useMediaGenerationStore } from '@/lib/store/media-generation';
 import { toast } from 'sonner';
@@ -310,6 +313,8 @@ function HomePage() {
   } = useImportPptx();
 
   useEffect(() => {
+    preloadSlideThumbnail();
+
     // Clear stale media store to prevent cross-course thumbnail contamination.
     // The store may hold tasks from a previously visited classroom whose elementIds
     // (gen_img_1, etc.) collide with other courses' placeholders.

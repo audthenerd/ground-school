@@ -1,50 +1,31 @@
 'use client';
 
-import { useEffect, useState, ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { AccessCodeModal } from '@/components/access-code-modal';
 import { HomeHold } from '@/components/home/home-frame';
 import { importLegacyModelSettings } from '@/components/model-settings-init';
 import { modelSettingsClient } from '@/lib/model-settings/client';
+import type { AccessStatus } from '@/lib/server/access-status';
 import { reloadAgentRegistry } from '@/lib/orchestration/registry/store';
 
-export function AccessCodeGuard({ children }: { children: ReactNode }) {
+/**
+ * Asks for the access code before the page mounts. The server already knows
+ * the answer from the request's cookie, so the page itself is server-rendered
+ * instead of staying blank until a status request comes back.
+ */
+export function AccessCodeGuard({
+  initialStatus,
+  children,
+}: {
+  initialStatus: AccessStatus;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
-  const [status, setStatus] = useState<{
-    enabled: boolean;
-    authenticated: boolean;
-    loading: boolean;
-  }>({ enabled: false, authenticated: false, loading: true });
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/access-code/status')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!cancelled) {
-          setStatus({
-            enabled: data.enabled,
-            authenticated: data.authenticated,
-            loading: false,
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          // Default to requiring auth on error — safer than silently disabling
-          setStatus({ enabled: true, authenticated: false, loading: false });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const needsAuth = !status.loading && status.enabled && !status.authenticated;
   // Hold page mount until the access cookie exists. Classroom and library
   // loads run on mount and the gate answers those APIs with 401. The home page
   // has a stand-in that sends nothing, so its first paint is not blank.
-  const canRenderChildren = !status.loading && (!status.enabled || status.authenticated);
+  const [needsAuth, setNeedsAuth] = useState(initialStatus.enabled && !initialStatus.authenticated);
 
   return (
     <>
@@ -52,7 +33,7 @@ export function AccessCodeGuard({ children }: { children: ReactNode }) {
         <AccessCodeModal
           open={true}
           onSuccess={() => {
-            setStatus((s) => ({ ...s, authenticated: true }));
+            setNeedsAuth(false);
             // Model settings are read on mount, which on an ACCESS_CODE-gated
             // deployment is before any access cookie exists: the middleware
             // answers 401 and nothing is known about the workspace's models
@@ -74,7 +55,7 @@ export function AccessCodeGuard({ children }: { children: ReactNode }) {
           }}
         />
       )}
-      {canRenderChildren ? children : pathname === '/' ? <HomeHold /> : null}
+      {!needsAuth ? children : pathname === '/' ? <HomeHold /> : null}
     </>
   );
 }

@@ -1607,6 +1607,7 @@
     "keyboardShortcuts": "Atajos",
     "generalSettings": "General",
     "systemSettings": "Sistema",
+    "openFailed": "No se pudo abrir la configuración. Revisa tu conexión e inténtalo de nuevo.",
     "importFromClipboard": "Importar del portapapeles",
     "baseUrlRegion": {
       "china": "China",

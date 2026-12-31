@@ -57,7 +57,8 @@ function readHidden(): boolean {
 
 /**
  * First-time setup steps for admins. Gone once every step is done, or when
- * this admin hides it. Loads again whenever `refreshKey` changes.
+ * this admin hides it. Loads again whenever `refreshKey` changes;
+ * null means the page is still loading, so there is nothing to ask yet.
  */
 export function AdminSetupChecklist({ refreshKey }: { refreshKey?: unknown }) {
   const pathname = usePathname();
@@ -65,6 +66,7 @@ export function AdminSetupChecklist({ refreshKey }: { refreshKey?: unknown }) {
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
+    if (refreshKey === null) return;
     let current = true;
     void fetch('/api/admin/setup-status', { cache: 'no-store' })
       .then((response) => (response.ok ? (response.json() as Promise<AdminSetupStatus>) : null))

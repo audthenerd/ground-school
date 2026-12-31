@@ -1607,6 +1607,7 @@
     "keyboardShortcuts": "Phím tắt",
     "generalSettings": "Chung",
     "systemSettings": "Hệ thống",
+    "openFailed": "Không thể mở cài đặt. Hãy kiểm tra kết nối và thử lại.",
     "importFromClipboard": "Nhập từ bộ nhớ tạm",
     "baseUrlRegion": {
       "china": "Trung Quốc",

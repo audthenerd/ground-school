@@ -1607,6 +1607,7 @@
     "keyboardShortcuts": "Atalhos",
     "generalSettings": "Geral",
     "systemSettings": "Sistema",
+    "openFailed": "Não foi possível abrir as configurações. Verifique sua conexão e tente novamente.",
     "importFromClipboard": "Importar da Área de Transferência",
     "baseUrlRegion": {
       "china": "China",
