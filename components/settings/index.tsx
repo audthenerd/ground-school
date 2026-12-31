@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { useModelSettingsView } from '@/lib/model-settings/use-model-settings';
 
 type Dialog = typeof import('./settings-dialog').SettingsDialog;
 type SettingsDialogProps = ComponentProps<Dialog>;
@@ -19,6 +20,9 @@ let loaded: Dialog | null = null;
 export function SettingsDialog(props: SettingsDialogProps) {
   const { open, onOpenChange } = props;
   const { t } = useI18n();
+  // Read with the page, not with the dialog: code that only looks at the cached
+  // settings (home thumbnails, playback voices) relies on this host loading them.
+  useModelSettingsView();
   const [Dialog, setDialog] = useState<Dialog | null>(() => loaded);
 
   useEffect(() => {
