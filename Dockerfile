@@ -28,8 +28,8 @@ FROM base AS deps
 
 ARG NPM_REGISTRY
 
-# Native build tools for sharp, @napi-rs/canvas
-RUN apk add --no-cache python3 build-base g++ cairo-dev pango-dev jpeg-dev giflib-dev librsvg-dev
+# No native build tools: install scripts are off below, and sharp and
+# @napi-rs/canvas ship prebuilt musl binaries.
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/ ./packages/

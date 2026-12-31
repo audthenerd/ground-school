@@ -8,27 +8,28 @@
  * error. By serving it as a static asset and importing it via a runtime URL,
  * we bypass the bundler entirely while keeping types via the workspace package.
  */
-import { cp, mkdir, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
-const srcDir = path.join(root, 'packages/@openmaic/importer/dist');
+// Only the ES module is loaded by URL; types and other formats stay in the package.
+const source = path.join(root, 'packages/@openmaic/importer/dist/index.js');
 const destDir = path.join(root, 'public/vendor/maic-importer');
 
 try {
-  await stat(srcDir);
+  await stat(source);
 } catch {
-  console.error(`[sync-maic-importer] missing dist: ${srcDir}`);
-  console.error('Run `cd packages/@openmaic/importer && pnpm run build` first.');
+  console.error(`[sync-maic-importer] missing build: ${source}`);
+  console.error('Run `node scripts/build-importer-app.mjs` first.');
   process.exit(1);
 }
 
 await rm(destDir, { recursive: true, force: true });
 await mkdir(destDir, { recursive: true });
-await cp(srcDir, destDir, { recursive: true });
+await copyFile(source, path.join(destDir, 'index.js'));
 
 console.log(
-  `[sync-maic-importer] copied ${path.relative(root, srcDir)} → ${path.relative(root, destDir)}`,
+  `[sync-maic-importer] copied ${path.relative(root, source)} → ${path.relative(root, destDir)}`,
 );
