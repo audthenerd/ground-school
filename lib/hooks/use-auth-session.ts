@@ -56,14 +56,16 @@ export function useAuthSession() {
     window.location.assign(`/api/auth/google/start${query}`);
   }, []);
 
+  /** Resolves to whether the server ended the session; rejects when it can't be reached. */
   const signOut = useCallback(async () => {
     try {
-      await fetch('/api/auth/logout', {
+      const res = await fetch('/api/auth/logout', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: '{}',
       });
+      return res.ok;
     } finally {
       await refresh();
     }

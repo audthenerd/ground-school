@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "Folders are not available in this build"
   },
   "profile": {
+    "open": "Your profile",
+    "backHome": "Back to home",
+    "accountTitle": "Account",
+    "personalTitle": "How you appear in class",
+    "roleAdmin": "Admin",
+    "roleStudent": "Student",
+    "signOutFailed": "Could not sign you out. Check your connection and try again.",
+    "loadFailed": "Could not load your account.",
+    "retry": "Try again",
     "title": "Profile",
     "defaultNickname": "Learner",
     "chooseAvatar": "Choose Avatar",

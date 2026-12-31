@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 
+import { ProfileLink } from '@/components/profile-link';
 import { useBrand } from '@/lib/brand/brand-context';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { cn } from '@/lib/utils';
@@ -208,6 +209,8 @@ export function AdminSidebar({ collapsed, onCollapseChange }: AdminSidebarProps)
               })}
             </div>
           </nav>
+
+          <ProfileLink testId="admin-profile-link" className="m-3 mt-auto shrink-0" />
         </div>
       )}
     </aside>

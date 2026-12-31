@@ -3,7 +3,7 @@
  * in tests/manual/admin-vs-learner-test-cases.md).
  */
 import { JOURNEYS_ORIGIN } from './env';
-import { cookieHeader, USERS } from './fixtures/session';
+import { cookieHeader, signIn, USERS } from './fixtures/session';
 import { expect, test } from './fixtures/test';
 
 const session = (cookie?: string) =>
@@ -88,5 +88,75 @@ test.describe('the session', () => {
     expect(response.ok()).toBe(true);
     await page.goto('/');
     await expect(page).toHaveURL(/\/login/);
+  });
+});
+
+test.describe('the profile page', () => {
+  test('a learner opens it from home, sees their account and signs out', async ({ as }) => {
+    const page = await as('learner');
+    await page.goto('/');
+    // The bottom-left link is the only way in: the greeting is plain text.
+    await expect(page.getByTestId('home-greeting')).toContainText('Hi, ');
+    await expect(page.locator('a[href="/profile"]')).toHaveCount(1);
+    await page.getByTestId('open-profile').click();
+    const profile = page.getByTestId('profile-page');
+    await expect(profile.getByTestId('profile-account')).toContainText(USERS.learner.name);
+    await expect(profile.getByTestId('profile-account')).toContainText(USERS.learner.email);
+    await expect(profile.getByTestId('profile-role')).toHaveText('Student');
+    await expect(profile.getByTestId('profile-open-admin')).toHaveCount(0);
+
+    await profile.getByTestId('profile-sign-out').click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto('/profile');
+    await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
+  });
+
+  test('an admin opens it from the console sidebar and signs out', async ({ as }) => {
+    const page = await as('admin');
+    await page.goto('/admin/curriculum');
+    await page.getByTestId('admin-profile-link').click();
+    const profile = page.getByTestId('profile-page');
+    await expect(profile.getByTestId('profile-role')).toHaveText('Admin');
+    await expect(profile.getByTestId('profile-open-admin')).toBeVisible();
+
+    await profile.getByTestId('profile-sign-out').click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test('a sign-out that fails says so and stays on the page', async ({ as }) => {
+    const page = await as('learner');
+    await page.goto('/profile');
+    await page.route('**/api/auth/logout', (route) => route.abort());
+    await page.getByTestId('profile-sign-out').click();
+    await expect(page.getByText('Could not sign you out.')).toBeVisible();
+    await expect(page.getByTestId('profile-sign-out')).toBeEnabled();
+    await expect(page).toHaveURL(/\/profile$/);
+  });
+
+  test('the Google picture loads without naming this site, and one that fails shows the default', async ({
+    as,
+  }) => {
+    const page = await as('learner');
+    await signIn(page.context(), { ...USERS.learner, picture: 'https://pictures.test/lee.png' });
+    let refuseAll = false;
+    await page.route('https://pictures.test/**', (route) =>
+      refuseAll || route.request().headers().referer
+        ? route.fulfill({ status: 403 })
+        : route.fulfill({ path: 'public/avatars/teacher-2.png' }),
+    );
+    // One under Account, one under How you appear in class.
+    const pictures = page.getByTestId('profile-page').locator('img');
+    const loaded = () =>
+      pictures.evaluateAll((all) =>
+        all.map((img) => (img as HTMLImageElement).naturalWidth > 0 && img.getAttribute('src')),
+      );
+
+    await page.goto('/profile');
+    const google = 'https://pictures.test/lee.png';
+    await expect.poll(loaded).toEqual([google, google]);
+
+    refuseAll = true;
+    await page.reload();
+    await expect.poll(loaded).toEqual(['/avatars/user.png', '/avatars/user.png']);
   });
 });

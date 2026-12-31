@@ -2699,6 +2699,15 @@
     "foldersUnavailable": "Thư mục không khả dụng trong bản này"
   },
   "profile": {
+    "open": "Trang cá nhân của bạn",
+    "backHome": "Về trang chủ",
+    "accountTitle": "Tài khoản",
+    "personalTitle": "Cách bạn xuất hiện trong lớp",
+    "roleAdmin": "Quản trị viên",
+    "roleStudent": "Học viên",
+    "signOutFailed": "Không thể đăng xuất. Hãy kiểm tra kết nối và thử lại.",
+    "loadFailed": "Không thể tải tài khoản của bạn.",
+    "retry": "Thử lại",
     "title": "Trang cá nhân",
     "defaultNickname": "Bạn học",
     "chooseAvatar": "Chọn ảnh đại diện",

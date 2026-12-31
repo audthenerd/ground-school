@@ -1,9 +1,14 @@
 'use client';
 
+import { useState } from 'react';
+
 import { resolveAvatarImageSrc } from '@/lib/media/avatar-src';
 import { mayNameAPoolAsset } from '@/lib/media/media-placeholder';
 import { useAssetUrl } from '@/lib/media/use-asset-url';
 import { cn } from '@/lib/utils';
+
+/** Drawn in place of a picture that fails to load. */
+const FALLBACK_AVATAR = '/avatars/user.png';
 
 interface AvatarDisplayProps {
   /** Stored characters can lack an avatar; missing shows the empty fallback. */
@@ -17,12 +22,18 @@ export function AvatarDisplay({ src: rawSrc, alt, className }: AvatarDisplayProp
   const assetRef = mayNameAPoolAsset(src) ? src : undefined;
   const assetUrl = useAssetUrl(assetRef);
   const displaySrc = resolveAvatarImageSrc(src, assetUrl);
+  // Remembered by address, so a new picture gets its own try.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   if (displaySrc) {
     return (
       <img
-        src={displaySrc}
+        // Google can refuse profile pictures to requests that name another site.
+        // Before src, so it applies to the first request.
+        referrerPolicy="no-referrer"
+        src={displaySrc === failedSrc ? FALLBACK_AVATAR : displaySrc}
         alt={alt || ''}
+        onError={() => setFailedSrc(displaySrc)}
         className={cn('w-full h-full object-cover', className)}
       />
     );
