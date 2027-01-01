@@ -434,6 +434,14 @@
     "stopDiscussion": "結束討論",
     "endQA": "結束問答",
     "softClosing": "繼續討論",
+    "waiting": {
+      "postulating": "正在推演…",
+      "pondering": "正在琢磨…",
+      "plottingCourse": "正在規劃航線…",
+      "crossChecking": "正在交叉核對…",
+      "scanningInstruments": "正在掃視儀表…",
+      "preparingBrief": "正在準備簡報…"
+    },
     "error": {
       "toolCallingRequired": "課堂聊天需要支援工具呼叫的模型。請在設定 → 課程模型配置中為「課堂互動」選擇此類模型；如果此設定由管理員管理，請聯絡管理員。",
       "geminiNativeRequired": "Gemini 課堂互動需要使用 Google 原生路線。請在設定 → 模型服務中新增 Google（google 預設），再在課程模型配置中為「課堂互動」選擇該模型；如果配置由管理員管理，請聯絡管理員。",

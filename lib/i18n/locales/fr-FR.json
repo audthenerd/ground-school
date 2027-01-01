@@ -434,6 +434,14 @@
     "stopDiscussion": "Arrêter la discussion",
     "endQA": "Terminer les questions",
     "softClosing": "Poursuivre la discussion",
+    "waiting": {
+      "postulating": "Élaboration d’hypothèses…",
+      "pondering": "Réflexion en cours…",
+      "plottingCourse": "Tracé de la route…",
+      "crossChecking": "Vérification croisée…",
+      "scanningInstruments": "Lecture des instruments…",
+      "preparingBrief": "Préparation du briefing…"
+    },
     "error": {
       "toolCallingRequired": "Le chat de la classe nécessite un modèle prenant en charge les appels d’outils. Sélectionnez-en un pour « Classe » dans Paramètres → Configuration des modèles de cours, ou contactez votre administrateur si ce paramètre est géré par celui-ci.",
       "geminiNativeRequired": "L’interaction avec Gemini nécessite Google natif. Ajoutez Google (préréglage google) dans Paramètres → Services de modèles, puis sélectionnez-le pour « Classe » dans Configuration des modèles de cours. Si la configuration est gérée, contactez votre administrateur.",

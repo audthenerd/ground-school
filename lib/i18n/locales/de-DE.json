@@ -434,6 +434,14 @@
     "stopDiscussion": "Diskussion beenden",
     "endQA": "Fragerunde beenden",
     "softClosing": "Diskussion fortsetzen",
+    "waiting": {
+      "postulating": "Hypothesen aufstellen…",
+      "pondering": "Grübeln…",
+      "plottingCourse": "Kurs berechnen…",
+      "crossChecking": "Gegenprüfen…",
+      "scanningInstruments": "Instrumente ablesen…",
+      "preparingBrief": "Briefing vorbereiten…"
+    },
     "error": {
       "toolCallingRequired": "Der Klassenzimmer-Chat benötigt ein Modell, das Tool-Aufrufe unterstützt. Wählen Sie unter Einstellungen → Kursmodell-Konfiguration ein solches Modell für „Klassenzimmer“ aus. Falls diese Einstellung administrativ verwaltet wird, wenden Sie sich an die Administration.",
       "geminiNativeRequired": "Für die Interaktion mit Gemini wird Google nativ benötigt. Fügen Sie Google (Preset google) unter Einstellungen → Modelldienste hinzu und wählen Sie es für „Klassenzimmer“ unter „Kursmodell-Konfiguration“. Bei verwalteter Konfiguration wenden Sie sich an die Administration.",

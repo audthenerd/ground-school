@@ -434,6 +434,14 @@
     "stopDiscussion": "结束讨论",
     "endQA": "结束问答",
     "softClosing": "继续讨论",
+    "waiting": {
+      "postulating": "正在推演…",
+      "pondering": "正在琢磨…",
+      "plottingCourse": "正在规划航线…",
+      "crossChecking": "正在交叉核对…",
+      "scanningInstruments": "正在扫视仪表…",
+      "preparingBrief": "正在准备简报…"
+    },
     "error": {
       "toolCallingRequired": "课堂聊天需要支持工具调用的模型。请在设置 → 课程模型配置中为「课堂互动」选择此类模型；如果该设置由管理员管理，请联系管理员。",
       "geminiNativeRequired": "Gemini 课堂互动需要使用 Google 原生路线。请在设置 → 模型服务中添加 Google（google 预设），再在课程模型配置中为「课堂互动」选择该模型；如果配置由管理员管理，请联系管理员。",

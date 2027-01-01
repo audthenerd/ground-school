@@ -15,6 +15,12 @@ import { createLogger } from '@/lib/logger';
 
 const log = createLogger('StructuredOutput');
 
+/** An item of the output format written outside the array, e.g. `{"type":"text",...}`. */
+const BARE_ITEM = /\{\s*"type"\s*:\s*"(?:text|action)"/;
+
+/** An action name the model wrote as plain text, e.g. `WB_OPEN` on a line of its own. */
+const ACTION_LABEL = /^[\s\p{P}]*(?:wb_[a-z_]+|spotlight|laser|play_video)[\s\p{P}]*$/iu;
+
 /**
  * Parser state for incremental JSON Array parsing.
  *
@@ -134,7 +140,11 @@ export function parseStructuredChunk(chunk: string, state: ParserState): ParseRe
   // Step 1: Find the opening `[` if not yet found
   if (!state.jsonStarted) {
     const bracketIndex = state.buffer.indexOf('[');
-    if (bracketIndex === -1) {
+    // A `[` after a bare item is inside that item, not the start of the array:
+    // leave the whole buffer to finalizeParser.
+    const bareItemIndex = state.buffer.search(BARE_ITEM);
+    const isInsideBareItem = bareItemIndex !== -1 && bareItemIndex < bracketIndex;
+    if (bracketIndex === -1 || isInsideBareItem) {
       return result;
     }
     // Trim everything before `[` (markdown fences, explanatory text, etc.)
@@ -248,6 +258,7 @@ export function parseStructuredChunk(chunk: string, state: ParserState): ParseRe
 export function looksLikeStructuredFragment(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
+  if (ACTION_LABEL.test(trimmed) || extractPrefixedItems(trimmed)) return true;
   // The structured-output schema signature: a `type` discriminator, or one of
   // the well-known keys as a JSON property, appearing at the START of the
   // buffer. Anchoring to the start is deliberate: it still catches residue and
@@ -301,6 +312,62 @@ function extractCleanStructuredText(raw: string): { matched: boolean; texts: str
 }
 
 /**
+ * Split a run of bare items, separated by whitespace or commas. Returns null
+ * when other text follows an item: that is speech quoting JSON.
+ */
+function splitBareItems(text: string): { items: string[]; truncated: boolean } | null {
+  const items: string[] = [];
+  let start = -1;
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inString) {
+      if (char === '\\') i++;
+      else if (char === '"') inString = false;
+    } else if (depth === 0) {
+      if (char === '{') {
+        start = i;
+        depth = 1;
+      } else if (!/[\s,]/.test(char)) {
+        return null;
+      }
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === '{' || char === '[') {
+      depth++;
+    } else if (char === '}' || char === ']') {
+      depth--;
+      if (depth === 0) items.push(text.slice(start, i + 1));
+    }
+  }
+  if (depth > 0) items.push(text.slice(start));
+  return { items, truncated: depth > 0 };
+}
+
+/**
+ * Recover the speech when the model wrote something before its bare items, e.g.
+ * `WB_OPEN\n{"type":"text","content":"..."}`. Speech before the items is kept
+ * and an action name is dropped. Returns null when this is not that shape.
+ */
+function extractPrefixedItems(raw: string): string[] | null {
+  const start = raw.search(BARE_ITEM);
+  if (start <= 0) return null;
+  const run = splitBareItems(raw.slice(start).replace(/\s*```\s*$/, ''));
+  if (!run) return null;
+
+  const { textChunks } = parseStructuredChunk(
+    `[${run.items.join(',')}${run.truncated ? '' : ']'}`,
+    createParserState(),
+  );
+  const prefix = raw
+    .slice(0, start)
+    .replace(/```(?:json)?\s*$/i, '')
+    .trim();
+  return prefix && !ACTION_LABEL.test(prefix) ? [`${prefix}\n`, ...textChunks] : textChunks;
+}
+
+/**
  * Finalize parsing after the stream ends.
  *
  * Handles the case where the model never produced a valid JSON array. Rather
@@ -336,9 +403,12 @@ export function finalizeParser(state: ParserState): ParseResult {
     // Model never emitted the required top-level `[`. It may have produced a
     // bare structured object, a truncated JSON fragment, or genuine prose.
     const structured = extractCleanStructuredText(content);
+    const prefixed = structured.matched ? null : extractPrefixedItems(content);
     if (structured.matched) {
       // Bare `{type:'text'}` (or array of them) → show content; action/unknown → suppress.
       structured.texts.forEach(pushText);
+    } else if (prefixed) {
+      prefixed.forEach(pushText);
     } else if (!looksLikeStructuredFragment(content)) {
       // Genuine plain prose — display it.
       pushText(content);
