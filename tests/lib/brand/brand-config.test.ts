@@ -5,7 +5,7 @@ describe('DEFAULT_BRAND (single-brand build)', () => {
   it('uses the original product identity for full chrome', () => {
     expect(DEFAULT_BRAND.productName).toBe('Ground School');
     expect(DEFAULT_BRAND.shortName).toBe('Ground School');
-    expect(DEFAULT_BRAND.markSrc).toBe('/brand/ground-school-mark-minimal.svg');
+    expect(DEFAULT_BRAND.markSrc).toBe('/brand/ground-school-mark-small.svg');
     expect(DEFAULT_BRAND.themeColor).toBe('#3288C6');
   });
 
