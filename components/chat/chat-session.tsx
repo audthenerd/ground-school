@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/hooks/use-i18n';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { CircleStop, MessageCircleMore } from 'lucide-react';
 import { InlineActionTag } from './inline-action-tag';
+import { WaitingIndicator } from './waiting-indicator';
 import { useUserProfileStore } from '@/lib/store/user-profile';
 import { useSoftCloseCountdown } from './use-soft-close-countdown';
 
@@ -66,38 +67,9 @@ const MessageBubble = memo(function MessageBubble({
     (p: MessagePart) => (p.type === 'text' && p.text) || p.type?.startsWith('action-'),
   );
 
-  // Loading dots (between agent_start and first text_delta)
+  // Between agent_start and the first text_delta
   if (!hasContent && isActive && message.role === 'assistant') {
-    return (
-      <div className="flex gap-1.5 items-center py-1.5 px-1">
-        <span
-          className={cn(
-            'w-1.5 h-1.5 rounded-full animate-pulse',
-            isTeacher
-              ? 'bg-primary/70 dark:bg-primary/70'
-              : 'bg-indigo-400/70 dark:bg-indigo-500/70',
-          )}
-        />
-        <span
-          className={cn(
-            'w-1.5 h-1.5 rounded-full animate-pulse',
-            isTeacher
-              ? 'bg-primary/70 dark:bg-primary/70'
-              : 'bg-indigo-400/70 dark:bg-indigo-500/70',
-          )}
-          style={{ animationDelay: '200ms' }}
-        />
-        <span
-          className={cn(
-            'w-1.5 h-1.5 rounded-full animate-pulse',
-            isTeacher
-              ? 'bg-primary/70 dark:bg-primary/70'
-              : 'bg-indigo-400/70 dark:bg-indigo-500/70',
-          )}
-          style={{ animationDelay: '400ms' }}
-        />
-      </div>
-    );
+    return <WaitingIndicator isTeacher={isTeacher} showWords={isLive} />;
   }
 
   if (!hasContent) return null;
@@ -188,12 +160,15 @@ export function ChatSessionComponent({
 
   // Auto-scroll: smooth scroll when a NEW message arrives — always (new agent bubble should be visible)
   const msgCount = session.messages.length;
+  // Sent, but no agent has started replying yet.
+  const isAwaitingReply =
+    !!isStreaming && session.messages[msgCount - 1]?.metadata?.originalRole === 'user';
   useEffect(() => {
     if (bottomRef.current) {
       bottomRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
       isAtBottomRef.current = true;
     }
-  }, [msgCount]);
+  }, [msgCount, isAwaitingReply]);
 
   // Auto-scroll: rAF-throttled instant scroll as text grows — only when user is at bottom
   const scrollRaf = useRef(0);
@@ -325,6 +300,12 @@ export function ChatSessionComponent({
             </motion.div>
           );
         })}
+
+        {isAwaitingReply && (
+          <div className="pl-[37px] pr-1.5">
+            <WaitingIndicator showWords />
+          </div>
+        )}
 
         {/* Session ended indicator */}
         <AnimatePresence>
