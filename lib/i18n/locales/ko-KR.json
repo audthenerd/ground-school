@@ -1615,6 +1615,7 @@
     "keyboardShortcuts": "단축키",
     "generalSettings": "일반",
     "systemSettings": "시스템",
+    "openFailed": "설정을 열 수 없습니다. 연결을 확인하고 다시 시도하세요.",
     "importFromClipboard": "클립보드에서 가져오기",
     "baseUrlRegion": {
       "china": "중국",

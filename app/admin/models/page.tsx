@@ -861,7 +861,7 @@ export default function AdminModelsPage() {
         </p>
       )}
 
-      <AdminSetupChecklist refreshKey={view?.revision} />
+      <AdminSetupChecklist refreshKey={view ? view.revision : null} />
 
       {!view ? (
         !error && <Loader2 className="size-5 animate-spin text-muted-foreground" />

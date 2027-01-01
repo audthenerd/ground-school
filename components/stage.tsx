@@ -10,7 +10,6 @@ import {
   resolveStageChromeMode,
 } from '@/lib/edit/stage-mode';
 import { isMaicEditorEnabled, isProWorkbenchEnabled } from '@/lib/config/feature-flags';
-import { EditChromeRoot } from '@/components/edit/EditChromeRoot';
 import {
   PlaybackChromeRoot,
   type PlaybackChromeRootHandle,
@@ -22,7 +21,7 @@ import {
 } from '@/components/scene-renderers/InteractiveIframeHost';
 import { CHROME_EASE } from '@/lib/edit/transitions';
 import { enterEditMode } from '@/lib/edit/enter-edit-mode';
-import { isEditorPreloaded, preloadEditor } from '@/lib/edit/preload-editor';
+import { isEditorPreloaded, loadedEditChrome, preloadEditor } from '@/lib/edit/preload-editor';
 import { WorkbenchReturnControl } from '@/components/workbench/WorkbenchReturnControl';
 import { resolveClassroomBackControl } from '@/lib/workbench/classroom-back-control';
 import { resolveClassroomHeaderControls } from '@/lib/workbench/classroom-header-controls';
@@ -212,6 +211,26 @@ export function Stage({
     editorLoadFailed: editorPreloadState === 'failed',
   });
 
+  // The edit chrome arrives with the rest of the editor, which every path into
+  // edit mode loads first. Should one ever not, load it from here.
+  const EditChromeRoot = loadedEditChrome();
+  const editChromeMissing = chromeMode === 'edit' && !EditChromeRoot;
+  useEffect(() => {
+    if (!editChromeMissing) return;
+    let cancelled = false;
+    preloadEditor()
+      .then(() => {
+        if (!cancelled) setEditorPreloadState('ready');
+      })
+      .catch((error) => {
+        console.error('[Stage] editor load failed', error);
+        if (!cancelled) setMode('playback');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [editChromeMissing, setMode]);
+
   const fullscreenContainerRef = useRef<HTMLDivElement>(null);
   const playbackRef = useRef<PlaybackChromeRootHandle>(null);
   const [playbackInteractivePicker, setPlaybackInteractivePicker] =
@@ -338,7 +357,7 @@ export function Stage({
           no longer be inherited as the else-branch of a condition about
           something else — a resolved `edit` with no scene to hand shows the
           neutral shell and waits, exactly as `loading` does. */}
-      {chromeMode === 'edit' && currentScene ? (
+      {chromeMode === 'edit' && currentScene && EditChromeRoot ? (
         <motion.div
           key="edit"
           initial={{ opacity: 0 }}

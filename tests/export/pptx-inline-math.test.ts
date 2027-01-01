@@ -18,7 +18,7 @@ import {
   createTextDocument,
   serializeTextDocument,
 } from '../../packages/@openmaic/editor/src/react/text/prosemirror/document';
-import { buildPptxBlob } from '@/lib/export/use-export-pptx';
+import { buildPptxBlob } from '@/lib/export/build-pptx';
 import { proseToPlainText } from '@/lib/export/pptx-rich-text';
 import { sanitizeProseHtml } from '@/lib/sanitize/scene-content';
 

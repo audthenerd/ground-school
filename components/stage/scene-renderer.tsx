@@ -1,12 +1,23 @@
 'use client';
 
 import { useMemo } from 'react';
+import { Loader2 } from 'lucide-react';
+import { lazyComponent } from '@/lib/utils/lazy-component';
 import type { Scene, StageMode } from '@/lib/types/stage';
 import { SlideEditor as SlideRenderer } from '../slide-renderer/Editor';
 import { QuizView } from '../scene-renderers/quiz-view';
 import { InteractiveRenderer } from '../scene-renderers/interactive-renderer';
-import { PBLRenderer } from '../scene-renderers/pbl-renderer';
 import { ProbePackView } from '../scene-renderers/probe-pack-view';
+
+// Few lessons have a project scene, and it carries a chat and Markdown stack.
+const PBLRenderer = lazyComponent(
+  () => import('../scene-renderers/pbl-renderer').then((module) => module.PBLRenderer),
+  () => (
+    <div className="flex h-full items-center justify-center" aria-busy="true">
+      <Loader2 className="size-6 animate-spin text-muted-foreground" />
+    </div>
+  ),
+);
 
 interface SceneRendererProps {
   readonly scene: Scene;

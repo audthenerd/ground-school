@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inlineSceneContent } from '@/lib/export/use-export-classroom';
+import { inlineSceneContent } from '@/lib/export/build-classroom-zip';
 
 const fetchImpl = (async (_url: string) => {
   if (_url === 'https://cdn.tailwindcss.com')

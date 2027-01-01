@@ -1615,6 +1615,7 @@
     "keyboardShortcuts": "Tastenkürzel",
     "generalSettings": "Allgemein",
     "systemSettings": "System",
+    "openFailed": "Die Einstellungen konnten nicht geöffnet werden. Prüfe deine Verbindung und versuche es erneut.",
     "importFromClipboard": "Aus Zwischenablage importieren",
     "baseUrlRegion": {
       "china": "China",

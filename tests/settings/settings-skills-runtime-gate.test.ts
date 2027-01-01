@@ -74,7 +74,7 @@ function stubRuntime(enabled: boolean) {
 }
 
 async function mountDialog(initialSection?: SettingsSection) {
-  const { SettingsDialog } = await import('@/components/settings');
+  const { SettingsDialog } = await import('@/components/settings/settings-dialog');
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);

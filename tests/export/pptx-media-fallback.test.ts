@@ -23,7 +23,7 @@ import {
   buildPptxBlob,
   derivePptxMediaReferenceSet,
   isPptxManifestForeignRef,
-} from '@/lib/export/use-export-pptx';
+} from '@/lib/export/build-pptx';
 import { lookupMediaTask } from '@/lib/media/media-task-resolution';
 import { useMediaGenerationStore } from '@/lib/store/media-generation';
 

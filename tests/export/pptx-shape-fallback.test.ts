@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import type { PPTShapeElement, Slide } from '@openmaic/dsl';
 import { shapeToTextFallback } from '@openmaic/geometry';
-import { buildPptxBlob } from '@/lib/export/use-export-pptx';
+import { buildPptxBlob } from '@/lib/export/build-pptx';
 
 const shape: PPTShapeElement = {
   id: 'shape',

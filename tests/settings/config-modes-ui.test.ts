@@ -33,7 +33,7 @@ vi.mock('@/components/settings/skill-settings', () => ({
 }));
 
 import { GenerationToolbar } from '@/components/generation/generation-toolbar';
-import { SettingsDialog } from '@/components/settings';
+import { SettingsDialog } from '@/components/settings/settings-dialog';
 import { CourseModelMap } from '@/components/settings/models';
 import { ModelMap } from '@/components/settings/models/model-map';
 import { SlotPicker } from '@/components/settings/models/slot-picker';

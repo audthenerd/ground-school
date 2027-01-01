@@ -1615,6 +1615,7 @@
     "keyboardShortcuts": "ショートカット",
     "generalSettings": "一般",
     "systemSettings": "システム",
+    "openFailed": "設定を開けませんでした。接続を確認して、もう一度お試しください。",
     "importFromClipboard": "クリップボードからインポート",
     "baseUrlRegion": {
       "china": "中国",

@@ -1,6 +1,6 @@
 'use client';
 
-/** The home page's fixed parts, and the page it shows until access is known. */
+/** The home page's fixed parts, and the page it shows until the access code is given. */
 import { useEffect, type ReactNode } from 'react';
 import { Clock, Navigation, Plane, Radio } from 'lucide-react';
 
@@ -106,7 +106,7 @@ let held = false;
 export const homeWasHeld = () => held;
 
 /**
- * The home page until the access check answers. The page itself asks for the
+ * The home page until the access code is accepted. The page itself asks for the
  * library as soon as it mounts, which a gated deployment answers 401 before
  * the code is accepted. This sends nothing, is server-rendered, and has the
  * page's measurements, so the page replaces it without moving anything.

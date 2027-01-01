@@ -65,7 +65,7 @@ describe('video media resolution boundary', () => {
   });
 
   it('routes the PPTX element path through the unified video resolver', () => {
-    const source = readFileSync(join(process.cwd(), 'lib/export/use-export-pptx.ts'), 'utf8');
+    const source = readFileSync(join(process.cwd(), 'lib/export/build-pptx.ts'), 'utf8');
     expect(source).toMatch(
       /import\s+\{[^}]*\bresolveVideoMediaForElement\b[^}]*\}\s+from\s+'@\/lib\/media\/media-task-resolution'/,
     );

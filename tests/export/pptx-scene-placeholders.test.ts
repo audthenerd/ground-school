@@ -13,7 +13,7 @@ vi.mock('@/lib/media/asset-pool', () => ({
   getAssetPool: () => ({ resolve: vi.fn().mockResolvedValue(null), release: vi.fn() }),
 }));
 
-import { buildPptxBlob, buildResourcePackZip } from '@/lib/export/use-export-pptx';
+import { buildPptxBlob, buildResourcePackZip } from '@/lib/export/build-pptx';
 import {
   interactivePagePath,
   listInteractivePages,

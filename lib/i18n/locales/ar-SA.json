@@ -1615,6 +1615,7 @@
     "keyboardShortcuts": "اختصارات لوحة المفاتيح",
     "generalSettings": "عام",
     "systemSettings": "النظام",
+    "openFailed": "تعذّر فتح الإعدادات. تحقّق من اتصالك وحاول مرة أخرى.",
     "importFromClipboard": "استيراد من الحافظة",
     "baseUrlRegion": {
       "china": "الصين",

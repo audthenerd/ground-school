@@ -103,56 +103,38 @@ test.describe('Home library skeleton', () => {
     await context.close();
   });
 
-  for (const answer of [
-    { enabled: false, authenticated: false },
-    { enabled: true, authenticated: false },
-  ]) {
-    test(`stays on screen, sending nothing, during the access check (code ${answer.enabled ? 'required' : 'off'})`, async ({
-      page,
-    }) => {
-      const libraryReads: string[] = [];
-      page.on('request', (request) => {
-        if (/\/api\/(stages|folders|generation-runs)/.test(request.url())) {
-          libraryReads.push(request.url());
-        }
-      });
-      // A stored theme is applied while the page is held, too.
-      await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
-      const releaseLibrary = await holdLibrary(page);
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      await page.route('**/api/access-code/status', async (route) => {
-        await held;
-        await route.fulfill({ json: answer });
-      });
-      await page.goto('/');
-      // Long enough for the page's scripts to have run.
-      await page.waitForTimeout(2_500);
-      await expect(skeleton(page)).toBeVisible();
-      await expect(page.locator('img[alt="Ground School"]')).toBeVisible();
-      const composer = page.locator('.ground-composer');
-      const heldBox = (await composer.boundingBox())!;
-      const heldTile = (await skeleton(page).boundingBox())!;
-      expect(libraryReads).toEqual([]);
+  test('the server sends the page itself, and it takes over in place', async ({
+    page,
+    browser,
+  }) => {
+    // What the server sent, before any of the page's scripts have run.
+    const context = await browser.newContext({ viewport: page.viewportSize() });
+    const still = await context.newPage();
+    await still.route('**/_next/static/**/*.js', (route) => route.abort());
+    await still.goto('/');
+    await expect(still.locator('[data-home-hold]')).toHaveCount(0);
+    await expect(still.locator('img[alt="Ground School"]')).toBeVisible();
+    await expect(skeleton(still)).toBeVisible();
+    // The hero's entrance slides it into place.
+    await still.waitForTimeout(1_200);
+    const sentHero = await still.locator('.ground-composer').boundingBox();
+    const sentSkeleton = await skeleton(still).boundingBox();
+    await context.close();
 
-      release();
-      if (answer.enabled) {
-        await expect(page.locator('input[type="password"]')).toBeVisible();
-        await page.waitForTimeout(500);
-        expect(libraryReads).toEqual([]);
-      } else {
-        // The page takes over in place, first with its own skeleton.
-        await expect(page.locator('[data-home-hold]')).toHaveCount(0);
-        await expect(skeleton(page)).toBeVisible();
-        expect(await composer.boundingBox()).toEqual(heldBox);
-        expect(await skeleton(page).boundingBox()).toEqual(heldTile);
-        await releaseLibrary();
-        await expect(skeleton(page)).toHaveCount(0);
-        expect(libraryReads.length).toBeGreaterThan(0);
-      }
-      await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+    const problems: string[] = [];
+    page.on('pageerror', (error) => problems.push(error.message));
+    page.on('console', (message) => {
+      if (/hydrat/i.test(message.text())) problems.push(message.text());
     });
-  }
+    const release = await holdLibrary(page);
+    await page.goto('/');
+    await page.waitForTimeout(2_500);
+    expect(await page.locator('.ground-composer').boundingBox()).toEqual(sentHero);
+    expect(await skeleton(page).boundingBox()).toEqual(sentSkeleton);
+    await release();
+    await expect(skeleton(page)).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
 
   test('an empty library shows the empty state, not a skeleton', async ({ page }) => {
     await page.route('**/api/stages', (route) =>
