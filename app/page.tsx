@@ -71,7 +71,6 @@ import type { RunSnapshot } from '@/lib/generation-run-client/types';
 import { CourseRunStatusLabel } from '@/components/generation/course-run-status-label';
 import { useUserProfileStore, AVATAR_OPTIONS } from '@/lib/store/user-profile';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
-import { useSeedGoogleProfile } from '@/lib/hooks/use-seed-google-profile';
 import {
   StageListItem,
   listStages,
@@ -1274,8 +1273,6 @@ function GreetingBar() {
       })();
     }
   }, [claimAnonymousWork, refresh, t]);
-
-  useSeedGoogleProfile(session);
 
   // Click-outside to collapse
   useEffect(() => {

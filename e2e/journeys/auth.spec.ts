@@ -123,6 +123,29 @@ test.describe('the profile page', () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
+  test('another account on the same browser gets its own class profile', async ({ as }) => {
+    const page = await as('learner');
+    const bio = page.getByPlaceholder('Tell us about yourself');
+    const card = page.getByRole('region', { name: 'How you appear in class' });
+    await page.goto('/profile');
+    await expect(card).toContainText(USERS.learner.givenName);
+    await bio.fill('I build radar tools');
+    await page.getByTestId('profile-sign-out').click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await signIn(page.context(), 'admin');
+    await page.goto('/profile');
+    await expect(card).toContainText(USERS.admin.givenName);
+    await expect(card).not.toContainText(USERS.learner.givenName);
+    await expect(bio).toHaveValue('');
+
+    // The first person's details are still there when they return.
+    await signIn(page.context(), 'learner');
+    await page.goto('/profile');
+    await expect(card).toContainText(USERS.learner.givenName);
+    await expect(bio).toHaveValue('I build radar tools');
+  });
+
   test('a sign-out that fails says so and stays on the page', async ({ as }) => {
     const page = await as('learner');
     await page.goto('/profile');
