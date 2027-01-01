@@ -434,6 +434,14 @@
     "stopDiscussion": "Detener debate",
     "endQA": "Terminar Q&A",
     "softClosing": "Continuar debate",
+    "waiting": {
+      "postulating": "Formulando hipótesis…",
+      "pondering": "Reflexionando…",
+      "plottingCourse": "Trazando la ruta…",
+      "crossChecking": "Verificando datos…",
+      "scanningInstruments": "Revisando los instrumentos…",
+      "preparingBrief": "Preparando el briefing…"
+    },
     "error": {
       "toolCallingRequired": "El chat del aula necesita un modelo que admita llamadas a herramientas. Selecciona uno para el espacio del aula en Configuración → Configuración de modelos del curso, o contacta al administrador si esta opción está administrada.",
       "geminiNativeRequired": "La interacción con Gemini requiere Google nativo. Agrega Google (preajuste google) en Configuración → Servicios de modelos y selecciónalo para “Aula” en Configuración de modelos del curso. Si la configuración está administrada, contacta al administrador.",

@@ -66,4 +66,40 @@ describe('ChatSessionComponent markup contract', () => {
     expect(html).toContain('chat.softClosing');
     expect(html).not.toContain('animate-ping');
   });
+
+  it.each([
+    ['a sent question waits for an agent', 'user', 'How?', true, true],
+    ['an agent has started but said nothing', 'assistant', '', true, true],
+    ['the reply has started', 'assistant', 'Like this.', true, false],
+    ['nothing is streaming', 'user', 'How?', false, false],
+  ] as const)(
+    'shows waiting words only while waiting: %s',
+    (_name, role, text, streaming, shown) => {
+      const session: ChatSession = {
+        id: 'session-1',
+        type: 'wingman_qa',
+        title: 'Wingman',
+        status: 'active',
+        messages: [
+          {
+            id: 'message-1',
+            role,
+            parts: text ? [{ type: 'text', text }] : [],
+            metadata: { originalRole: role === 'user' ? 'user' : 'agent', senderName: 'Someone' },
+          },
+        ],
+        config: { agentIds: ['default-1'] },
+        toolCalls: [],
+        pendingToolCalls: [],
+        createdAt: 1,
+        updatedAt: 1,
+      };
+
+      const html = renderToStaticMarkup(
+        createElement(ChatSessionComponent, { session, isActive: true, isStreaming: streaming }),
+      );
+
+      expect(html.split('chat.waiting.').length - 1).toBe(shown ? 1 : 0);
+    },
+  );
 });

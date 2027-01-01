@@ -440,6 +440,43 @@ describe('Pi call_agent JSON action output', () => {
     }
   });
 
+  it.each([
+    ['an action name', 'WB_OPEN\n{"type":"text","content":"See [1]."}', 'See [1].'],
+    ['a formatted action name', '**WB_OPEN** {"type":"text","content":"Hi."}', 'Hi.'],
+    ['speech', 'Sure.\n{"type":"text","content":"Hi."}', 'Sure.\nHi.'],
+    [
+      'an action name, with several items',
+      'WB_OPEN\n{"type":"action","name":"wb_open","params":{}}\n{"type":"text","content":"Hi."}',
+      'Hi.',
+    ],
+    [
+      'an action name, with a cut-off item',
+      'WB_OPEN\n{"type":"text","content":"On this',
+      'On this',
+    ],
+    ['an action name, with no speech', 'WB_OPEN\n{"type":"action","name":"wb_open"}', ''],
+    ['only an action name', 'WB_OPEN', ''],
+    [
+      'speech that quotes an item',
+      'Send {"type":"text","content":"Hi"} to the server.',
+      'Send {"type":"text","content":"Hi"} to the server.',
+    ],
+  ])('shows only the speech when bare items follow %s', async (_name, output, expected) => {
+    const { buildCallAgentTool } = await import('@/lib/chat/pi/tools/call-agent');
+    const whole = [output];
+    const chunked = output.match(/[\s\S]{1,7}/g)!;
+    for (const chunks of [whole, chunked]) {
+      mockChildWithChunks(chunks);
+      const events: StatelessEvent[] = [];
+      await buildCallAgentTool(baseToolOpts(events)).execute('call-prefixed', {
+        agentId: teacher.id,
+        instruction: 'Explain.',
+      });
+      const shown = events.map((e) => (e.type === 'text_delta' ? e.data.content : '')).join('');
+      expect(shown).toBe(expected);
+    }
+  });
+
   it('suppresses brace-less / truncated JSON fragments instead of leaking them', async () => {
     for (const fragment of [
       // missing the opening `{`
