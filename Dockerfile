@@ -28,8 +28,8 @@ FROM base AS deps
 
 ARG NPM_REGISTRY
 
-# Native build tools for sharp, @napi-rs/canvas
-RUN apk add --no-cache python3 build-base g++ cairo-dev pango-dev jpeg-dev giflib-dev librsvg-dev
+# No native build tools: install scripts are off below, and sharp and
+# @napi-rs/canvas ship prebuilt musl binaries.
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/ ./packages/
@@ -106,11 +106,12 @@ ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
+# sharp and @napi-rs/canvas carry their own graphics libraries.
 RUN if [ -n "$ALPINE_MIRROR" ]; then \
       cp /etc/apk/repositories /tmp/apk.repositories; \
       sed -i "s|dl-cdn.alpinelinux.org|$ALPINE_MIRROR|g" /etc/apk/repositories; \
     fi && \
-    apk add --no-cache libc6-compat cairo pango jpeg giflib librsvg && \
+    apk add --no-cache libc6-compat && \
     if [ -n "$ALPINE_MIRROR" ]; then \
       mv /tmp/apk.repositories /etc/apk/repositories; \
     fi

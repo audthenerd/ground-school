@@ -7,14 +7,14 @@ const log = createLogger('UsageStorage');
 
 /** Base directory for usage logs; lands in the ground-school-data volume in Docker. */
 function usageDir(baseDir?: string): string {
-  return baseDir ?? path.join(process.cwd(), 'data', 'usage');
+  return baseDir ?? path.join(/* turbopackIgnore: true */ process.cwd(), 'data', 'usage');
 }
 
 /** Current month's jsonl file name, e.g. usage/2026-06.jsonl. */
 function monthlyFile(dir: string, now: Date): string {
   const y = now.getUTCFullYear();
   const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-  return path.join(dir, `${y}-${m}.jsonl`);
+  return path.join(/* turbopackIgnore: true */ dir, `${y}-${m}.jsonl`);
 }
 
 /** What kind of generation produced this usage. */
@@ -199,7 +199,10 @@ export async function readUsageRecords(opts: ReadOptions = {}): Promise<UsageRec
   for (const file of files.sort()) {
     let content: string;
     try {
-      content = await fs.readFile(/* turbopackIgnore: true */ path.join(dir, file), 'utf-8');
+      content = await fs.readFile(
+        /* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ dir, file),
+        'utf-8',
+      );
     } catch {
       continue;
     }

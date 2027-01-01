@@ -159,7 +159,7 @@ function writable(dir: string): boolean {
  */
 export function inspectInstanceSecret(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  dataDir: string = path.join(process.cwd(), 'data'),
+  dataDir: string = path.join(/* turbopackIgnore: true */ process.cwd(), 'data'),
 ): InstanceSecretState {
   const configured = env.OPENMAIC_SECRET_KEY?.trim();
   const file = path.join(dataDir, INSTANCE_SECRET_FILE);
@@ -190,7 +190,7 @@ let cached: { source: string; key: InstanceKey } | undefined;
  */
 export function instanceKey(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  dataDir: string = path.join(process.cwd(), 'data'),
+  dataDir: string = path.join(/* turbopackIgnore: true */ process.cwd(), 'data'),
 ): InstanceKey {
   const configured = env.OPENMAIC_SECRET_KEY?.trim();
   const source = configured ? `env:${configured}` : `file:${dataDir}`;
@@ -230,7 +230,7 @@ function isStrongSecret(secret: string): boolean {
  */
 export function instanceSecretReadiness(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  dataDir: string = path.join(process.cwd(), 'data'),
+  dataDir: string = path.join(/* turbopackIgnore: true */ process.cwd(), 'data'),
 ): InstanceSecretReadiness {
   const state = inspectInstanceSecret(env, dataDir);
   if (state.configured) {

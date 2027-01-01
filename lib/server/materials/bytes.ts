@@ -35,7 +35,7 @@ function safeLocalPath(root: string, key: string): string {
 export class LocalMaterialByteStore implements MaterialByteStore {
   private readonly root: string;
 
-  constructor(root: string = resolve(process.cwd(), 'data')) {
+  constructor(root: string = resolve(/* turbopackIgnore: true */ process.cwd(), 'data')) {
     this.root = resolve(root);
   }
 

@@ -1,5 +1,24 @@
+import { readFileSync } from 'node:fs';
+
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
+
+/**
+ * The libvips build the app's own sharp loads. sharp pins it exactly, so read it
+ * from there: a second sharp in the tree (hyperframes, a dev tool) brings another
+ * libvips that must not be shipped.
+ */
+function libvipsVersion(): string {
+  const sharp = JSON.parse(readFileSync('node_modules/sharp/package.json', 'utf-8')) as {
+    optionalDependencies: Record<string, string>;
+  };
+  return sharp.optionalDependencies['@img/sharp-libvips-linuxmusl-x64'];
+}
+
+const DAY_CACHE = {
+  key: 'Cache-Control',
+  value: 'public, max-age=86400, stale-while-revalidate=604800',
+};
 
 const nextConfig: NextConfig = {
   // Keep Next dev from creating or rewriting repository agent instructions.
@@ -14,20 +33,30 @@ const nextConfig: NextConfig = {
       'lib/server/agent-runtime/import-pptx-worker.mjs',
       'skills/openmaic/**',
       'skills/agent-runtime/**',
+      // Read from disk at runtime by path, which the webpack build (Docker)
+      // does not trace: without these, prompt loading fails in the image.
+      'lib/prompts/**/*.md',
+      'lib/pbl/v2/prompts/*.md',
+      'lib/ground-school/generation-system-prompt.md',
+      'lib/ground-school/question-bank.json',
+      'lib/ground-school/question-bank-drafts.csv',
       // Loaded through a runtime-only `import('undici')` (see the LLM
       // dispatcher in lib/ai/providers.ts and the Google proxy transport), so
       // the output tracer never sees it and standalone builds ship without it.
       'node_modules/undici/**',
       // sharp's native libvips libraries are loaded via dlopen and are not
-      // statically analyzable, so Next.js standalone tracing omits them. Two
-      // sharp versions resolve in the tree (0.34.5 transitive -> libvips
-      // 1.2.4, 0.35.4 direct -> libvips 1.3.3); tracing picked the wrong one
-      // and the runtime dlopen of sharp 0.35.4 failed with
-      // "libvips-cpp.so.8.18.6: No such file or directory" on self-hosted
-      // Docker (Alpine/musl) deployments. Force-include every sharp-libvips
-      // native lib dir.
-      'node_modules/.pnpm/@img+sharp-libvips-*/node_modules/@img/sharp-libvips-*/lib/**',
+      // statically analyzable, so Next.js standalone tracing omits them. Left
+      // to itself it picked the libvips of another sharp in the tree and the
+      // runtime dlopen failed with "libvips-cpp.so.8.18.6: No such file or
+      // directory" on self-hosted Docker (Alpine/musl) deployments.
+      // Force-include the matching version, for every installed platform.
+      `node_modules/.pnpm/@img+sharp-libvips-*@${libvipsVersion()}/node_modules/@img/sharp-libvips-*/lib/**`,
     ],
+  },
+  // Runtime data (the instance secret, stored uploads) must never be packaged.
+  // The rest is source the tracer picks up by directory and nothing reads.
+  outputFileTracingExcludes: {
+    '/*': ['data/**', 'tests/**', 'eval/**', 'render-service/**'],
   },
   typescript: {
     tsconfigPath: process.env.NODE_ENV === 'production' ? 'tsconfig.build.json' : 'tsconfig.json',
@@ -89,10 +118,14 @@ const nextConfig: NextConfig = {
         // every one is revalidated first and stays blank until the server
         // answers. They are not content-hashed, so cache for a day, not forever.
         source: '/logos/:path*',
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
-        ],
+        headers: [DAY_CACHE],
       },
+      // Same for the other images drawn on every page, and the export fonts.
+      // The rest of /vendor (importer, standalone player) must match the
+      // running app, so it keeps revalidating.
+      { source: '/avatars/:path*', headers: [DAY_CACHE] },
+      { source: '/brand/:path*', headers: [DAY_CACHE] },
+      { source: '/vendor/video-export/fonts/:path*', headers: [DAY_CACHE] },
     ];
   },
 };
