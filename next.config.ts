@@ -30,7 +30,6 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingIncludes: {
     '/*': [
-      'lib/server/agent-runtime/import-pptx-worker.mjs',
       'skills/openmaic/**',
       'skills/agent-runtime/**',
       // Read from disk at runtime by path, which the webpack build (Docker)
