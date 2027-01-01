@@ -53,10 +53,11 @@ async function seedLesson(page: Page) {
   return stageId;
 }
 
-async function mockChat(page: Page, withOptions: boolean) {
+async function mockChat(page: Page, withOptions: boolean, held?: Promise<void>) {
   const requests: ChatRequest[] = [];
   await page.route('**/api/chat/pi', async (route) => {
     requests.push(route.request().postDataJSON());
+    await held;
     const id = `answer-${requests.length}`;
     const prompt = 'Which example should we try?';
     await route.fulfill({
@@ -342,4 +343,23 @@ test('a question typed in fullscreen opens the chat rail', async ({ page }) => {
   // The bubble over the slide goes once the turn ends; the rail keeps the answer.
   await expect(page.getByRole('tab', { name: 'Chat' })).toBeVisible();
   await expect.poll(async () => (await canvasGeometry(page))!.width).toBeLessThan(idle!.width);
+});
+
+test('the chat panel shows a waiting phrase until the Wingman replies', async ({ page }, info) => {
+  let release = () => {};
+  await mockChat(page, false, new Promise<void>((resolve) => (release = resolve)));
+  await seedLesson(page);
+  await sendText(page, 'What is a command boundary?');
+
+  const waiting = page.getByTestId('chat-waiting');
+  await expect(waiting).toBeVisible();
+  const phrase = waiting.locator('[aria-hidden]');
+  const first = await phrase.innerText();
+  expect(first).toMatch(/\w…$/);
+  await expect(phrase).not.toHaveText(first);
+  await page.screenshot({ path: info.outputPath('waiting.png') });
+
+  release();
+  await expect(page.getByText('Which example should we try?').first()).toBeVisible();
+  await expect(waiting).toHaveCount(0);
 });

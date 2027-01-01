@@ -434,6 +434,14 @@
     "stopDiscussion": "Dừng thảo luận",
     "endQA": "Kết thúc hỏi đáp",
     "softClosing": "Tiếp tục thảo luận",
+    "waiting": {
+      "postulating": "Đang đặt giả thuyết…",
+      "pondering": "Đang suy ngẫm…",
+      "plottingCourse": "Đang vạch lộ trình…",
+      "crossChecking": "Đang kiểm tra chéo…",
+      "scanningInstruments": "Đang quan sát đồng hồ bay…",
+      "preparingBrief": "Đang chuẩn bị bản tóm tắt…"
+    },
     "error": {
       "toolCallingRequired": "Trò chuyện trong lớp cần mô hình hỗ trợ gọi công cụ. Hãy chọn mô hình đó cho ô lớp học trong Cài đặt → Cấu hình mô hình khóa học, hoặc liên hệ quản trị viên nếu cài đặt này do quản trị viên quản lý.",
       "geminiNativeRequired": "Tương tác với Gemini cần Google gốc. Thêm Google (cấu hình sẵn google) trong Cài đặt → Dịch vụ mô hình, rồi chọn cho “Lớp học” trong Cấu hình mô hình khóa học. Nếu cấu hình do quản trị viên quản lý, hãy liên hệ quản trị viên.",
