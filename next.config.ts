@@ -11,7 +11,6 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingIncludes: {
     '/*': [
-      'lib/server/agent-runtime/import-pptx-worker.mjs',
       'skills/openmaic/**',
       'skills/agent-runtime/**',
       // Loaded through a runtime-only `import('undici')` (see the LLM
