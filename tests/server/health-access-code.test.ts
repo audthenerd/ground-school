@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 import { GET } from '@/app/api/health/route';
+import packageJson from '@/package.json';
 import { proxy } from '@/proxy';
 
 /** The deployment's slots behind the capabilities these tests expect. */
@@ -29,6 +30,8 @@ describe('health access-code configuration', () => {
     'reports runtime configuration without exposing ACCESS_CODE=%j',
     async (code) => {
       vi.stubEnv('ACCESS_CODE', code);
+      // Set by pnpm but not by `node server.js`, so the version must not need it.
+      vi.stubEnv('npm_package_version', undefined);
       await configureSlots({ tts: 'mm', image: null });
 
       // Health remains available to deployment probes without an access cookie.
@@ -42,7 +45,7 @@ describe('health access-code configuration', () => {
       expect(body).toEqual({
         success: true,
         status: 'ok',
-        version: expect.any(String),
+        version: packageJson.version,
         accessCodeConfigured: Boolean(code),
         capabilities: {
           webSearch: false,

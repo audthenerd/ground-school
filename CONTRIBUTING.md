@@ -174,13 +174,28 @@ You never publish anything yourself. Once your PR is merged, a version that is n
 
 ## App Releases
 
-App versions (the `vX.Y.Z` tags and GitHub Releases) say what a release is about. They are separate from the npm package rules above.
+The app version is `version` in the root `package.json`. It is separate from the package versions above and from OpenMAIC's own version numbers. Ground School started at 1.0.0.
 
-- **Minor (`x.Y.0`)** — a themed release, titled by its theme (1.0.0 *Build courses with an agent*, 1.1.0 *Classroom chat on an agent loop*, 1.2.0 *Server-first*). Large migrations go through `-rc.N` pre-releases first.
-- **Patch (`x.y.Z`)** — cut from `main` with whatever has merged since the last release: fixes, security, and features alike, typically every one to three weeks. A patch may carry a breaking change when one is needed (tightening a default, retiring a superseded path); it is listed first under **Breaking Changes** with upgrade steps.
-- While `main` is in a minor's release-candidate cycle, security fixes for the current line ship as patches from a `release/x.y.x` branch.
+- **Major (`X.0.0`)** — whoever runs the app must do something to upgrade, such as change settings or migrate data by hand.
+- **Minor (`x.Y.0`)** — new features for learners or admins.
+- **Patch (`x.y.Z`)** — fixes only.
 
-Every release has a `CHANGELOG.md` section, and the GitHub Release title names its headline.
+Each PR that learners, admins or operators would notice adds a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). Leave [CHANGELOG-openmaic.md](CHANGELOG-openmaic.md) for upstream history.
+
+To make a release:
+
+1. In a PR, set the new `version` in `package.json`, and move the **Unreleased** entries into a new section with that version and today's date. Update the links at the bottom of the file.
+2. Merge the PR, then tag the merge commit on `main`:
+
+   ```bash
+   git checkout main
+   git pull
+   git tag -a v1.0.0 -m "Ground School 1.0.0"
+   git push origin v1.0.0
+   ```
+
+3. Create a GitHub Release from the tag, with the changelog section as its notes.
+4. After deploying, check that `/api/health` shows the new version.
 
 ## AI-Assisted PRs 🤖
 

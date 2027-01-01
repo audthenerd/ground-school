@@ -184,6 +184,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow.
 
 For Docker Compose, `ACCESS_CODE`, production OAuth redirect URIs, quiz emails, and the hosting checklist, see **[DEPLOY.md](DEPLOY.md)**.
 
+## Versions
+
+The app version is `version` in `package.json`. [CHANGELOG.md](CHANGELOG.md) lists what changed in each release, and `/api/health` shows which one a server is running. To make a release, see [CONTRIBUTING.md](CONTRIBUTING.md#app-releases).
+
 ## Upstream and license
 
 Based on [THU-MAIC/OpenMAIC](https://github.com/THU-MAIC/OpenMAIC). Licensed under the [MIT License](LICENSE).

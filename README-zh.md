@@ -68,7 +68,7 @@
 
 </details>
 
-完整历史见[更新日志](CHANGELOG.md)。
+完整历史见[更新日志](CHANGELOG-openmaic.md)。
 
 ## 📖 项目简介
 
