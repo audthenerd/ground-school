@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { activateProfileAccount } from '@/lib/store/user-profile';
+
 export type AuthSession =
   | {
       authenticated: true;
@@ -46,13 +48,15 @@ function readSessionOnMount(): Promise<AuthSession | null> {
 }
 
 /**
- * Client Google auth session for the landing greeting.
+ * Client Google auth session for the landing greeting. Each answer also makes
+ * that account's class profile the active one.
  * Sign-in navigates to `/api/auth/google/start`; sign-out POSTs logout.
  */
 export function useAuthSession() {
   const [state, setState] = useState<SessionState>({ status: 'loading', session: null });
 
   const show = useCallback((session: AuthSession | null) => {
+    if (session?.authenticated) activateProfileAccount(session);
     setState(session ? { status: 'ready', session } : { status: 'error', session: null });
     return session;
   }, []);

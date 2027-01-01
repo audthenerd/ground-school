@@ -13,7 +13,6 @@ import { Card } from '@/components/ui/card';
 import { UserProfileCard } from '@/components/user-profile';
 import { useAuthSession } from '@/lib/hooks/use-auth-session';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { useSeedGoogleProfile } from '@/lib/hooks/use-seed-google-profile';
 import { AVATAR_OPTIONS } from '@/lib/store/user-profile';
 
 /**
@@ -26,7 +25,6 @@ export default function ProfilePage() {
   const router = useRouter();
   const { status, session, refresh, signOut } = useAuthSession();
   const [signingOut, setSigningOut] = useState(false);
-  useSeedGoogleProfile(session);
 
   const handleSignOut = async () => {
     setSigningOut(true);
