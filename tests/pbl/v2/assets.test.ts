@@ -14,7 +14,7 @@ describe('PBL v2 static assets', () => {
   });
 
   test('ships the Ground School mark used in the workspace header', () => {
-    const svg = readFileSync('public/brand/ground-school-mark-minimal.svg', 'utf8');
+    const svg = readFileSync('public/brand/ground-school-mark-small.svg', 'utf8');
     expect(svg).toContain('<svg');
     expect(svg.length).toBeGreaterThan(0);
   });

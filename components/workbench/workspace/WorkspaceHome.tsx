@@ -141,7 +141,7 @@ export function WorkspaceHome({
                 // Same lockup as the landing page: jet mark + product name.
                 <div className="flex items-center gap-2 md:gap-3">
                   <img
-                    src={brand.markSrc}
+                    src={brand.logoSrc}
                     alt={brand.productName}
                     className="size-11 object-contain md:size-14"
                   />

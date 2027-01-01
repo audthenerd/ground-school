@@ -17,7 +17,7 @@ export interface BrandConfig {
   logoSrc: string;
   /** Whether `logoSrc` already carries the product wordmark. */
   logoHasWordmark: boolean;
-  /** Square brand mark under `public/` (favicon, workspace header). */
+  /** Square brand mark under `public/`, with heavier lines for small sizes (about 24px). */
   markSrc: string;
   /** Browser theme color (`<meta name="theme-color">` / PWA). */
   themeColor: string;
@@ -30,6 +30,6 @@ export const DEFAULT_BRAND: BrandConfig = {
   // Same lockup as the landing page: jet mark + separate product name text.
   logoSrc: '/brand/ground-school-mark-minimal.svg',
   logoHasWordmark: false,
-  markSrc: '/brand/ground-school-mark-minimal.svg',
+  markSrc: '/brand/ground-school-mark-small.svg',
   themeColor: '#3288C6',
 };

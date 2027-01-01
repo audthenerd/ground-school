@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/ground-school-mark-minimal.svg" alt="Ground School" width="96" height="96"/>
+  <img src="assets/ground-school-logo.svg" alt="Ground School" width="240" height="240"/>
 </p>
 
 # Ground School
