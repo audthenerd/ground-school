@@ -19,7 +19,7 @@ The first release of Ground School, based on OpenMAIC 1.3.0-rc.1 plus the upstre
 
 ### Admins
 
-- Generate, resume, repair, preview and approve the lesson for each level. Learners see only approved lessons.
+- Generate, resume, repair, preview and approve the lesson for each level. The home page shows learners only the approved lesson.
 - Track learners' progress and quiz results, set the pass mark, and send reminders.
 - Browse the question bank, and edit the brief given to the AI.
 - Edit the instructor and Wingman, and choose their voices. Kokoro, Amazon Polly, Azure Speech, ElevenLabs and MERaLiON are supported.

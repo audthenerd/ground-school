@@ -29,29 +29,53 @@ pnpm dev
 ### 1. Clone and Configure
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/audthenerd/ground-school
 cd ground-school
+git checkout v1.0.0   # the release to deploy
 cp .env.example .env.local
 ```
 
+If you start from a teammate's `.env.local` instead, it is set up for their computer. Remove
+`DATABASE_URL`, `SPEECH_SERVICE_START_SCRIPT` and `COOKIE_SECURE`, and set `AUTH_PUBLIC_ORIGIN`,
+`SPEECH_SERVICE_URL` and new secrets as described below.
+
 ### 2. Configure Environment Variables
 
-Edit `.env.local` with the following required settings:
+Settings go in two files next to `docker-compose.yml`. Git ignores both.
+
+| File | What goes in it |
+|------|-----------------|
+| `.env` | Settings Docker Compose reads itself: `PERSISTENCE_POSTGRES_PASSWORD`, `OPENMAIC_PUBLISH_ADDRESS` and `OPENMAIC_PORT`. They have no effect in `.env.local`. |
+| `.env.local` | Everything else, which is passed to the app. |
+
+Write values out in full. Commands such as `$(openssl rand -hex 32)` do not run inside these files.
 
 #### Database (required)
 
-```bash
-# When using the bundled PostgreSQL (default):
-# Set a strong password - letters and digits only
-PERSISTENCE_POSTGRES_PASSWORD=your-secure-password-here
+For the bundled PostgreSQL (default), set a strong password in `.env`, using letters and digits only:
 
-# Or use an external PostgreSQL database:
-# DATABASE_URL=postgres://user:password@host:5432/ground_school
+```bash
+# .env
+PERSISTENCE_POSTGRES_PASSWORD=your-secure-password-here
+```
+
+Leave `DATABASE_URL` out of `.env.local`. It overrides the bundled database, and inside a container
+`localhost` or `127.0.0.1` is the container itself, so an address copied from local development fails.
+
+Set the password before the first start. PostgreSQL keeps the password it was created with, so
+changing it here later stops the app from connecting.
+
+To use an external PostgreSQL database instead, set its address in `.env.local`:
+
+```bash
+# .env.local
+DATABASE_URL=postgres://user:password@host:5432/ground_school
 ```
 
 #### Access Control (required for production)
 
 ```bash
+# .env.local
 # Site-wide access password - share this with approved users
 # Use a long random value (at least 16 characters)
 ACCESS_CODE=your-long-random-access-code
@@ -73,12 +97,19 @@ ADMIN_EMAILS=admin@example.com,instructor@example.com
    - `https://your-domain.com/api/auth/google/callback` (production)
 7. Set consent screen to **External** (or Internal for Workspace)
 
+8. While the app's publishing status is **Testing**, add each person's Google email as a test user
+
 ```bash
+# .env.local
 GOOGLE_OAUTH_CLIENT_ID=your-client-id.apps.googleusercontent.com
 GOOGLE_OAUTH_CLIENT_SECRET=your-client-secret
-AUTH_SESSION_SECRET=$(openssl rand -hex 32)
+AUTH_SESSION_SECRET=paste-the-output-of-openssl-rand-hex-32
 AUTH_PUBLIC_ORIGIN=https://your-domain.com
+OWNER_SINGLE_USER=false
 ```
+
+`OWNER_SINGLE_USER=false` is required with Google sign-in. Docker Compose turns single-user mode on
+by default, and the app refuses to start with both on.
 
 **Note**: Users sign in with any Gmail account. There is no domain restriction. Access is controlled via the ACCESS_CODE (which you share with approved users) and admin privileges are granted via ADMIN_EMAILS.
 
@@ -93,6 +124,30 @@ DEFAULT_MODEL=openai:gpt-4o
 ```
 
 See `.env.example` for other providers (Anthropic, Google, DeepSeek, etc.).
+
+To use an `openmaic.yml` file instead, put it next to `docker-compose.yml` and uncomment this line
+under the `ground-school` service's `volumes`. Without it, the container does not see the file:
+
+```yaml
+- ./openmaic.yml:/app/openmaic.yml:ro
+```
+
+#### Kokoro voice (optional)
+
+The free narration voice runs in its own container, which is off by default. To use it:
+
+1. Set its address in `.env.local`, and leave `SPEECH_SERVICE_START_SCRIPT` unset:
+
+   ```bash
+   SPEECH_SERVICE_URL=http://speech-service:13305
+   ```
+
+2. If you use `openmaic.yml`, set the Kokoro `baseUrl` to `http://speech-service:13305/v1`.
+   Otherwise, choose **Use the Kokoro voice** on the **Characters & voices** page once the app runs.
+3. Start with the `speech` profile, as shown in step 3 below.
+
+The voice service has no login. Do not publish its port or point a tunnel at it. See
+[speech-service/README.md](speech-service/README.md).
 
 #### Managing models in the app
 
@@ -138,26 +193,39 @@ next time their configuration is saved, so keep the previous value until then.
 ### 3. Run with Docker Compose
 
 ```bash
-# Build and start all services
+# Build and start the app and database
 docker compose up -d --build
+
+# Or, with the Kokoro voice as well
+docker compose --profile speech up -d --build
 
 # View logs
 docker compose logs -f ground-school
 ```
 
-The app will be available at `http://localhost:3000` by default (loopback only).
+The app will be available at `http://localhost:3000` by default (loopback only). Check that it runs,
+and which version:
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+A new server starts with no lessons. They are stored in the database and data volume, not in the
+repository, so sign in as an admin to generate and approve them.
 
 ### 4. Expose to the Network
 
 By default, Docker Compose publishes only to `127.0.0.1`. To expose to the network:
 
 ```bash
-# In .env.local, set:
+# In .env (not .env.local), set:
 OPENMAIC_PUBLISH_ADDRESS=0.0.0.0
 OPENMAIC_PORT=3000
 
-# IMPORTANT: Always set ACCESS_CODE before exposing to a network
+# IMPORTANT: Always set ACCESS_CODE in .env.local before exposing to a network
 ```
+
+This is not needed when a reverse proxy or tunnel runs directly on the same machine.
 
 ### 5. Database Migrations
 
@@ -179,9 +247,10 @@ Ground School uses a two-layer access control:
 ## Production Checklist
 
 - [ ] Set a strong `ACCESS_CODE` (16+ random characters)
-- [ ] Set a strong `PERSISTENCE_POSTGRES_PASSWORD`
+- [ ] Set a strong `PERSISTENCE_POSTGRES_PASSWORD` in `.env` before the first start
 - [ ] Configure Google OAuth with production redirect URI
 - [ ] Set `AUTH_PUBLIC_ORIGIN` to your production URL
+- [ ] Set `OWNER_SINGLE_USER=false` with Google sign-in
 - [ ] Set and back up `OPENMAIC_SECRET_KEY`
 - [ ] Configure at least one LLM provider
 - [ ] Set `ADMIN_EMAILS` with admin user addresses
@@ -281,6 +350,15 @@ server {
 
 When using a reverse proxy, set `TRUST_PROXY_HEADERS=true` in `.env.local` to enable rate limiting based on client IP.
 
+### Using Cloudflare Tunnel
+
+A tunnel gives a home server a public HTTPS address without opening ports on the router. Point the
+tunnel's public hostname at `http://localhost:3000`, and set `AUTH_PUBLIC_ORIGIN` to that hostname
+with `https://`.
+
+This works when `cloudflared` runs directly on the same machine. In its own container, `localhost` is
+that container, so attach it to the app's Compose network and use `http://ground-school:3000`.
+
 ## Data Persistence
 
 Data is stored in two Docker volumes:
@@ -310,8 +388,21 @@ docker exec -i ground-school-postgres-1 psql -U ground_school ground_school < ba
 - On plain HTTP, set `COOKIE_SECURE=0` (or any `http://` `AUTH_PUBLIC_ORIGIN`). Otherwise the OAuth state cookie is marked `Secure`, the browser never sends it back, and login fails with `reason=invalid_state`
 - Do not paste/replay the Google callback URL — the `code` is single-use and needs the browser cookie from `/api/auth/google/start`
 
+### App does not start, and mentions `OWNER_SINGLE_USER`
+- Set `OWNER_SINGLE_USER=false` in `.env.local`. Google sign-in and single-user mode cannot both be on
+
+### 502 Bad Gateway from Cloudflare or another proxy
+- The proxy works but cannot reach the app. Run `curl http://localhost:3000/api/health` on the server
+- If that fails, the app is not running: check `docker compose logs ground-school`
+- If it works, check the address the proxy points to (see [Using Cloudflare Tunnel](#using-cloudflare-tunnel))
+
+### No narration
+- Check that the voice container is running: `docker compose --profile speech ps`
+- Check that `SPEECH_SERVICE_URL` is `http://speech-service:13305`, not a `localhost` address
+
 ### Database connection errors
-- For bundled PostgreSQL: check `PERSISTENCE_POSTGRES_PASSWORD` uses only letters/digits
+- For bundled PostgreSQL: check `PERSISTENCE_POSTGRES_PASSWORD` is in `.env`, uses only letters/digits, and has not changed since the first start
+- Check that `.env.local` does not set a `DATABASE_URL` with `localhost` or `127.0.0.1`
 - For external PostgreSQL: verify `DATABASE_URL` format and connectivity
 
 ### Container startup issues
@@ -333,13 +424,15 @@ Key variables for deployment:
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes* | PostgreSQL connection string |
-| `PERSISTENCE_POSTGRES_PASSWORD` | Yes* | Bundled PostgreSQL password |
+| `PERSISTENCE_POSTGRES_PASSWORD` | Yes* | Bundled PostgreSQL password, set in `.env` |
 | `ACCESS_CODE` | Recommended | Site access password |
 | `ADMIN_EMAILS` | Recommended | Comma-separated admin emails |
 | `GOOGLE_OAUTH_CLIENT_ID` | For OAuth | Google OAuth client ID |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | For OAuth | Google OAuth client secret |
 | `AUTH_SESSION_SECRET` | For OAuth | Session signing secret |
 | `AUTH_PUBLIC_ORIGIN` | For OAuth | Public URL of deployment |
+| `OWNER_SINGLE_USER` | For OAuth | Set to `false` with Google sign-in |
+| `SPEECH_SERVICE_URL` | For Kokoro | Address of the voice service |
 | `OPENMAIC_SECRET_KEY` | For app-managed models | Encrypts stored provider keys |
 | `OPENMAIC_SECRET_KEY_PREVIOUS` | Optional | Previous key while rotating |
 | `DEFAULT_MODEL` | Before import | Default LLM model |
